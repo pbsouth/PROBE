@@ -1,0 +1,5 @@
+#!/bin/sh
+# Every commit must typecheck and stay emoji-free.
+# Installed by `npm install` (the prepare script points core.hooksPath here).
+npm run --silent typecheck || exit 1
+npm run --silent check:emoji || exit 1

@@ -1,0 +1,34 @@
+.panel {
+  composes: box from './pixel.module.css';
+  position: relative;
+  --edge: var(--pad-edge);
+}
+
+/* A raised surface on the casing, such as a strip or a sub-panel. */
+.raised {
+  background: var(--pad);
+  --tl: var(--pad-hi);
+  --br: var(--pad-lo);
+}
+
+/* The datapad casing itself: a thicker two-unit bevel so it reads as the held object. */
+.casing {
+  background: var(--pad);
+  --bevel: calc(var(--px) * 2);
+  --tl: var(--pad-hi);
+  --br: var(--pad-lo);
+}
+
+/* Display glass set into the casing: shadow top-left, lit lip bottom-right. */
+.sunken {
+  background: var(--screen);
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
+  --edge: var(--pad-lo);
+}
+
+/* A flat recessed plate for printed labels. */
+.plate {
+  background: var(--pad-lo);
+  --edge: var(--pad-edge);
+}

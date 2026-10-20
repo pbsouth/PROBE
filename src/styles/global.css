@@ -1,0 +1,123 @@
+@font-face {
+  font-family: 'Tiny5';
+  src: url('/fonts/tiny5-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  /* Both faces are preloaded and tiny. A fallback flash would break the pixel look. */
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Jersey 10';
+  src: url('/fonts/jersey-10-400.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--void-0);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--void-0);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 400;
+  font-synthesis: none;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: unset;
+  text-rendering: optimizeSpeed;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#root {
+  height: 100vh;
+  height: 100dvh;
+}
+
+img,
+canvas,
+svg,
+video {
+  display: block;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  outline: none;
+}
+
+button {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+/*
+  Fallback ring for anything that does not draw its own. Pixel primitives
+  replace this with a notched ring built from the shared box-shadow stack.
+*/
+:focus-visible {
+  outline: var(--px) solid var(--phos);
+  outline-offset: var(--px);
+}
+
+::selection {
+  background: var(--phos);
+  color: var(--phos-ink);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-faint) transparent;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

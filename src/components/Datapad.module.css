@@ -1,0 +1,63 @@
+.pad {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: calc(var(--px) * 4);
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  /* two-unit bevel plus four units of casing */
+  padding: calc(var(--px) * 6);
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  min-width: 0;
+  color: var(--ink);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.lamps {
+  display: flex;
+  gap: calc(var(--px) * 3);
+  flex: none;
+  margin-left: auto;
+  /* room for the lamp outlines */
+  padding: 0 var(--px);
+}
+
+/* The glass draws the bevel; the inner box scrolls so content never slides over it. */
+.glass {
+  display: grid;
+  min-height: 0;
+  padding: var(--px);
+}
+
+.scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--px) * 5) calc(var(--px) * 5) calc(var(--px) * 6);
+}
+
+.dock {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  /* keeps the outline and focus ring of the docked controls inside the casing */
+  padding: calc(var(--px) * 2);
+}
+
+.dock > :first-child {
+  flex: 1;
+  min-width: 0;
+}

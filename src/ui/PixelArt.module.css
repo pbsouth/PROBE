@@ -1,0 +1,10 @@
+.art {
+  flex: none;
+  width: calc(var(--w) * var(--scale) * var(--px));
+  height: calc(var(--h) * var(--scale) * var(--px));
+  overflow: visible;
+}
+
+.shadow {
+  fill: var(--shadow, var(--pad-edge));
+}

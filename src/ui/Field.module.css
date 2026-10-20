@@ -1,0 +1,85 @@
+/*
+  Sunken input. 18 units tall: a 14-unit Jersey line (caps from 2 to 12,
+  descenders to 14) inset 2 units from the glass.
+*/
+.field {
+  composes: box from './pixel.module.css';
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: calc(var(--px) * 18);
+  padding: 0 calc(var(--px) * 4);
+  background: var(--screen);
+  cursor: text;
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
+  --edge: var(--pad-lo);
+}
+
+.input {
+  /* zero basis: an input's intrinsic width is 20 characters, which would push the field wide */
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  height: var(--lh-text);
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  letter-spacing: 0;
+  color: var(--phos);
+  /* The native caret is a smoothed hairline; Field draws its own one-unit bar. */
+  caret-color: transparent;
+}
+
+/* The field draws the ring around the whole glass, not around the bare input. */
+.input:focus-visible {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--ink-dim);
+  opacity: 1;
+}
+
+.field:focus-within,
+:global([data-force='focus']) .field {
+  --ring: var(--phos);
+}
+
+/* Spans cap height plus descenders, so it reads as a cursor rather than an I-beam. */
+.caret {
+  position: absolute;
+  top: calc(var(--px) * 4);
+  left: 0;
+  width: var(--px);
+  height: calc(var(--px) * 12);
+  background: var(--phos);
+  pointer-events: none;
+}
+
+.disabled {
+  cursor: default;
+  background: var(--pad-lo);
+  --tl: var(--pad-edge);
+  --br: var(--pad);
+}
+
+.disabled .input {
+  color: var(--ink-dim);
+}
+
+/* Why the field is shut, printed on the glass in the label face. */
+.reason {
+  position: absolute;
+  /* explicit, not centred: centring a 9-unit line in 18 units would land on a half unit */
+  top: calc(var(--px) * 4);
+  left: calc(var(--px) * 4);
+  right: calc(var(--px) * 4);
+  overflow: hidden;
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}

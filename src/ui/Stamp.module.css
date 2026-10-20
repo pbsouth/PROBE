@@ -1,0 +1,23 @@
+.stamp {
+  display: block;
+  flex: none;
+  width: calc(var(--w) * var(--px));
+  height: calc(var(--h) * var(--px));
+}
+
+/* The canvas reads its ink colour from `color`. */
+.ok {
+  color: var(--ok);
+}
+.warn {
+  color: var(--warn);
+}
+.rare {
+  color: var(--rare);
+}
+.scan {
+  color: var(--scan);
+}
+.ink {
+  color: var(--ink-dim);
+}

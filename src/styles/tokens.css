@@ -1,0 +1,142 @@
+/*
+  PROBE design tokens.
+
+  THE PIXEL UNIT
+  --px is one world pixel. Every size, border, offset, gap and font grid in the
+  app is a whole multiple of it, written as calc(var(--px) * n). Nothing is
+  sized in raw px except --px itself and the layout caps below.
+
+  PALETTE: what each colour means in the fiction
+  void-*     The night the saucer lands in. Background only; never on anything
+             the player can touch. 0 is the top of the sky, 3 the horizon.
+  pad-*      The datapad casing the alien hands you. Lit from the top-left:
+             -hi is the lit bevel, -lo the shadowed bevel, -edge the outline.
+  screen-*   The datapad's sunken display glass that the form is drawn on.
+  ink-*      Dim chrome: labels, rules and dotted fill lines printed on the
+             casing and the glass. Never used for interactive state.
+             -faint is for rules and dots only, never for text.
+  phos-*     Phosphor. The alien machine writing, and anything the player is
+             doing right now: typed text, the caret, the selected slot.
+  scan-*     The verification beam. Only appears while something is checked.
+  warn-*     Strikes, and anything that costs the player.
+  ok-*       A locked, verified slot.
+  rare-*     Rank 1 only. Used nowhere else, so it stays special.
+
+  Every lit colour has a -soft variant (the unlit or dim state) and, where it
+  glows, a -glow variant: a flat translucent band drawn around the lit thing.
+  Glows are hard-edged bands, never blurs.
+
+  Text pairs checked at 4.5:1 or better: ink and ink-dim on pad, screen and
+  void; phos, scan, warn, ok and rare on screen; phos-ink on phos.
+*/
+
+:root {
+  --void-0: #05040f;
+  --void-1: #0a0820;
+  --void-2: #110d2e;
+  --void-3: #19143d;
+
+  --pad-edge: #04030c;
+  --pad-lo: #1c1838;
+  --pad: #2b2650;
+  --pad-hi: #433c74;
+  /* Keys on the casing sit one step brighter than it; -hi-3 is their lit bevel. */
+  --pad-hi-2: #554e8c;
+  --pad-hi-3: #6f68a8;
+
+  --screen-lo: #020309;
+  --screen: #070b17;
+  --screen-hi: #18213a;
+
+  --ink-bright: #f0eeff;
+  --ink: #b3afe0;
+  --ink-dim: #9a96cb;
+  --ink-faint: #3b3666;
+
+  --phos: #c6ff5c;
+  --phos-soft: #55702a;
+  --phos-glow: rgb(198 255 92 / 0.22);
+  --phos-hi: #ecffbf;
+  --phos-lo: #7fa634;
+  --phos-hover: #dcff94;
+  --phos-ink: #0e1a04;
+
+  --scan: #5be0ff;
+  --scan-soft: #1e5870;
+  --scan-glow: rgb(91 224 255 / 0.25);
+
+  --warn: #ff5470;
+  --warn-soft: #6b2132;
+  --warn-glow: rgb(255 84 112 / 0.25);
+
+  --ok: #4bf0a5;
+  --ok-soft: #1d6247;
+  --ok-glow: rgb(75 240 165 / 0.22);
+
+  --rare: #ffc43d;
+  --rare-soft: #7a5918;
+  --rare-glow: rgb(255 196 61 / 0.25);
+
+  /*
+    TYPE
+    Both faces are drawn on an exact pixel grid, and each size below sets one
+    glyph pixel to exactly one --px.
+
+    Tiny5 (UI and labels): 8-pixel em. Caps 5, x-height 4, ascent 7,
+    descent 2. Line heights must be odd (9, 11, 13) so the half-leading is a
+    whole unit and the baseline stays on the grid.
+
+    Jersey 10 (question and typed text): the em is 18 2/3 glyph pixels, so the
+    size is a fraction, but every outline point still lands on a whole unit.
+    Caps 10, x-height 8, ascent 15, descent 5. Line heights must be even. It
+    has no superscript two, so units such as km2 are set in Tiny5.
+  */
+  --font-ui: 'Tiny5', ui-monospace, monospace;
+  --font-text: 'Jersey 10', ui-monospace, monospace;
+
+  /* Layout caps. These are the only raw pixel sizes besides --px. */
+  --col-max: 520px;
+
+  --px: 2px;
+}
+
+@media (min-width: 480px) {
+  :root {
+    --px: 3px;
+  }
+}
+
+@media (min-width: 900px) {
+  :root {
+    --px: 4px;
+  }
+}
+
+/* Lets /dev/kit (and anything else) pin a subtree to one unit for review. */
+[data-px='2'] {
+  --px: 2px;
+}
+[data-px='3'] {
+  --px: 3px;
+}
+[data-px='4'] {
+  --px: 4px;
+}
+
+/*
+  Everything derived from --px is declared on every element that can set
+  --px, so a subtree that pins its own unit gets correctly re-derived sizes
+  instead of inheriting the root's.
+*/
+:root,
+[data-px] {
+  --fs-ui: calc(var(--px) * 8);
+  --lh-ui: calc(var(--px) * 9);
+  --track-ui: var(--px);
+
+  --fs-text: calc(var(--px) * 56 / 3);
+  --lh-text: calc(var(--px) * 14);
+  --lh-text-loose: calc(var(--px) * 16);
+
+  --gutter: calc(var(--px) * 4);
+}

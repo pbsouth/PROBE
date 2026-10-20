@@ -1,0 +1,88 @@
+.button {
+  composes: box from './pixel.module.css';
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  /* 18 units tall at the default size, to sit flush with a Field. */
+  padding: calc(var(--px) * 4) calc(var(--px) * 6) calc(var(--px) * 5);
+  background: var(--face);
+  color: var(--label);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+  white-space: nowrap;
+  --edge: var(--pad-edge);
+  --tl: var(--lit);
+  --br: var(--shade);
+}
+
+/* A key on the casing. */
+.pad {
+  --face: var(--pad-hi);
+  --lit: var(--pad-hi-3);
+  --shade: var(--pad-lo);
+  --label: var(--ink);
+  --face-hover: var(--pad-hi-2);
+  --label-hover: var(--ink-bright);
+}
+
+/* The one key that acts: lit phosphor. */
+.phos {
+  --face: var(--phos);
+  --lit: var(--phos-hi);
+  --shade: var(--phos-lo);
+  --label: var(--phos-ink);
+  --face-hover: var(--phos-hover);
+  --label-hover: var(--phos-ink);
+}
+
+/* Square key for a single pixel icon. */
+.icon {
+  padding: calc(var(--px) * 3);
+}
+
+.content {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+}
+
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    --face: var(--face-hover);
+    --label: var(--label-hover);
+  }
+}
+:global([data-force='hover']) .button {
+  --face: var(--face-hover);
+  --label: var(--label-hover);
+}
+
+.button:focus-visible,
+:global([data-force='focus']) .button {
+  outline: none;
+  --ring: var(--phos);
+}
+
+/* Pressed: the bevel swaps sides and the content drops one unit down and right. */
+.button:active:not(:disabled),
+:global([data-force='pressed']) .button {
+  --tl: var(--shade);
+  --br: var(--lit);
+}
+.button:active:not(:disabled) .content,
+:global([data-force='pressed']) .button .content {
+  transform: translate(var(--px), var(--px));
+}
+
+/* Disabled: flat and recessed, no bevel. */
+.button:disabled {
+  --face: var(--pad-lo);
+  --label: var(--ink-dim);
+  --tl: transparent;
+  --br: transparent;
+}

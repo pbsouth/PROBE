@@ -1,0 +1,152 @@
+.kit {
+  height: 100%;
+  overflow-y: auto;
+  padding: calc(var(--px) * 8) var(--gutter) calc(var(--px) * 24);
+  background: var(--void-1);
+  color: var(--ink);
+}
+
+.top {
+  display: grid;
+  gap: calc(var(--px) * 4);
+  max-width: 120ch;
+  margin-bottom: calc(var(--px) * 12);
+  color: var(--ink-dim);
+}
+
+.mark {
+  color: var(--phos);
+  --shadow: var(--phos-soft);
+}
+
+.unit {
+  padding: calc(var(--px) * 8) 0;
+  border-top: var(--px) solid var(--ink-faint);
+}
+
+.unitTitle {
+  margin-bottom: calc(var(--px) * 8);
+  font-weight: 400;
+  color: var(--ink-bright);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.liveMark {
+  display: none;
+  margin-left: calc(var(--px) * 4);
+  color: var(--phos);
+}
+@media (max-width: 479px) {
+  .liveMark[data-unit='2'] {
+    display: inline;
+  }
+}
+@media (min-width: 480px) and (max-width: 899px) {
+  .liveMark[data-unit='3'] {
+    display: inline;
+  }
+}
+@media (min-width: 900px) {
+  .liveMark[data-unit='4'] {
+    display: inline;
+  }
+}
+
+.group {
+  margin-bottom: calc(var(--px) * 10);
+}
+
+.groupTitle {
+  margin-bottom: calc(var(--px) * 4);
+  font-weight: 400;
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: calc(var(--px) * 8);
+}
+
+.sample,
+.sampleWide {
+  display: grid;
+  justify-items: start;
+  gap: calc(var(--px) * 4);
+  /* room for outlines and rings */
+  padding: calc(var(--px) * 2);
+}
+
+.sampleWide {
+  width: min(100%, calc(var(--px) * 120));
+}
+
+.sampleWide > :first-child {
+  width: 100%;
+}
+
+.caption {
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.uiSample {
+  width: 100%;
+  letter-spacing: var(--track-ui);
+}
+.uiSample:first-child {
+  text-transform: uppercase;
+}
+
+.textSample {
+  width: 100%;
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  color: var(--phos);
+}
+
+.panelSample {
+  width: calc(var(--px) * 40);
+  height: calc(var(--px) * 20);
+}
+
+.lampGrid {
+  display: grid;
+  gap: calc(var(--px) * 5);
+  padding: calc(var(--px) * 2);
+}
+
+.lampRow {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 6);
+}
+
+.lampRow .caption {
+  width: calc(var(--px) * 24);
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 4) calc(var(--px) * 6);
+}
+
+.swatch {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+  color: var(--ink-dim);
+}
+
+.swatch span {
+  width: calc(var(--px) * 8);
+  height: calc(var(--px) * 8);
+  box-shadow: 0 0 0 var(--px) var(--pad-edge);
+}

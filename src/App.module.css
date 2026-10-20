@@ -1,0 +1,116 @@
+.app {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+/*
+  The centred column. Its width and left edge are rounded to whole units, so
+  the datapad sits on the same grid as the scene behind it.
+*/
+.column {
+  --col: round(down, min(var(--col-max), 100% - var(--gutter) * 2), var(--px));
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: calc(var(--px) * 4);
+  width: var(--col);
+  height: 100%;
+  margin-left: round(down, (100% - var(--col)) / 2, var(--px));
+  padding-top: max(var(--gutter), round(up, env(safe-area-inset-top, 0px), var(--px)));
+  padding-bottom: max(var(--gutter), round(up, env(safe-area-inset-bottom, 0px), var(--px)));
+}
+
+@supports not (width: round(down, 7px, 2px)) {
+  .column {
+    --col: min(var(--col-max), calc(100% - var(--gutter) * 2));
+    margin-left: auto;
+    margin-right: auto;
+    padding-top: max(var(--gutter), env(safe-area-inset-top, 0px));
+    padding-bottom: max(var(--gutter), env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  /* room for button outlines and focus rings */
+  padding: calc(var(--px) * 2);
+}
+
+.wordmark {
+  display: flex;
+  color: var(--phos);
+  --shadow: var(--phos-soft);
+}
+
+.day {
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+}
+
+.actions {
+  display: flex;
+  gap: calc(var(--px) * 4);
+  margin-left: auto;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  /* room for the casing outline */
+  padding: var(--px);
+}
+
+.question {
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text-loose);
+  color: var(--phos);
+}
+
+.qualifier {
+  margin-top: calc(var(--px) * 2);
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+/* A dotted fill line: one lit unit, one gap. */
+.rule {
+  height: var(--px);
+  margin: calc(var(--px) * 8) 0;
+  background: repeating-linear-gradient(
+    to right,
+    var(--ink-faint) 0,
+    var(--ink-faint) var(--px),
+    transparent var(--px),
+    transparent calc(var(--px) * 2)
+  );
+}
+
+.standby {
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
+  padding: 0 calc(var(--px) * 2);
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.build {
+  margin-left: auto;
+}

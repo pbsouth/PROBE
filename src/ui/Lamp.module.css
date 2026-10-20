@@ -1,0 +1,78 @@
+/*
+  A single indicator light set into the casing. Lit lamps throw a one-unit
+  halo (the shared --ring band) and carry a glint pixel; dim lamps are the
+  unlit lens; dead lamps are dark glass with a cold glint.
+*/
+.lamp {
+  composes: box from './pixel.module.css';
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: calc(var(--px) * 4);
+  height: calc(var(--px) * 4);
+  --edge: var(--pad-edge);
+}
+
+.sm {
+  width: calc(var(--px) * 2);
+  height: calc(var(--px) * 2);
+}
+
+.phos {
+  --on: var(--phos);
+  --soft: var(--phos-soft);
+  --glow: var(--phos-glow);
+}
+.scan {
+  --on: var(--scan);
+  --soft: var(--scan-soft);
+  --glow: var(--scan-glow);
+}
+.warn {
+  --on: var(--warn);
+  --soft: var(--warn-soft);
+  --glow: var(--warn-glow);
+}
+.ok {
+  --on: var(--ok);
+  --soft: var(--ok-soft);
+  --glow: var(--ok-glow);
+}
+.rare {
+  --on: var(--rare);
+  --soft: var(--rare-soft);
+  --glow: var(--rare-glow);
+}
+
+.lit {
+  background: var(--on);
+  --ring: var(--glow);
+}
+
+.dim {
+  background: var(--soft);
+}
+
+.dead {
+  background: var(--pad-lo);
+  --tl: var(--pad-edge);
+}
+
+.lit::after,
+.dead::after {
+  content: '';
+  position: absolute;
+  top: var(--px);
+  left: var(--px);
+  width: var(--px);
+  height: var(--px);
+}
+.lit::after {
+  background: var(--ink-bright);
+}
+.dead::after {
+  background: var(--ink-faint);
+}
+.sm::after {
+  display: none;
+}
