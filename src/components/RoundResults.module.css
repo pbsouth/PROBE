@@ -218,6 +218,20 @@
   color: var(--ink-dim);
 }
 
+.distribution {
+  display: grid;
+  gap: calc(var(--px) * 5);
+  padding-block: calc(var(--px) * 6);
+  border-bottom: var(--px) solid var(--ink-faint);
+}
+
+.distributionTitle {
+  color: var(--ink-dim);
+  font-size: var(--fs-ui);
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
 .summary {
   display: grid;
   gap: calc(var(--px) * 2);

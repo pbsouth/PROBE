@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ResultsRow, RoundResultsView } from '../app/selectors';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import styles from './RoundResults.module.css';
 
 /** The whole round, in the order played: each prompt's points, opening to its detail; then the total. */
-export function RoundResults({ view }: { view: RoundResultsView }) {
+export function RoundResults({ view, distribution }: { view: RoundResultsView; distribution?: ReactNode }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
     <div className={styles.results} data-results>
@@ -25,6 +25,10 @@ export function RoundResults({ view }: { view: RoundResultsView }) {
       >
         <span data-score-progress style={{ transform: `scaleX(${view.total / view.max})` }} />
       </div>
+      {distribution && <div className={styles.distribution}>
+        <h3 className={styles.distributionTitle}>Score distribution</h3>
+        {distribution}
+      </div>}
       <ol className={styles.rows}>
         {view.rows.map((row) => (
           <Row key={row.index} row={row} open={open === row.index} onToggle={() => setOpen(open === row.index ? null : row.index)} />

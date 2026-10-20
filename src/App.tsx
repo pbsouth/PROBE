@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
 import { keyAction } from './app/keys';
 import { currentPrompt, initialState, reducer, type AppState, type Phase } from './app/reducer';
 import {
@@ -13,6 +13,7 @@ import {
 } from './app/selectors';
 import { useMotion } from './app/useMotion';
 import { usePromptClock } from './app/usePromptClock';
+import { useRoundScores } from './app/useRoundScores';
 import { Datapad } from './components/Datapad';
 import { EndingFrame } from './components/EndingFrame';
 import { EstimateDock, EstimateGlass } from './components/EstimatePanel';
@@ -26,11 +27,13 @@ import { QuestionHead } from './components/QuestionHead';
 import { ResultsDock, RoundResults } from './components/RoundResults';
 import { SceneLayer } from './components/SceneLayer';
 import { ScoreCard, ScoreDock } from './components/ScoreCard';
+import { ScoreDistribution } from './components/ScoreDistribution';
 import { SlotRow } from './components/SlotRow';
 import { StrikeLamps } from './components/StrikeLamps';
+import { StatsPanel } from './components/StatsPanel';
 import { Toast } from './components/Toast';
-import { newSeed } from './game/random';
-import { formatNumber, niceNumber, secondsFor, sliderValue, ROUND_SIZE } from './game/round';
+import { newRoundId, newSeed } from './game/random';
+import { formatNumber, niceNumber, roundTotal, secondsFor, sliderValue, ROUND_SIZE } from './game/round';
 import { dayNumber } from './game/schedule';
 import type { Scene } from './motion/scene';
 import { Button } from './ui/Button';
@@ -38,7 +41,7 @@ import { Lamp } from './ui/Lamp';
 import styles from './App.module.css';
 
 function boot(): AppState {
-  return initialState({ day: dayNumber(new Date()), seed: newSeed() });
+  return initialState({ day: dayNumber(new Date()), seed: newSeed(), roundId: newRoundId() });
 }
 
 /** Phases before the round starts: no prompt label, no clock. */
@@ -61,6 +64,9 @@ export function App() {
   const sceneRef = useRef<Scene | null>(null);
 
   useMotion(state, dispatch, { pad: padRef, fx: fxRef, scene: sceneRef });
+  const completed = useMemo(() => state.results.length === ROUND_SIZE
+    ? { id: state.roundId, score: roundTotal(state.results) } : null, [state.roundId, state.results]);
+  const shared = useRoundScores(completed, state.dialog === 'stats' || state.phase === 'results');
 
   const spec = currentPrompt(state);
   const isRank = spec.kind === 'rank';
@@ -138,8 +144,8 @@ export function App() {
     glass = <ReadyGlass />;
     dock = <ReadyDock enabled={state.phase === 'ready'} onBegin={() => dispatch({ type: 'begin' })} />;
   } else if (state.phase === 'results') {
-    glass = <RoundResults view={selectRoundResults(state)} />;
-    dock = <ResultsDock onPlayAgain={() => dispatch({ type: 'playAgain', seed: newSeed() })} />;
+    glass = <RoundResults view={selectRoundResults(state)} distribution={<ScoreDistribution scores={shared.scores} mine={shared.mine} onRetry={shared.retry} />} />;
+    dock = <ResultsDock onPlayAgain={() => dispatch({ type: 'playAgain', seed: newSeed(), roundId: newRoundId() })} />;
   } else if ((state.phase === 'score' || state.phase === 'finish') && card) {
     glass = <ScoreCard view={card} />;
     dock = <ScoreDock last={card.last} onContinue={() => dispatch({ type: 'continue' })} />;
@@ -190,6 +196,7 @@ export function App() {
             }
             progress={opening ? undefined : { current: state.index + 1, total: ROUND_SIZE, complete: state.phase === 'results' || cinematic }}
             onHowTo={() => dispatch({ type: 'openDialog', dialog: 'howto' })}
+            onStats={cinematic ? undefined : () => dispatch({ type: 'openDialog', dialog: 'stats' })}
           />
 
           <main className={state.phase === 'welcome' ? `${styles.main} ${styles.waiting}` : styles.main}>
@@ -220,6 +227,7 @@ export function App() {
       <Toast toast={state.toast} onDone={onToastDone} />
       {state.phase === 'welcome' && <OpeningDialog onOk={() => dispatch({ type: 'welcomeDone' })} />}
       {state.dialog === 'howto' && <HowToPlay onClose={closeDialog} />}
+      {state.dialog === 'stats' && <StatsPanel scores={shared.scores} mine={shared.mine} onClose={closeDialog} onRetry={shared.retry} />}
     </>
   );
 }

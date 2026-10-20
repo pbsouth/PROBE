@@ -34,3 +34,8 @@ export function pickDistinct<T>(items: readonly T[], n: number, rand: Random): T
 export function newSeed(): number {
   return Math.floor(Math.random() * 2 ** 32) >>> 0;
 }
+
+/** An independent identity makes retries idempotent, even when two round seeds coincide. */
+export function newRoundId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}

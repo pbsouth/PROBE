@@ -1,0 +1,135 @@
+.root {
+  display: grid;
+  gap: calc(var(--px) * 5);
+  min-width: 0;
+  letter-spacing: var(--track-ui);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-bottom: var(--px) solid var(--ink-faint);
+}
+
+.figure {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: calc(var(--px) * 2);
+  min-width: 0;
+  padding: calc(var(--px) * 2) 0 calc(var(--px) * 5);
+}
+
+.figure + .figure {
+  padding-left: calc(var(--px) * 5);
+  border-left: var(--px) solid var(--ink-faint);
+}
+
+.figure dt {
+  color: var(--ink-dim);
+  text-transform: uppercase;
+}
+
+.figure dd {
+  color: var(--ink-bright);
+  font-family: var(--font-text);
+  font-size: calc(var(--px) * 18);
+  line-height: calc(var(--px) * 14);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.figure:first-child dd {
+  color: var(--phos);
+}
+
+.root[data-loading] .figure dd {
+  color: var(--ink-dim);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 4);
+}
+
+.caption {
+  min-height: var(--lh-ui);
+  color: var(--ink-dim);
+}
+
+.chart {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  shape-rendering: crispEdges;
+  font-family: var(--font-ui);
+  letter-spacing: 0;
+}
+
+.guide {
+  stroke: var(--screen-hi);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+
+.axis {
+  stroke: var(--ink-faint);
+  stroke-width: 2;
+}
+
+.bar {
+  fill: var(--screen-raise);
+  stroke: var(--ink-dim);
+  stroke-width: 1;
+}
+
+.yourBar {
+  fill: var(--phos-soft);
+  stroke: var(--phos);
+  stroke-width: 1;
+}
+
+.you {
+  fill: var(--phos);
+  font-size: 20px;
+}
+
+.marker {
+  stroke: var(--phos);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.tick {
+  fill: var(--ink-dim);
+  font-size: 20px;
+}
+
+.root[data-animate] .bars {
+  transform-origin: 0 132px;
+  animation: grow 528ms steps(12, end) both;
+}
+
+.root[data-animate] .you {
+  animation: appear 198ms steps(4, end) 363ms both;
+}
+
+@keyframes grow {
+  from { transform: scaleY(0); opacity: 0; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root[data-animate] .bars,
+  .root[data-animate] .you {
+    animation: none;
+  }
+}

@@ -1,0 +1,227 @@
+// @vitest-environment jsdom
+import { act, createElement, StrictMode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Counts } from '../game/distribution';
+import { loadRounds, saveRounds, type CompletedRound, type StoredRound } from '../storage';
+import { useRoundScores } from './useRoundScores';
+
+const online = vi.hoisted(() => ({
+  canSubmitScores: vi.fn(),
+  fetchCounts: vi.fn(),
+  syncPendingRounds: vi.fn(),
+}));
+
+vi.mock('../online/scores', () => online);
+
+interface Snapshot {
+  scores: { status: 'loading' | 'error' | 'ready'; counts?: Counts };
+  mine: number | null;
+}
+
+function Probe({ completed, active }: { completed: CompletedRound | null; active: boolean }) {
+  const { scores, mine, retry } = useRoundScores(completed, active);
+  return createElement('div', null,
+    createElement('output', null, JSON.stringify({ scores, mine })),
+    createElement('button', { onClick: retry }, 'Retry'),
+  );
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+let host: HTMLDivElement;
+let root: Root;
+let mounted = false;
+
+function snapshot(): Snapshot {
+  return JSON.parse(host.querySelector('output')!.textContent!);
+}
+
+async function render(completed: CompletedRound | null, active: boolean, strict = false) {
+  await act(async () => {
+    const probe = createElement(Probe, { completed, active });
+    root.render(strict ? createElement(StrictMode, null, probe) : probe);
+  });
+}
+
+async function retry() {
+  await act(async () => {
+    host.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+}
+
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  // Node's experimental localStorage can shadow jsdom's Storage implementation.
+  const values = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+  });
+  saveRounds([]);
+  vi.resetAllMocks();
+  online.canSubmitScores.mockReturnValue(false);
+  online.fetchCounts.mockResolvedValue({});
+  online.syncPendingRounds.mockImplementation(async () => {
+    const rounds = loadRounds().map((round) => ({ ...round, sent: true }));
+    saveRounds(rounds);
+    return rounds;
+  });
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  mounted = true;
+});
+
+afterEach(async () => {
+  if (mounted) await act(async () => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+describe('completed-round recording', () => {
+  it('records one UUID once despite StrictMode, copied props, retries and reopening Stats', async () => {
+    const completed = { id: 'round-one', score: 2350 };
+    await render(completed, false, true);
+    expect(loadRounds()).toEqual([{ ...completed, sent: false }]);
+
+    await render({ ...completed }, true, true);
+    await retry();
+    await render({ ...completed }, false, true);
+    await render({ ...completed }, true, true);
+    expect(loadRounds()).toEqual([{ ...completed, sent: false }]);
+    expect(snapshot().mine).toBeNull();
+  });
+
+  it('keeps separate rounds with equal scores rather than deduplicating a day or score', async () => {
+    await render({ id: 'same-day-one', score: 0 }, false);
+    await render({ id: 'same-day-two', score: 0 }, false);
+    expect(loadRounds()).toEqual([
+      { id: 'same-day-one', score: 0, sent: false },
+      { id: 'same-day-two', score: 0, sent: false },
+    ]);
+    expect(online.fetchCounts).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing before App supplies a completed round, and saves only its ID and final score', async () => {
+    await render(null, true);
+    expect(loadRounds()).toEqual([]);
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: {} }, mine: null });
+
+    await render({ id: 'finished', score: 7000 }, false);
+    expect(loadRounds()).toEqual([{ id: 'finished', score: 7000, sent: false }]);
+    expect(online.canSubmitScores).toHaveBeenCalled();
+  });
+});
+
+describe('real score loading and outbox recovery', () => {
+  it('recovers a persisted pending round while closed, then fetches its distribution when Stats opens', async () => {
+    const previous: StoredRound[] = [
+      { id: 'previous', score: 400, sent: true },
+      { id: 'offline-round', score: 3100, sent: false },
+    ];
+    saveRounds(previous);
+    online.canSubmitScores.mockReturnValue(true);
+    online.fetchCounts.mockResolvedValue({ 400: 1, 3100: 1 });
+
+    await render(null, false);
+    expect(loadRounds().every((round) => round.sent)).toBe(true);
+    expect(snapshot().mine).toBe(3100);
+    expect(online.fetchCounts).not.toHaveBeenCalled();
+
+    await render(null, true);
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 400: 1, 3100: 1 } }, mine: 3100 });
+    expect(loadRounds()).toHaveLength(2);
+  });
+
+  it('keeps an offline round pending and retries without creating another submission record', async () => {
+    online.canSubmitScores.mockReturnValue(true);
+    online.syncPendingRounds.mockRejectedValueOnce(new Error('Offline'));
+    online.fetchCounts.mockResolvedValue({ 2100: 1 });
+    const completed = { id: 'offline', score: 2100 };
+
+    await render(completed, true);
+    expect(snapshot()).toEqual({ scores: { status: 'error' }, mine: null });
+    expect(loadRounds()).toEqual([{ ...completed, sent: false }]);
+    expect(online.fetchCounts).not.toHaveBeenCalled();
+
+    await retry();
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 2100: 1 } }, mine: 2100 });
+    expect(loadRounds()).toEqual([{ ...completed, sent: true }]);
+  });
+
+  it('handles a failed distribution read and retries on browser reconnection', async () => {
+    const recovered = deferred<Counts>();
+    online.fetchCounts.mockRejectedValueOnce(new Error('Read failed')).mockReturnValueOnce(recovered.promise);
+    await render(null, true);
+    expect(snapshot().scores.status).toBe('error');
+
+    await act(async () => window.dispatchEvent(new Event('online')));
+    expect(snapshot().scores.status).toBe('loading');
+    await act(async () => recovered.resolve({ 1800: 2 }));
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 1800: 2 } }, mine: null });
+    expect(loadRounds()).toEqual([]);
+  });
+
+  it('reloads persisted scores from another tab without reposting an already recorded round', async () => {
+    const completed = { id: 'this-tab', score: 1000 };
+    saveRounds([{ ...completed, sent: true }]);
+    await render(completed, true);
+    saveRounds([{ ...completed, sent: true }, { id: 'other-tab', score: 3200, sent: true }]);
+    online.fetchCounts.mockResolvedValue({ 1000: 1, 3200: 1 });
+
+    await act(async () => window.dispatchEvent(new Event('storage')));
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 1000: 1, 3200: 1 } }, mine: 3200 });
+    expect(loadRounds()).toHaveLength(2);
+    expect(online.syncPendingRounds).not.toHaveBeenCalled();
+  });
+});
+
+describe('async cleanup', () => {
+  it('ignores an earlier count response after a new request has completed', async () => {
+    const earlier = deferred<Counts>();
+    online.fetchCounts.mockReturnValueOnce(earlier.promise).mockResolvedValueOnce({ 2000: 2 });
+    await render(null, true);
+    expect(snapshot().scores.status).toBe('loading');
+    await retry();
+    expect(snapshot().scores).toEqual({ status: 'ready', counts: { 2000: 2 } });
+
+    await act(async () => earlier.resolve({ 0: 1 }));
+    expect(snapshot().scores).toEqual({ status: 'ready', counts: { 2000: 2 } });
+  });
+
+  it('does not fetch or replace the latest score when an old outbox request finishes after closing', async () => {
+    const pending = deferred<StoredRound[]>();
+    online.canSubmitScores.mockReturnValue(true);
+    online.syncPendingRounds.mockReturnValueOnce(pending.promise);
+    await render({ id: 'pending-old', score: 700 }, true);
+    online.canSubmitScores.mockReturnValue(false);
+    await render({ id: 'new-round', score: 2400 }, false);
+
+    await act(async () => pending.resolve([{ id: 'pending-old', score: 700, sent: true }]));
+    expect(online.fetchCounts).not.toHaveBeenCalled();
+    expect(snapshot().mine).toBeNull();
+    expect(loadRounds().map((round) => round.id)).toEqual(['pending-old', 'new-round']);
+  });
+
+  it('removes retry listeners on unmount and ignores a late response', async () => {
+    const pending = deferred<Counts>();
+    online.fetchCounts.mockReturnValueOnce(pending.promise);
+    await render(null, true);
+    await act(async () => root.unmount());
+    mounted = false;
+    await act(async () => {
+      pending.resolve({ 7000: 1 });
+      window.dispatchEvent(new Event('online'));
+      window.dispatchEvent(new Event('storage'));
+    });
+    expect(host.textContent).toBe('');
+    expect(online.fetchCounts).toHaveBeenCalledTimes(1);
+    expect(loadRounds()).toEqual([]);
+  });
+});

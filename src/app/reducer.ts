@@ -33,10 +33,11 @@ import {
   type RankEnding,
 } from '../game/round';
 import type { GameState, GuessOutcome } from '../game/types';
+import { newRoundId } from '../game/random';
 
 export type Phase = 'welcome' | 'arrival' | 'ready' | 'intro' | 'prompt' | 'ending' | 'score' | 'finish' | 'results';
 
-export type Dialog = 'howto';
+export type Dialog = 'howto' | 'stats';
 
 /** The latest judged rank guess, numbered so the UI can react to each one exactly once. */
 export interface LastGuess {
@@ -55,6 +56,7 @@ export interface AppState {
   /** Set dressing: the day mark in the header, and the seed for the landing site. */
   readonly day: number;
   readonly seed: number;
+  readonly roundId: string;
   readonly prompts: readonly PromptSpec[];
   /** The prompt being played or scored, 0-6. */
   readonly index: number;
@@ -86,7 +88,7 @@ export type Action =
   | { readonly type: 'endingDone' }
   | { readonly type: 'finishDone' }
   | { readonly type: 'continue' }
-  | { readonly type: 'playAgain'; readonly seed: number }
+  | { readonly type: 'playAgain'; readonly seed: number; readonly roundId: string }
   | { readonly type: 'openDialog'; readonly dialog: Dialog }
   | { readonly type: 'closeDialog' }
   | { readonly type: 'toast'; readonly message: string }
@@ -95,6 +97,7 @@ export type Action =
 export interface InitInput {
   readonly day: number;
   readonly seed: number;
+  readonly roundId?: string;
   /** Skip the popup, the arrival and the Begin key, and go straight to the first prompt. */
   readonly skipArrival?: boolean;
   /** A fixed lineup instead of one drawn from the seed (tests). */
@@ -121,10 +124,11 @@ function enterPrompt(state: AppState, index: number): AppState {
   };
 }
 
-export function initialState({ day, seed, skipArrival = false, prompts }: InitInput): AppState {
+export function initialState({ day, seed, roundId = newRoundId(), skipArrival = false, prompts }: InitInput): AppState {
   const base: AppState = {
     day,
     seed,
+    roundId,
     prompts: prompts ?? buildRound(seed, SURVEYS, ESTIMATES),
     index: 0,
     results: [],
@@ -229,7 +233,7 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'playAgain': {
       if (state.phase !== 'results') return state;
-      const fresh = { ...state, seed: action.seed, prompts: buildRound(action.seed, SURVEYS, ESTIMATES), results: [] };
+      const fresh = { ...state, seed: action.seed, roundId: action.roundId, prompts: buildRound(action.seed, SURVEYS, ESTIMATES), results: [] };
       return enterPrompt(fresh, 0);
     }
 

@@ -219,18 +219,20 @@ describe('the round', () => {
     expect(reducer(s, { type: 'continue' })).toBe(s);
     expect(reducer(s, { type: 'submit' })).toBe(s);
     expect(reducer(s, { type: 'timeUp' })).toBe(s);
-    expect(reducer(s, { type: 'playAgain', seed: 77 })).toBe(s);
+    expect(reducer(s, { type: 'playAgain', seed: 77, roundId: 'replay' })).toBe(s);
 
     const results = reducer(s, { type: 'finishDone' });
     expect(results.phase).toBe('results');
     expect(results.results).toBe(s.results);
     expect(reducer(results, { type: 'finishDone' })).toBe(results);
 
-    const again = reducer(results, { type: 'playAgain', seed: 77 });
+    const again = reducer(results, { type: 'playAgain', seed: 77, roundId: 'replay' });
+    expect(again.roundId).toBe('replay');
+    expect(again.roundId).not.toBe(results.roundId);
     expect(again).toMatchObject({ phase: 'intro', index: 0, results: [], seed: 77 });
     expect(again.prompts).toHaveLength(7);
     expect(again.prompts).not.toEqual(s.prompts);
-    expect(reducer(again, { type: 'playAgain', seed: 78 })).toBe(again);
+    expect(reducer(again, { type: 'playAgain', seed: 78, roundId: 'another' })).toBe(again);
   });
 
   it('uses the same completion step for a perfect round without changing its points', () => {

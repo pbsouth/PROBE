@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:rules": "node --test scripts/score-rules.test.mjs",
     "check:emoji": "node scripts/check-emoji.mjs src",
     "prepare": "git config core.hooksPath .githooks || true",
     "validate:surveys": "node scripts/validate-surveys.mjs",
