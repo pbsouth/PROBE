@@ -28,7 +28,7 @@ describe('the validator catches', () => {
     ['a missing source', { source: undefined }, /missing source/],
     ['a missing date', { asOf: undefined }, /missing asOf/],
     ['four items', { items: items.slice(0, 4) as unknown as Survey['items'] }, /exactly five/],
-    ['an unknown category', { category: 'star' }, /no lexicon pool/],
+    ['an unknown category', { category: 'ocean' }, /no lexicon pool/],
     [
       'two items answering to the same spelling',
       { items: [items[0], { ...items[1], aliases: ['Russia'] }, items[2], items[3], items[4]] as unknown as Survey['items'] },

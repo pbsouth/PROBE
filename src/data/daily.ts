@@ -26,6 +26,20 @@ export const DAILY: Readonly<Record<string, readonly PromptRef[]>> = {
   '2026-10-22': [E(24), R(9), E(21), R(10), E(22), R(11), E(26)],
   // #4: lakes, the air, Africa.
   '2026-10-23': [E(28), R(12), E(25), R(13), E(23), R(14), E(27)],
+  // #5: US states by population, the brightest stars, Broadway.
+  '2026-10-24': [E(42), R(15), E(13), R(16), E(38), R(17), E(11)],
+  // #6: South America, the first elements, the first presidents.
+  '2026-10-25': [E(29), R(18), E(16), R(19), E(35), R(20), E(5)],
+  // #7: the highest mountains, surnames, the hottest planets.
+  '2026-10-26': [E(44), R(5), E(33), R(21), E(4), R(22), E(31)],
+  // #8: Canada, the Mohs scale, the first Olympics.
+  '2026-10-27': [E(40), R(23), E(43), R(24), E(1), R(25), E(30)],
+  // #9: Africa by population, the Great Lakes, Grand Slams.
+  '2026-10-28': [E(37), R(26), E(10), R(27), E(15), R(28), E(6)],
+  // #10: the smallest states, Europe's rivers, dwarf planets.
+  '2026-10-29': [E(34), R(29), E(39), R(30), E(12), R(31), E(41)],
+  // #11: the most populous countries, each continent's summit, the first states.
+  '2026-10-30': [E(7), R(4), E(36), R(32), E(32), R(33), E(9)],
 };
 
 /** The survey or estimate a reference names. Throws on an id that does not exist. */
