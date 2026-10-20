@@ -232,19 +232,6 @@
   text-transform: uppercase;
 }
 
-.summary {
-  display: grid;
-  gap: calc(var(--px) * 2);
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
-  padding-top: calc(var(--px) * 4);
-  border-top: var(--px) solid var(--ink-faint);
-}
-
-.summary li {
-  list-style: none;
-}
-
 .dock {
   display: flex;
   justify-content: flex-end;

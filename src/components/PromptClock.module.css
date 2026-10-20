@@ -12,7 +12,6 @@
 }
 
 /* The last five seconds, in the warning colour. */
-.urgent .digits,
-.urgent .label {
+.urgent .digits {
   color: var(--warn);
 }

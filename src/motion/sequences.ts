@@ -753,7 +753,6 @@ export function playResults(stage: Stage): Promise<void> {
   qa(stage.pad, '[data-results] [data-result-row]').forEach((el, i) => slideIn(scope, el, RESULTS.rows + i * RESULTS.rowStagger, u));
   holdBack(scope, q(stage.pad, '[data-results-total]'), RESULTS.total);
   revealScore(scope, stage.pad, RESULTS.total);
-  holdBack(scope, results && q(results, 'ul'), RESULTS.summary);
   return done(scope, RESULTS.done);
 }
 

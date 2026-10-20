@@ -49,17 +49,15 @@ describe('rank prompt views', () => {
       enabled: true,
       submitLabel: 'Probe',
       fieldLabel: 'Search the top five',
-      placeholder: 'Search',
-      reason: null,
     });
     expect(selectHint(s)).toEqual({ text: 'Strike.', tone: 'warn' });
   });
 
   it('shuts the field before and after the live part', () => {
     const intro = initialState({ day: 1, seed: 1, skipArrival: true, prompts: [rank(LAND), ...others, ...moreEst] });
-    expect(selectGuessField(intro).reason).toBe('Stand by');
-    expect(selectGuessField(initialState({ day: 1, seed: 1, prompts: [rank(LAND), ...others, ...moreEst] })).reason).toBe('Stand by');
-    expect(selectGuessField(run(start(rank(LAND)), [{ type: 'timeUp' }])).reason).toBe('Survey closed');
+    expect(selectGuessField(intro).enabled).toBe(false);
+    expect(selectGuessField(initialState({ day: 1, seed: 1, prompts: [rank(LAND), ...others, ...moreEst] })).enabled).toBe(false);
+    expect(selectGuessField(run(start(rank(LAND)), [{ type: 'timeUp' }])).enabled).toBe(false);
   });
 
   it('has no slots on an estimate prompt', () => {
@@ -120,7 +118,7 @@ describe('score cards', () => {
 });
 
 describe('round results', () => {
-  it('lists every prompt in play order with its detail, the total and the bests', () => {
+  it('lists every prompt in play order with its detail and total', () => {
     let s = start(est(PIANO));
     s = run(s, [...probe('88'), { type: 'endingDone' }, { type: 'continue' }, { type: 'introDone', now: 0 }]);
     s = run(s, [...probe('Nile'), ...probe('Amazon'), { type: 'timeUp' }, { type: 'endingDone' }, { type: 'continue' }]);
@@ -137,8 +135,5 @@ describe('round results', () => {
     expect(view.rows[1]?.detail.kind === 'rank' && view.rows[1].detail.pairs[0]).toEqual({ rank: 1, yours: 'Nile', truth: 'Nile' });
     expect(view.total).toBe(1400);
     expect(view.max).toBe(7000);
-    expect(view.summary[0]).toBe('7 / 7');
-    expect(view.summary.join('\n')).toMatch(/Best estimate: .* Exact/);
-    expect(view.summary.join('\n')).toMatch(/Best rank: Longest rivers 2 \/ 5/);
   });
 });

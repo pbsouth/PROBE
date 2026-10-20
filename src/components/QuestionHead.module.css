@@ -1,6 +1,4 @@
 .head {
-  display: grid;
-  gap: calc(var(--px) * 2);
   margin-bottom: calc(var(--px) * 5);
   padding-bottom: calc(var(--px) * 4);
   border-bottom: var(--px) solid var(--screen-hi);
@@ -14,11 +12,4 @@
   color: var(--phos);
   text-wrap: balance;
   overflow-wrap: anywhere;
-}
-
-.qualifier {
-  color: var(--ink-dim);
-  letter-spacing: 0;
-  text-transform: uppercase;
-  line-height: calc(var(--px) * 11);
 }

@@ -33,9 +33,7 @@ export const GuessField = forwardRef<HTMLInputElement, GuessFieldProps>(function
         icon={<PixelIcon name="search" />}
         value={draft}
         onChange={(e) => onDraft(e.target.value)}
-        placeholder={view.placeholder}
         disabled={!view.enabled}
-        reason={view.reason ?? undefined}
         enterKeyHint="search"
         maxLength={60}
         data-field

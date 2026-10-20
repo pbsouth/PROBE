@@ -37,7 +37,6 @@ import { formatNumber, niceNumber, roundTotal, secondsFor, sliderValue, ROUND_SI
 import { dayNumber } from './game/schedule';
 import type { Scene } from './motion/scene';
 import { Button } from './ui/Button';
-import { Lamp } from './ui/Lamp';
 import styles from './App.module.css';
 
 function boot(): AppState {
@@ -46,14 +45,6 @@ function boot(): AppState {
 
 /** Phases before the round starts: no prompt label, no clock. */
 const OPENING_PHASES: ReadonlySet<Phase> = new Set(['welcome', 'arrival', 'ready']);
-
-const STATUS: Partial<Record<Phase, string>> = {
-  intro: 'Receiving prompt',
-  prompt: 'Link established',
-  ending: 'Transmitting',
-  score: 'Prompt filed',
-  results: 'Round complete',
-};
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, undefined, boot);
@@ -162,7 +153,7 @@ export function App() {
   } else if (spec.kind === 'rank') {
     glass = (
       <>
-        <QuestionHead question={spec.survey.question} qualifier={spec.survey.qualifier} />
+        <QuestionHead question={spec.survey.question} />
         <ol className={styles.slots} aria-label="Survey slots">
           {selectSlots(state).map((view) => (
             <SlotRow key={view.rank} view={view} />
@@ -210,13 +201,7 @@ export function App() {
             />
           </main>
 
-          <footer className={styles.status}>
-            {!opening && !cinematic && (
-              <>
-                <Lamp tone="scan" size="sm" state={live ? 'lit' : 'dim'} />
-                <span>{STATUS[state.phase]}</span>
-              </>
-            )}
+          <footer className={styles.footer}>
             {live && <PromptClock seconds={seconds} live />}
           </footer>
         </div>

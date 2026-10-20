@@ -14,9 +14,6 @@ export function PromptClock({ seconds, live }: PromptClockProps) {
   const urgent = isUrgent(seconds);
   return (
     <span className={cx(styles.clock, urgent && styles.urgent)} role="timer" aria-label={`${seconds} seconds left`} data-clock>
-      <span className={styles.label} aria-hidden="true">
-        Time
-      </span>
       {/* Re-keyed each second so the flash plays again; motion-reduced players get the number only. */}
       <span key={seconds} className={cx(styles.digits, live && 'tick')} aria-hidden="true">
         {formatClock(seconds)}

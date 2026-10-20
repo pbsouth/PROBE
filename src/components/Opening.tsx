@@ -33,7 +33,6 @@ export function ReadyGlass() {
         <div><span className={readyStyles.count}>03</span><b>Rank</b><span className={readyStyles.time}>60s</span></div>
         <div><span className={readyStyles.count}>04</span><b>Estimate</b><span className={readyStyles.time}>30s</span></div>
       </div>
-      <p className={readyStyles.hint}>{OPENING.readyHint}</p>
     </div>
   );
 }

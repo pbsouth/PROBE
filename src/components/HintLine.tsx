@@ -15,9 +15,9 @@ export interface HintLineProps {
  */
 export function HintLine({ view, seq }: HintLineProps) {
   return (
-    <p className={cx(styles.hint, styles[view.tone])} aria-live="polite" aria-atomic="true" data-hint>
+    <p className={cx(styles.hint, styles[view.tone])} aria-live="polite" aria-atomic="true" data-hint data-empty={!view.text || undefined}>
       {view.text}
-      {seq % 2 ? ' ' : ''}
+      {view.text && seq % 2 ? ' ' : ''}
     </p>
   );
 }

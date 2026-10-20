@@ -330,8 +330,7 @@ export const RESULTS = {
   rowStagger: 70,
   /** The total prints. */
   total: 180,
-  /** The best-of lines follow. */
-  summary: 760,
+  /** The score and result rows have settled. */
   done: 900,
 } as const satisfies Timeline;
 

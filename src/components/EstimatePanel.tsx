@@ -19,7 +19,7 @@ export function EstimateGlass({ view, onSlide }: EstimateGlassProps) {
   const readout = view.value === null ? '--' : formatNumber(view.value);
   return (
     <div className={styles.estimate} data-estimate>
-      <QuestionHead question={view.question} qualifier={view.qualifier} />
+      <QuestionHead question={view.question} />
       <p className={styles.unit}>In {view.unit}</p>
       <p className={styles.readout} aria-hidden="true" data-estimate-readout>
         {readout}
@@ -69,12 +69,10 @@ export const EstimateDock = forwardRef<HTMLInputElement, EstimateDockProps>(func
           label={`Estimate, in ${view.unit}`}
           value={draft}
           onChange={(e) => onDraft(e.target.value)}
-          placeholder="Your estimate"
           inputMode="decimal"
           enterKeyHint="go"
           maxLength={24}
           disabled={!view.enabled}
-          reason={view.reason ?? undefined}
           data-field
         />
         <Button tone="phos" type="submit" disabled={!view.enabled} data-submit>

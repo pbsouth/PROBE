@@ -64,20 +64,21 @@
 }
 
 .column > header,
-.status { transition: opacity var(--motion-enter) linear; }
+.footer { transition: opacity var(--motion-enter) linear; }
 
 .cinematic .column > header { opacity: 0.2; }
-.cinematic .status { opacity: 0; }
+.cinematic .footer { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .column > header,
-  .status { transition: none; }
+  .footer { transition: none; }
 }
 
-.status {
+.footer {
   display: flex;
   min-height: var(--lh-ui);
   align-items: center;
+  justify-content: flex-end;
   gap: calc(var(--px) * 3);
   padding: 0 calc(var(--px) * 2);
   color: var(--ink-dim);

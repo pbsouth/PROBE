@@ -3,8 +3,6 @@
  */
 import { isFinished, remainingStrikes } from '../game/engine';
 import {
-  bestEstimate,
-  bestRank,
   closeness,
   formatNumber,
   parseEstimate,
@@ -65,11 +63,6 @@ export function selectSlots(state: AppState): SlotView[] {
   }));
 }
 
-/** Before the clock runs, fields say so. */
-function closedReason(state: AppState): string {
-  return state.phase === 'prompt' ? 'Survey closed' : ['welcome', 'arrival', 'ready', 'intro'].includes(state.phase) ? 'Stand by' : 'Survey closed';
-}
-
 export type LampState = 'lit' | 'dead';
 
 export interface StrikesView {
@@ -98,9 +91,6 @@ export interface GuessFieldView {
   readonly enabled: boolean;
   readonly submitLabel: string;
   readonly fieldLabel: string;
-  readonly placeholder: string;
-  /** Why the field is shut, when it is. */
-  readonly reason: string | null;
 }
 
 export function selectGuessField(state: AppState): GuessFieldView {
@@ -109,8 +99,6 @@ export function selectGuessField(state: AppState): GuessFieldView {
     enabled: live,
     submitLabel: 'Probe',
     fieldLabel: 'Search the top five',
-    placeholder: 'Search',
-    reason: live ? null : closedReason(state),
   };
 }
 
@@ -118,7 +106,6 @@ export function selectGuessField(state: AppState): GuessFieldView {
 
 export interface EstimateView {
   readonly question: string;
-  readonly qualifier: string | undefined;
   readonly unit: string;
   readonly min: number;
   readonly max: number;
@@ -131,7 +118,6 @@ export interface EstimateView {
   /** Slider positions of each power of ten inside the range, for tick marks. */
   readonly marks: readonly number[];
   readonly enabled: boolean;
-  readonly reason: string | null;
 }
 
 export function selectEstimate(state: AppState): EstimateView | null {
@@ -142,7 +128,6 @@ export function selectEstimate(state: AppState): EstimateView | null {
   const live = state.phase === 'prompt';
   return {
     question: e.question,
-    qualifier: e.qualifier,
     unit: e.unit,
     min: e.min,
     max: e.max,
@@ -152,7 +137,6 @@ export function selectEstimate(state: AppState): EstimateView | null {
     position: sliderPosition(value, e.min, e.max) ?? 0.5,
     marks: decades(e.min, e.max),
     enabled: live,
-    reason: live ? null : closedReason(state),
   };
 }
 
@@ -179,7 +163,6 @@ export interface RankRow {
 
 interface CardBase {
   readonly question: string;
-  readonly qualifier: string | undefined;
   readonly points: number;
   readonly max: number;
   /** Round points so far, this prompt included. */
@@ -224,7 +207,6 @@ export function selectScoreCard(state: AppState): ScoreCardView | null {
   const spec = currentPrompt(state);
   const base: CardBase = {
     question: spec.kind === 'rank' ? spec.survey.question : spec.estimate.question,
-    qualifier: spec.kind === 'rank' ? spec.survey.qualifier : spec.estimate.qualifier,
     points: result.points,
     max: PROMPT_MAX,
     total: roundTotal(state.results),
@@ -283,7 +265,6 @@ export interface RoundResultsView {
   readonly rows: readonly ResultsRow[];
   readonly total: number;
   readonly max: number;
-  readonly summary: readonly string[];
 }
 
 export function selectRoundResults(state: AppState): RoundResultsView {
@@ -319,13 +300,5 @@ export function selectRoundResults(state: AppState): RoundResultsView {
     };
   });
 
-  const summary = [`${state.results.length} / ${ROUND_SIZE}`];
-  const be = bestEstimate(state.results);
-  const bestE = be === null ? null : rows[be];
-  if (bestE && bestE.detail.kind === 'estimate') summary.push(`Best estimate: ${bestE.question} ${bestE.detail.closeness}`);
-  const br = bestRank(state.results);
-  const bestR = br === null ? null : state.results[br];
-  if (bestR && bestR.kind === 'rank' && br !== null) summary.push(`Best rank: ${rows[br]?.question} ${bestR.locked} / 5`);
-
-  return { rows, total: roundTotal(state.results), max: ROUND_MAX, summary };
+  return { rows, total: roundTotal(state.results), max: ROUND_MAX };
 }

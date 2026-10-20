@@ -14,7 +14,7 @@ export interface HintView {
 }
 
 export const RANK_HINT = {
-  idle: 'Name any of the top five.',
+  idle: '',
   locked: 'Verified.',
   /** Any guess that costs a strike, whatever the reason. */
   strike: 'Strike.',
@@ -44,7 +44,7 @@ export function rankHint(outcome: GuessOutcome | null): HintView {
 }
 
 export const ESTIMATE_HINT = {
-  idle: 'Drag or type your estimate.',
+  idle: '',
   refused: 'Digits only.',
 } as const;
 
@@ -60,8 +60,6 @@ export const OPENING = {
   body: 'A visiting alien has a survey about Earth',
   ok: 'OK',
   readyTitle: 'Daily probe',
-  readyLine: '7 prompts: 3 rank, 4 estimate',
-  readyHint: 'The clock starts when you begin.',
   begin: 'Begin',
 } as const;
 

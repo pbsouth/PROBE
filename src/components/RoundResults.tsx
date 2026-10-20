@@ -34,11 +34,6 @@ export function RoundResults({ view, distribution }: { view: RoundResultsView; d
           <Row key={row.index} row={row} open={open === row.index} onToggle={() => setOpen(open === row.index ? null : row.index)} />
         ))}
       </ol>
-      <ul className={styles.summary}>
-        {view.summary.slice(1).map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
     </div>
   );
 }

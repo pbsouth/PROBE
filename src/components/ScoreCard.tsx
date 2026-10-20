@@ -29,7 +29,7 @@ export function ScoreCard({ view }: { view: ScoreCardView }) {
           <span data-score-progress style={{ transform: `scaleX(${view.total / view.totalMax})` }} />
         </div>
       </div>
-      <QuestionHead question={view.question} qualifier={view.qualifier} />
+      <QuestionHead question={view.question} />
       {view.kind === 'rank' ? <RankDetail view={view} /> : <EstimateDetail view={view} />}
     </div>
   );

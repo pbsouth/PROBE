@@ -12,6 +12,10 @@
   color: var(--ink-dim);
 }
 
+.hint[data-empty] {
+  border-color: transparent;
+}
+
 .ok {
   color: var(--ok);
 }
