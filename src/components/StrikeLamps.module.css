@@ -1,0 +1,18 @@
+.strikes {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 5);
+}
+
+.label {
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.lamps {
+  display: flex;
+  gap: calc(var(--px) * 4);
+  /* room for halos */
+  padding: calc(var(--px) * 2);
+}

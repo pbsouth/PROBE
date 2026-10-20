@@ -1,33 +1,35 @@
-import type { ReactNode } from 'react';
+import { forwardRef, type ReactNode } from 'react';
 import { Lamp, type LampState } from '../ui/Lamp';
 import { Panel } from '../ui/Panel';
 import styles from './Datapad.module.css';
 
 export interface DatapadProps {
-  /** The three status lamps on the strip, left to right. */
+  /** The three activity lamps on the casing strip. */
   lamps: readonly [LampState, LampState, LampState];
   /** The display glass. This is the only part of the page that scrolls. */
-  children: ReactNode;
+  glass: ReactNode;
   /** Controls set into the casing below the glass. */
   dock: ReactNode;
 }
 
 /** The survey device the alien hands over: casing, strip, glass and dock. */
-export function Datapad({ lamps, children, dock }: DatapadProps) {
+export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ lamps, glass, dock }, ref) {
   return (
-    <Panel as="section" tone="casing" className={styles.pad} aria-label="Survey datapad">
+    <Panel ref={ref} as="section" tone="casing" className={styles.pad} aria-label="Survey datapad" data-pad>
       <div className={styles.strip}>
         <span className={styles.title}>Earth survey</span>
-        <span className={styles.lamps}>
+        <span className={styles.lamps} data-pad-lamps>
           {lamps.map((state, i) => (
             <Lamp key={i} tone="scan" size="sm" state={state} />
           ))}
         </span>
       </div>
-      <Panel tone="sunken" className={styles.glass}>
-        <div className={styles.scroll}>{children}</div>
+      <Panel tone="sunken" className={styles.glass} data-glass>
+        <div className={styles.scroll}>{glass}</div>
       </Panel>
-      <div className={styles.dock}>{dock}</div>
+      <div className={styles.dock} data-dock>
+        {dock}
+      </div>
     </Panel>
   );
-}
+});

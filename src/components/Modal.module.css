@@ -1,0 +1,65 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow-y: auto;
+  padding: var(--gutter);
+  background: var(--veil);
+}
+
+.dialog {
+  --dw: round(down, min(var(--col-max), 100%), var(--px));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: calc(var(--px) * 4);
+  width: var(--dw);
+  max-height: calc(100% - var(--px) * 8);
+  margin-top: max(var(--gutter), round(down, 8vh, var(--px)));
+  margin-left: round(down, (100% - var(--dw)) / 2, var(--px));
+  padding: calc(var(--px) * 6);
+  outline: none;
+}
+
+@supports not (width: round(down, 7px, 2px)) {
+  .dialog {
+    --dw: min(var(--col-max), 100%);
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 2);
+}
+
+.title {
+  flex: 1;
+  font-weight: 400;
+  color: var(--ink);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.glass {
+  display: grid;
+  min-height: 0;
+  padding: var(--px);
+}
+
+.scroll {
+  min-height: 0;
+  max-height: calc(100dvh - var(--px) * 90);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--px) * 5);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: calc(var(--px) * 4);
+  padding: calc(var(--px) * 2);
+}

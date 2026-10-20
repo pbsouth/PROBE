@@ -1,0 +1,142 @@
+.item {
+  list-style: none;
+}
+
+/*
+  18 units tall: two units of padding above, the 14-unit text line, the fill
+  line one unit under it, one unit below. The 13-unit rank cell sits in the
+  top of that. Long answers wrap rather than shrink.
+*/
+.row {
+  composes: box from '../ui/pixel.module.css';
+  position: relative;
+  display: grid;
+  grid-template-columns: calc(var(--px) * 13) minmax(0, 1fr);
+  column-gap: calc(var(--px) * 4);
+  align-items: start;
+  width: 100%;
+  min-height: calc(var(--px) * 18);
+  padding: calc(var(--px) * 2) calc(var(--px) * 3) var(--px);
+  text-align: left;
+  color: var(--ink);
+}
+
+.row[aria-disabled] {
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .row:not([aria-disabled]):not(.selected):hover {
+    background: var(--screen-hover);
+  }
+}
+
+/* The slot the next guess is for: lifted off the glass. */
+.selected {
+  background: var(--screen-hi);
+  --tl: var(--screen-raise);
+  --br: var(--screen-lo);
+  --edge: var(--pad-lo);
+}
+
+.row:focus-visible {
+  outline: none;
+  --edge: var(--pad-lo);
+  --ring: var(--phos);
+}
+
+/* Leaves room for the stamp, which overhangs the row slightly as a real one would. */
+.locked {
+  padding-right: calc(var(--px) * 46);
+}
+
+.cell {
+  composes: box from '../ui/pixel.module.css';
+  display: grid;
+  place-items: center;
+  width: calc(var(--px) * 13);
+  height: calc(var(--px) * 13);
+  background: var(--pad);
+  color: var(--ink);
+  --tl: var(--pad-hi);
+  --br: var(--pad-lo);
+  --edge: var(--pad-edge);
+}
+
+.rare .cell {
+  color: var(--rare);
+}
+
+.selected .cell {
+  background: var(--phos);
+  color: var(--phos-ink);
+  --tl: var(--phos-hi);
+  --br: var(--phos-lo);
+}
+
+.locked .cell {
+  background: var(--ok);
+  color: var(--phos-ink);
+  --tl: var(--ok-hi);
+  --br: var(--ok-soft);
+}
+
+.locked.rare .cell {
+  background: var(--rare);
+  --tl: var(--rare-hi);
+  --br: var(--rare-soft);
+}
+
+/* The fill line: one lit unit, one gap, along the bottom of the text line. */
+.fill {
+  position: relative;
+  display: flex;
+  min-height: calc(var(--lh-text) + var(--px));
+  padding-bottom: var(--px);
+}
+
+.fill::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: var(--px);
+  background: repeating-linear-gradient(
+    to right,
+    var(--ink-faint) 0,
+    var(--ink-faint) var(--px),
+    transparent var(--px),
+    transparent calc(var(--px) * 2)
+  );
+}
+
+.locked .fill::after {
+  background: var(--ok-soft);
+}
+
+.locked.rare .fill::after {
+  background: var(--rare-soft);
+}
+
+.name {
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  color: var(--ink-bright);
+}
+
+/* Block caret where the answer will go. */
+.caret {
+  width: calc(var(--px) * 2);
+  height: calc(var(--px) * 10);
+  margin-top: calc(var(--px) * 2);
+  background: var(--phos);
+}
+
+.stamp {
+  position: absolute;
+  top: calc(var(--px) * -1);
+  right: calc(var(--px) * 2);
+  pointer-events: none;
+}

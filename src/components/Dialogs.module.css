@@ -1,0 +1,46 @@
+/* Text on the glass of a dialog. */
+.text {
+  display: grid;
+  gap: calc(var(--px) * 5);
+  color: var(--ink);
+  letter-spacing: var(--track-ui);
+}
+
+.lead {
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text-loose);
+  letter-spacing: 0;
+  color: var(--phos);
+}
+
+.rules {
+  display: grid;
+  gap: calc(var(--px) * 4);
+}
+
+.rules li {
+  display: grid;
+  grid-template-columns: calc(var(--px) * 9) minmax(0, 1fr);
+  list-style: none;
+}
+
+.rules li::before {
+  content: '>';
+  color: var(--phos);
+}
+
+.keys {
+  color: var(--ink-dim);
+}
+
+.kbd {
+  color: var(--ink-bright);
+}
+
+.heading {
+  margin-top: calc(var(--px) * 2);
+  font-weight: 400;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+}

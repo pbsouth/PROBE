@@ -142,13 +142,13 @@ export function Kit() {
               <Stamp text="Unverified" tone="warn" angle={-5} slashed />
             </Sample>
             <Sample label="outcome x2" wide>
-              <Stamp text="Survey complete" tone="ok" angle={-7} size={2} />
+              <Stamp text={"Survey\ncomplete"} tone="ok" angle={-7} size={2} />
             </Sample>
             <Sample label="outcome x2" wide>
-              <Stamp text="Survey terminated" tone="warn" angle={-7} size={2} />
+              <Stamp text={"Survey\nterminated"} tone="warn" angle={-7} size={2} />
             </Sample>
             <Sample label="outcome x2" wide>
-              <Stamp text="Survey abandoned" tone="ink" angle={-7} size={2} />
+              <Stamp text={"Survey\nabandoned"} tone="ink" angle={-7} size={2} />
             </Sample>
           </Group>
 

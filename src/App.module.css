@@ -32,72 +32,35 @@
   }
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--px) * 4);
-  /* room for button outlines and focus rings */
-  padding: calc(var(--px) * 2);
-}
-
-.wordmark {
-  display: flex;
-  color: var(--phos);
-  --shadow: var(--phos-soft);
-}
-
-.day {
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
-}
-
-.actions {
-  display: flex;
-  gap: calc(var(--px) * 4);
-  margin-left: auto;
-}
-
+/* The pad sits low, leaving the sky above it for the landing site. */
 .main {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-end;
   min-height: 0;
   /* room for the casing outline */
   padding: var(--px);
 }
 
-.question {
-  font-family: var(--font-text);
-  font-size: var(--fs-text);
-  line-height: var(--lh-text-loose);
-  color: var(--phos);
+.slots {
+  display: grid;
+  gap: var(--px);
 }
 
-.qualifier {
-  margin-top: calc(var(--px) * 2);
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
+/* SURVEY COMPLETE, slammed across the form as the win lands. */
+.endingStamp {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
 }
 
-/* A dotted fill line: one lit unit, one gap. */
-.rule {
-  height: var(--px);
-  margin: calc(var(--px) * 8) 0;
-  background: repeating-linear-gradient(
-    to right,
-    var(--ink-faint) 0,
-    var(--ink-faint) var(--px),
-    transparent var(--px),
-    transparent calc(var(--px) * 2)
-  );
-}
-
-.standby {
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
-  text-align: center;
-  text-transform: uppercase;
+.dockTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--px) * 4);
 }
 
 .status {
@@ -111,6 +74,6 @@
   white-space: nowrap;
 }
 
-.build {
+.next {
   margin-left: auto;
 }

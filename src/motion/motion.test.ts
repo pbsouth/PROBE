@@ -1,0 +1,140 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setReducedMotionOverride } from './reducedMotion';
+import { after, finishAll, onEnd, openScope, Scope } from './registry';
+import { SEQUENCES, type Stage } from './sequences';
+import { REDUCED, SPACING_BEATS, TIMELINES, type SequenceName } from './tokens';
+
+const NAMES = Object.keys(TIMELINES) as SequenceName[];
+const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'handoff'];
+
+/** A datapad with every hook the sequences look for. */
+function stage(): Stage {
+  document.body.innerHTML = `
+    <section data-pad>
+      <div data-glass>
+        <hgroup data-question><h2>Biggest countries</h2><p>by land area</p></hgroup>
+        ${[1, 2, 3, 4, 5]
+          .map(
+            (r) => `<button data-slot="${r}"><span data-slot-cell></span><span data-slot-fill>
+              ${r === 1 ? '<span data-slot-name>Russia</span>' : ''}${r === 2 ? '<span data-slot-caret></span>' : ''}
+            </span>${r === 1 ? '<canvas data-slot-stamp></canvas>' : ''}</button>`,
+          )
+          .join('')}
+        <div data-ending-stamp></div>
+        <div data-result><canvas data-outcome-stamp></canvas>
+          <div data-result-row="1"><span data-result-value>16,377,742</span><canvas></canvas></div>
+        </div>
+      </div>
+      <div data-dock>
+        <span data-lamp="0"></span><span data-lamp="1"></span><span data-lamp="2"></span>
+        <label><input data-field /></label><button data-submit>Probe #1</button>
+        <p data-hint>Verified.</p>
+      </div>
+    </section>
+    <div class="fx-layer"></div>`;
+  return {
+    pad: document.querySelector('[data-pad]') as HTMLElement,
+    fx: document.querySelector('.fx-layer') as HTMLElement,
+    scene: null,
+  };
+}
+
+let keyframes: Keyframe[][] = [];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  keyframes = [];
+  Element.prototype.animate = function (frames: Keyframe[] | PropertyIndexedKeyframes | null) {
+    keyframes.push((frames ?? []) as Keyframe[]);
+    return { finished: Promise.resolve(), finish() {}, cancel() {} } as unknown as Animation;
+  };
+  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement['getContext'];
+});
+
+afterEach(() => {
+  CHANNELS.forEach((c) => finishAll(c));
+  setReducedMotionOverride(null);
+  vi.useRealTimers();
+});
+
+describe('timelines', () => {
+  it.each(NAMES)('%s lists its beats in the order they happen', (name) => {
+    const beats = Object.entries(TIMELINES[name]).filter(([k]) => !SPACING_BEATS.has(k));
+    beats.forEach(([beat, ms], i) => {
+      expect(Number.isInteger(ms) && ms >= 0, `${name}.${beat}`).toBe(true);
+      const prev = beats[i - 1];
+      if (prev) expect(ms, `${name}.${beat} comes after ${prev[0]}`).toBeGreaterThanOrEqual(prev[1]);
+    });
+  });
+});
+
+describe('reduced motion', () => {
+  it('gives every timeline a reduced variant of 120-200 ms', () => {
+    expect(Object.keys(REDUCED).sort()).toEqual([...NAMES].sort());
+    for (const ms of Object.values(REDUCED)) {
+      expect(ms).toBeGreaterThanOrEqual(120);
+      expect(ms).toBeLessThanOrEqual(200);
+    }
+  });
+
+  it.each(NAMES)('%s, reduced: animates opacity only and leaves nothing behind', async (name) => {
+    setReducedMotionOverride(true);
+    const s = stage();
+    SEQUENCES[name](s);
+    await vi.advanceTimersByTimeAsync(REDUCED[name] + 1);
+    expect(s.fx.children).toHaveLength(0);
+    for (const frames of keyframes) {
+      for (const frame of frames) {
+        const props = Object.keys(frame).filter((k) => !['offset', 'easing', 'composite'].includes(k));
+        expect(props, `${name} animates ${props.join(', ')}`).toEqual(['opacity']);
+      }
+    }
+  });
+});
+
+describe('fast-forward', () => {
+  it.each(NAMES)('%s: finishing every scope lands at the end with nothing left over', async (name) => {
+    const s = stage();
+    const result = SEQUENCES[name](s);
+    await vi.advanceTimersByTimeAsync(10);
+    CHANNELS.forEach((c) => finishAll(c));
+    if (result instanceof Promise) await expect(result).resolves.toBeUndefined();
+    expect(s.fx.children).toHaveLength(0);
+    expect(s.pad.querySelector('[data-field]')?.hasAttribute('data-lifting')).toBe(false);
+  });
+});
+
+describe('scopes', () => {
+  it('runs pending beats immediately when finished, and cleanups on finish or cancel', () => {
+    const scope = new Scope('t');
+    const ran: string[] = [];
+    after(scope, 1000, () => ran.push('beat'));
+    onEnd(scope, () => ran.push('cleanup'));
+    scope.finishAll();
+    expect(ran).toEqual(['beat', 'cleanup']);
+    expect(scope.size).toBe(0);
+
+    const other = new Scope('u');
+    after(other, 1000, () => ran.push('never'));
+    onEnd(other, () => ran.push('cleanup 2'));
+    other.cancelAll();
+    vi.advanceTimersByTime(2000);
+    expect(ran).toEqual(['beat', 'cleanup', 'cleanup 2']);
+  });
+
+  it('fast-forwards what a channel was running when it opens a new scope', () => {
+    const ran: string[] = [];
+    after(openScope('test'), 5000, () => ran.push('first'));
+    openScope('test');
+    expect(ran).toEqual(['first']);
+  });
+
+  it('finishes work added to a scope that is already finished', () => {
+    const scope = new Scope('late');
+    scope.finishAll();
+    const ran: string[] = [];
+    after(scope, 1000, () => ran.push('late'));
+    expect(ran).toEqual(['late']);
+  });
+});

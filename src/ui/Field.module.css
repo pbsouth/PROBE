@@ -42,6 +42,11 @@
   opacity: 1;
 }
 
+/* Set by motion while the last guess's letters are lifting out of the field. */
+.input[data-lifting]::placeholder {
+  color: transparent;
+}
+
 .field:focus-within,
 :global([data-force='focus']) .field {
   --ring: var(--phos);

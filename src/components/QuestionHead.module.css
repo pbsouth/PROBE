@@ -1,0 +1,19 @@
+.head {
+  display: grid;
+  gap: calc(var(--px) * 2);
+  margin-bottom: calc(var(--px) * 5);
+}
+
+.question {
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  font-weight: 400;
+  line-height: var(--lh-text-loose);
+  color: var(--phos);
+}
+
+.qualifier {
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}

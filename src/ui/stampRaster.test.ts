@@ -56,6 +56,14 @@ describe('rasterizeStamp', () => {
     expect(Number.isInteger(turned.w) && Number.isInteger(turned.h)).toBe(true);
   });
 
+  it('stacks lines, centred, two rows apart', () => {
+    const one = rasterizeStamp({ text: 'SURVEY', angle: 0 });
+    const two = rasterizeStamp({ text: 'SURVEY\nTERMINATED', angle: 0 });
+    const wide = rasterizeStamp({ text: 'TERMINATED', angle: 0 });
+    expect(two.w).toBe(wide.w);
+    expect(two.h).toBe(one.h + 7 + 2);
+  });
+
   it('adds ink when slashed', () => {
     const plain = rasterizeStamp({ text: 'UNVERIFIED', angle: 0 });
     const slashed = rasterizeStamp({ text: 'UNVERIFIED', angle: 0, slashed: true });

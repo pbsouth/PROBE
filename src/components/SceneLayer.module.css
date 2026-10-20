@@ -5,6 +5,15 @@
   pointer-events: none;
 }
 
+/* The beam and sparks pass over the pad, under dialogs and toasts. */
+.front {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .canvas {
   position: absolute;
   top: 0;

@@ -6,9 +6,10 @@
  * strokes never break or double the way nearest-neighbour rotation makes them.
  * Deterministic: the same spec always yields the same bitmap.
  */
-import { emptyBitmap, renderText, type Bitmap } from './bitmap';
+import { emptyBitmap, GLYPH_HEIGHT, renderText, type Bitmap } from './bitmap';
 
 export interface StampSpec {
+  /** One or more lines, separated by "\n", centred on each other. */
   text: string;
   /** Degrees, clockwise. */
   angle: number;
@@ -32,14 +33,31 @@ const WORN = 0.08;
 const GAP = 0.02;
 /** Share of empty pixels touching ink that pick up stray light ink. */
 const BLEED = 0.03;
+/** Empty rows between stamped lines. */
+const LINE_GAP = 2;
 
 export function rasterizeStamp({ text, angle, slashed = false, seed = 0, size = 1 }: StampSpec): Bitmap {
-  const letters = renderText(text, 1);
+  const letters = lines(text);
   const flat = frame(size === 2 ? embolden(upscale(letters, 2)) : letters, BORDER[size], PADDING[size]);
   if (slashed) slash(flat, size + 1);
   const turned = crop(rotate(flat, angle));
   wear(turned, mulberry32(hash(text) ^ seed));
   return turned;
+}
+
+/** Each line laid out in the 5x7 face, centred under the widest. */
+function lines(text: string): Bitmap {
+  const rendered = text.split('\n').map((line) => renderText(line, 1));
+  const w = Math.max(...rendered.map((b) => b.w));
+  const out = emptyBitmap(w, rendered.length * GLYPH_HEIGHT + (rendered.length - 1) * LINE_GAP);
+  rendered.forEach((line, i) => {
+    const x0 = Math.floor((w - line.w) / 2);
+    const y0 = i * (GLYPH_HEIGHT + LINE_GAP);
+    for (let y = 0; y < line.h; y++) {
+      for (let x = 0; x < line.w; x++) out.data[(y0 + y) * w + x0 + x] = line.data[y * line.w + x] ?? 0;
+    }
+  });
+  return out;
 }
 
 function upscale(src: Bitmap, k: number): Bitmap {

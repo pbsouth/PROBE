@@ -1,0 +1,22 @@
+.hint {
+  min-height: var(--lh-ui);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.idle,
+.dim {
+  color: var(--ink-dim);
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.warn {
+  color: var(--warn);
+}
+
+.scan {
+  color: var(--scan);
+}

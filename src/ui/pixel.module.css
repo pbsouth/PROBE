@@ -2,7 +2,7 @@
   The one box-shadow stack every pixel surface is drawn with. Primitives
   compose this class and set the variables; they never write box-shadow.
 
-  --bevel  thickness of the bevel bands (defaults to one unit)
+  --bevel-n  thickness of the bevel bands, in units (defaults to 1)
   --tl     top-left bevel band (lit on raised surfaces, shadow on sunken ones)
   --br     bottom-right bevel band
   --edge   one-unit outline outside the box. It is four offset shadows rather
@@ -12,11 +12,12 @@
            pixels sit on the diagonal, so it hugs the notched outline.
 
   Earlier shadows paint on top, which is why the outline comes before the ring.
+  All five are registered in global.css as non-inheriting.
 */
 .box {
   box-shadow:
-    inset var(--bevel, var(--px)) var(--bevel, var(--px)) 0 0 var(--tl, transparent),
-    inset calc(-1 * var(--bevel, var(--px))) calc(-1 * var(--bevel, var(--px))) 0 0 var(--br, transparent),
+    inset calc(var(--px) * var(--bevel-n)) calc(var(--px) * var(--bevel-n)) 0 0 var(--tl, transparent),
+    inset calc(var(--px) * var(--bevel-n) * -1) calc(var(--px) * var(--bevel-n) * -1) 0 0 var(--br, transparent),
     0 calc(-1 * var(--px)) 0 0 var(--edge, transparent),
     0 var(--px) 0 0 var(--edge, transparent),
     calc(-1 * var(--px)) 0 0 0 var(--edge, transparent),

@@ -1,0 +1,10 @@
+.form {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+.form > :first-child {
+  flex: 1;
+  min-width: 0;
+}

@@ -14,7 +14,7 @@
 /* The datapad casing itself: a thicker two-unit bevel so it reads as the held object. */
 .casing {
   background: var(--pad);
-  --bevel: calc(var(--px) * 2);
+  --bevel-n: 2;
   --tl: var(--pad-hi);
   --br: var(--pad-lo);
 }

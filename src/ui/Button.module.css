@@ -40,6 +40,21 @@
   --label-hover: var(--phos-ink);
 }
 
+/* Destructive: give up the survey. */
+.warn {
+  --face: var(--warn);
+  --lit: var(--warn-hi);
+  --shade: var(--warn-lo);
+  --label: var(--warn-ink);
+  --face-hover: var(--warn-hover);
+  --label-hover: var(--warn-ink);
+}
+
+/* 14 units tall: a quiet key for secondary actions. */
+.small {
+  padding: calc(var(--px) * 2) calc(var(--px) * 4) calc(var(--px) * 3);
+}
+
 /* Square key for a single pixel icon. */
 .icon {
   padding: calc(var(--px) * 3);

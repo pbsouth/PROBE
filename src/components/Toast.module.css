@@ -1,0 +1,17 @@
+.region {
+  position: fixed;
+  top: calc(var(--px) * 24);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.toast {
+  padding: calc(var(--px) * 4) calc(var(--px) * 6);
+  color: var(--phos);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}

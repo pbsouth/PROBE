@@ -15,6 +15,37 @@
   font-display: block;
 }
 
+/*
+  The pixel box-shadow stack (src/ui/pixel.module.css) is driven by these.
+  They must not inherit: a key on the glass would otherwise wear the glass's
+  sunken bevel. Each surface sets only the bands it has.
+*/
+@property --tl {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --br {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --edge {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --ring {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --bevel-n {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
 *,
 *::before,
 *::after {

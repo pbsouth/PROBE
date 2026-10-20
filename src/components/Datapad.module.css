@@ -28,8 +28,8 @@
 
 .lamps {
   display: flex;
-  gap: calc(var(--px) * 3);
   flex: none;
+  gap: calc(var(--px) * 3);
   margin-left: auto;
   /* room for the lamp outlines */
   padding: 0 var(--px);
@@ -43,21 +43,17 @@
 }
 
 .scroll {
+  position: relative;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: calc(var(--px) * 5) calc(var(--px) * 5) calc(var(--px) * 6);
+  padding: calc(var(--px) * 4);
 }
 
 .dock {
-  display: flex;
-  align-items: center;
+  display: grid;
   gap: calc(var(--px) * 4);
   /* keeps the outline and focus ring of the docked controls inside the casing */
   padding: calc(var(--px) * 2);
-}
-
-.dock > :first-child {
-  flex: 1;
-  min-width: 0;
 }

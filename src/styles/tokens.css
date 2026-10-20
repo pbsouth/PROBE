@@ -47,6 +47,9 @@
   --screen-lo: #020309;
   --screen: #070b17;
   --screen-hi: #18213a;
+  /* Hover on the glass, and the lit bevel of a slot lifted off it. */
+  --screen-hover: #0e1527;
+  --screen-raise: #2c3a5e;
 
   --ink-bright: #f0eeff;
   --ink: #b3afe0;
@@ -68,14 +71,20 @@
   --warn: #ff5470;
   --warn-soft: #6b2132;
   --warn-glow: rgb(255 84 112 / 0.25);
+  --warn-hi: #ffa3b2;
+  --warn-lo: #b02c45;
+  --warn-hover: #ff7389;
+  --warn-ink: #1d0309;
 
   --ok: #4bf0a5;
   --ok-soft: #1d6247;
   --ok-glow: rgb(75 240 165 / 0.22);
+  --ok-hi: #b4ffdb;
 
   --rare: #ffc43d;
   --rare-soft: #7a5918;
   --rare-glow: rgb(255 196 61 / 0.25);
+  --rare-hi: #ffe6a8;
 
   /*
     TYPE
@@ -94,19 +103,42 @@
   --font-ui: 'Tiny5', ui-monospace, monospace;
   --font-text: 'Jersey 10', ui-monospace, monospace;
 
-  /* Layout caps. These are the only raw pixel sizes besides --px. */
-  --col-max: 520px;
+  /*
+    The world behind the pad (drawn on the scene canvas, read from here).
+    planet-*  the big banded moon: lit rim, three bands, night side
+    alien-*   the surveyor's skin and its shadow
+    ground-*  the landing site: hill silhouettes, the ground, its lit edge
+  */
+  --planet-lit: #a596e0;
+  --planet-1: #6c5aaa;
+  --planet-2: #52438d;
+  --planet-3: #3d3170;
+  --planet-dark: #221a46;
+  --alien-skin: #a6e8c8;
+  --alien-shade: #6db59a;
+  --hill: #0b0924;
+  --ground: #060515;
+  --ground-hi: #1b1738;
+
+  /* The veil drawn over the world while a dialog is open. */
+  --veil: rgb(5 4 15 / 0.86);
 
   --px: 2px;
 }
 
-@media (min-width: 480px) {
+/*
+  The unit steps up with width, as long as the whole form (measured at 265
+  units tall with a one-line question) still fits the height at the larger
+  unit. A 1280x800 laptop gets 3 px; a landscape phone stays at 2 px and
+  scrolls the glass.
+*/
+@media (min-width: 480px) and (min-height: 800px) {
   :root {
     --px: 3px;
   }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 900px) and (min-height: 1060px) {
   :root {
     --px: 4px;
   }
@@ -139,4 +171,10 @@
   --lh-text-loose: calc(var(--px) * 16);
 
   --gutter: calc(var(--px) * 4);
+  /*
+    The column is at most 173 units wide at every unit size: 519 px at the
+    3 px unit (the spec's 520, on the grid), 692 px at 4 px, so a desktop
+    holds the same form as a phone instead of a narrower one.
+  */
+  --col-max: calc(var(--px) * 173);
 }

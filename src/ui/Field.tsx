@@ -49,7 +49,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
         </span>
       )}
       {caret !== null && !disabled && (
-        <span className={styles.caret} style={{ transform: `translateX(${caret}px)` }} aria-hidden="true" />
+        <span className={`${styles.caret} blink`} style={{ transform: `translateX(${caret}px)` }} aria-hidden="true" />
       )}
     </label>
   );

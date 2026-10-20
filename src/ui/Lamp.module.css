@@ -18,6 +18,11 @@
   height: calc(var(--px) * 2);
 }
 
+.lg {
+  width: calc(var(--px) * 6);
+  height: calc(var(--px) * 6);
+}
+
 .phos {
   --on: var(--phos);
   --soft: var(--phos-soft);

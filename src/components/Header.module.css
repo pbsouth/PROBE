@@ -1,0 +1,24 @@
+.header {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  /* room for key outlines and focus rings */
+  padding: calc(var(--px) * 2);
+}
+
+.wordmark {
+  display: flex;
+  color: var(--phos);
+  --shadow: var(--phos-soft);
+}
+
+.day {
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+}
+
+.actions {
+  display: flex;
+  gap: calc(var(--px) * 4);
+  margin-left: auto;
+}
