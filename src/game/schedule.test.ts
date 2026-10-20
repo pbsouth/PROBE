@@ -3,7 +3,7 @@
  * fall on known dates: clocks go back on 2026-11-01 and forward on 2027-03-14.
  */
 import { describe, expect, it } from 'vitest';
-import { dayNumber, LAUNCH, localDate, msUntilMidnight, todaySlot, type LocalDate } from './schedule';
+import { dateFromKey, dateKey, dayNumber, formatCountdown, isDateKey, LAUNCH, localDate, msUntilMidnight, todaySlot, type LocalDate } from './schedule';
 
 const at = (y: number, m: number, d: number, h = 0, min = 0, s = 0, ms = 0) => new Date(y, m - 1, d, h, min, s, ms);
 const HOUR = 3_600_000;
@@ -66,5 +66,54 @@ describe('msUntilMidnight', () => {
 describe('localDate', () => {
   it('reads the local calendar date', () => {
     expect(localDate(at(2026, 12, 31, 23, 59))).toEqual({ year: 2026, month: 12, day: 31 });
+  });
+});
+
+describe('dateKey', () => {
+  it('names the local calendar date, padded', () => {
+    expect(dateKey(at(2026, 1, 5, 0, 0))).toBe('2026-01-05');
+    expect(dateKey(at(2026, 10, 20, 23, 59, 59, 999))).toBe('2026-10-20');
+    expect(dateKey(at(2026, 10, 21, 0, 0))).toBe('2026-10-21');
+  });
+
+  it('changes exactly at local midnight across a daylight-saving change', () => {
+    expect(dateKey(at(2026, 11, 1, 23, 59, 59))).toBe('2026-11-01');
+    expect(dateKey(new Date(at(2026, 11, 1, 23, 59, 59).getTime() + msUntilMidnight(at(2026, 11, 1, 23, 59, 59))))).toBe('2026-11-02');
+  });
+});
+
+describe('dateFromKey', () => {
+  it('lands inside the named local day, so it round-trips', () => {
+    for (const key of ['2026-10-20', '2026-11-01', '2027-03-14', '2028-02-29']) expect(dateKey(dateFromKey(key))).toBe(key);
+    expect(dayNumber(dateFromKey('2026-10-23'), L)).toBe(5);
+  });
+});
+
+describe('isDateKey', () => {
+  it.each([
+    ['2026-10-20', true],
+    ['2028-02-29', true],
+    ['2026-02-29', false],
+    ['2026-13-01', false],
+    ['2026-10-32', false],
+    ['26-10-20', false],
+    ['round-v1', false],
+    [20261020, false],
+    [null, false],
+  ])('%j is %s', (value, valid) => {
+    expect(isDateKey(value)).toBe(valid);
+  });
+});
+
+describe('formatCountdown', () => {
+  it.each([
+    [6 * HOUR + 4 * 60_000 + 9_000, '6:04:09'],
+    [24 * HOUR, '24:00:00'],
+    [59_001, '0:01:00'],
+    [999, '0:00:01'],
+    [0, '0:00:00'],
+    [-5, '0:00:00'],
+  ])('%i ms reads %s', (ms, text) => {
+    expect(formatCountdown(ms)).toBe(text);
   });
 });

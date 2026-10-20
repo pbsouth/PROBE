@@ -15,7 +15,11 @@
  *   score    the prompt's score card, waiting for Continue
  * then, after the seventh:
  *   finish   the surveyor boards and departs; no clock or scoring runs
- *   results  every prompt, the total, Play again
+ *   results  every prompt, the total, and the wait for tomorrow's round
+ *
+ * One round a day. A reload restores the day from its save: a finished round
+ * opens on its results, a live prompt carries on with its clock (which kept
+ * running), and a round between prompts opens again and resumes where it was.
  */
 import { ESTIMATES } from '../data/estimates';
 import { LEXICON } from '../data/lexicon';
@@ -24,8 +28,8 @@ import { abandon, createGame, guessAnywhere, isFinished } from '../game/engine';
 import {
   buildRound,
   estimateResult,
-  parseEstimate,
   rankResult,
+  readEstimate,
   secondsFor,
   ROUND_SIZE,
   type PromptResult,
@@ -34,6 +38,7 @@ import {
 } from '../game/round';
 import type { GameState, GuessOutcome } from '../game/types';
 import { newRoundId } from '../game/random';
+import type { SavedLive } from '../storage';
 
 export type Phase = 'welcome' | 'arrival' | 'ready' | 'intro' | 'prompt' | 'ending' | 'score' | 'finish' | 'results';
 
@@ -88,7 +93,6 @@ export type Action =
   | { readonly type: 'endingDone' }
   | { readonly type: 'finishDone' }
   | { readonly type: 'continue' }
-  | { readonly type: 'playAgain'; readonly seed: number; readonly roundId: string }
   | { readonly type: 'openDialog'; readonly dialog: Dialog }
   | { readonly type: 'closeDialog' }
   | { readonly type: 'toast'; readonly message: string }
@@ -100,8 +104,12 @@ export interface InitInput {
   readonly roundId?: string;
   /** Skip the popup, the arrival and the Begin key, and go straight to the first prompt. */
   readonly skipArrival?: boolean;
-  /** A fixed lineup instead of one drawn from the seed (tests). */
+  /** The day's lineup. Without one, the round is drawn from the seed. */
   readonly prompts?: readonly PromptSpec[];
+  /** Today's saved progress, to resume. Anything that does not fit the lineup is ignored. */
+  readonly saved?: { readonly results: readonly unknown[]; readonly live: SavedLive | null } | null;
+  /** The time a saved live prompt is judged against (epoch ms). */
+  readonly now?: number;
 }
 
 /** The prompt being played or scored. */
@@ -124,7 +132,7 @@ function enterPrompt(state: AppState, index: number): AppState {
   };
 }
 
-export function initialState({ day, seed, roundId = newRoundId(), skipArrival = false, prompts }: InitInput): AppState {
+export function initialState({ day, seed, roundId = newRoundId(), skipArrival = false, prompts, saved, now = Date.now() }: InitInput): AppState {
   const base: AppState = {
     day,
     seed,
@@ -142,8 +150,75 @@ export function initialState({ day, seed, roundId = newRoundId(), skipArrival = 
     dialog: null,
     seq: 0,
   };
-  const first = enterPrompt(base, 0);
-  return skipArrival ? first : { ...first, phase: 'welcome' };
+  const results = saved ? restoreResults(base.prompts, saved.results) : [];
+  if (results.length >= ROUND_SIZE) {
+    return { ...base, results: results.slice(0, ROUND_SIZE), index: ROUND_SIZE - 1, phase: 'results' };
+  }
+  const next = enterPrompt({ ...base, results }, results.length);
+  if (saved?.live) return resumeLive(next, saved.live, now);
+  return skipArrival ? next : { ...next, phase: 'welcome' };
+}
+
+/** A prompt that was live when the page closed: back in play, or scored if its time ran out meanwhile. */
+function resumeLive(state: AppState, live: SavedLive, now: number): AppState {
+  const spec = currentPrompt(state);
+  let game = state.game;
+  if (spec.kind === 'rank' && game) {
+    for (const text of live.guesses) game = guessAnywhere(game, spec.survey, text, LEXICON).state;
+  }
+  const resumed: AppState = {
+    ...state,
+    phase: 'prompt',
+    game,
+    draft: spec.kind === 'estimate' ? live.draft : '',
+    deadline: live.deadline,
+  };
+  if (game && isFinished(game)) {
+    return { ...finishRank(resumed, game, game.status === 'won' ? 'complete' : 'struck-out'), phase: 'score' };
+  }
+  if (now < live.deadline) return resumed;
+  // The clock ran out while away: score it as time up and show the card.
+  return { ...reducer(resumed, { type: 'timeUp' }), phase: 'score' };
+}
+
+const ENDINGS: ReadonlySet<string> = new Set<RankEnding>(['complete', 'struck-out', 'time', 'skipped']);
+
+/**
+ * Saved results, re-checked against the day's lineup and re-scored by the
+ * rules. Stops at the first one that does not fit, so a damaged save
+ * resumes from the last good prompt instead of trusting a bad score.
+ */
+export function restoreResults(prompts: readonly PromptSpec[], raw: readonly unknown[]): PromptResult[] {
+  const out: PromptResult[] = [];
+  for (let i = 0; i < Math.min(raw.length, prompts.length); i++) {
+    const spec = prompts[i] as PromptSpec;
+    const r = raw[i] as Record<string, unknown> | null;
+    if (!r || typeof r !== 'object') break;
+    if (spec.kind === 'estimate') {
+      const guess = r.guess;
+      if (r.kind !== 'estimate' || r.estimateId !== spec.estimate.id) break;
+      if (guess !== null && (typeof guess !== 'number' || !Number.isFinite(guess) || guess < 0)) break;
+      out.push(estimateResult(spec.estimate, guess as number | null));
+      continue;
+    }
+    const slots = r.slots;
+    if (r.kind !== 'rank' || r.surveyId !== spec.survey.id || typeof r.ended !== 'string' || !ENDINGS.has(r.ended)) break;
+    if (!Array.isArray(slots) || slots.length !== spec.survey.items.length) break;
+    if (!slots.every((name, k) => name === null || name === spec.survey.items[k]?.name)) break;
+    let game = createGame(spec.survey);
+    game = { ...game, slots: game.slots.map((slot, k) => ({ ...slot, filled: slots[k] as string | null })) as unknown as GameState['slots'] };
+    out.push(rankResult(spec.survey, game, r.ended as RankEnding));
+  }
+  return out;
+}
+
+/** What to save for today: finished prompts, and the live one's guesses and clock. */
+export function savedProgress(state: AppState): { results: readonly PromptResult[]; live: SavedLive | null } {
+  const live =
+    state.phase === 'prompt' && state.deadline !== null
+      ? { guesses: state.game?.history.map((h) => h.text) ?? [], draft: state.draft, deadline: state.deadline }
+      : null;
+  return { results: state.results, live };
 }
 
 /** Closes the live prompt with its result and starts its ending beat. */
@@ -160,7 +235,7 @@ function finishRank(state: AppState, game: GameState, ended: RankEnding, extra: 
 function finishEstimate(state: AppState): AppState {
   const spec = currentPrompt(state);
   if (spec.kind !== 'estimate') return state;
-  return finishPrompt(state, estimateResult(spec.estimate, parseEstimate(state.draft)));
+  return finishPrompt(state, estimateResult(spec.estimate, readEstimate(state.draft, spec.estimate.decimals)));
 }
 
 export function reducer(state: AppState, action: Action): AppState {
@@ -188,7 +263,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const spec = currentPrompt(state);
       if (spec.kind === 'estimate') {
         // Probing early needs a number; an empty or garbled field is refused, not scored as 0.
-        if (parseEstimate(state.draft) === null) return { ...state, refused: state.refused + 1 };
+        if (readEstimate(state.draft, spec.estimate.decimals) === null) return { ...state, refused: state.refused + 1 };
         return finishEstimate(state);
       }
       if (!state.game) return state;
@@ -230,12 +305,6 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'finishDone':
       return state.phase === 'finish' ? { ...state, phase: 'results' } : state;
-
-    case 'playAgain': {
-      if (state.phase !== 'results') return state;
-      const fresh = { ...state, seed: action.seed, roundId: action.roundId, prompts: buildRound(action.seed, SURVEYS, ESTIMATES), results: [] };
-      return enterPrompt(fresh, 0);
-    }
 
     case 'openDialog':
       return { ...state, dialog: action.dialog };

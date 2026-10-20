@@ -87,7 +87,7 @@ export function estimateScore(guess: number | null, actual: number): number {
   return Math.max(0, Math.min(PROMPT_MAX, points));
 }
 
-/** Closeness in words, from the same ratio: a percentage when within 10%, otherwise "2.3x off". */
+/** Closeness in words, from the same ratio: a percentage when within 10%, otherwise "2.3x off" (or "88x off" once it is that far). */
 export function closeness(guess: number | null, actual: number): string {
   const r = ratio(guess, actual);
   if (r === null) return 'No estimate';
@@ -96,7 +96,8 @@ export function closeness(guess: number | null, actual: number): string {
     const pct = Math.round((r - 1) * 100);
     return pct === 0 ? 'Under 1% off' : `${pct}% off`;
   }
-  return `${r.toFixed(1)}x off`;
+  const tenths = r.toFixed(1);
+  return Number(tenths) < 10 ? `${tenths}x off` : `${Math.round(r).toLocaleString('en-US')}x off`;
 }
 
 /**
@@ -126,9 +127,28 @@ export function sliderPosition(value: number | null, min: number, max: number): 
   return Math.min(1, Math.max(0, t));
 }
 
-/** A slider value tidied to three significant figures, so dragging offers numbers a person would say. */
-export function niceNumber(value: number): number {
-  return Number(value.toPrecision(3));
+/**
+ * A slider value tidied to three significant figures, so dragging offers
+ * numbers a person would say, and to no more decimal places than the
+ * question allows.
+ */
+export function niceNumber(value: number, decimals = 3): number {
+  return roundTo(Number(value.toPrecision(3)), decimals);
+}
+
+/** `value` rounded to `decimals` places. */
+export function roundTo(value: number, decimals: number): number {
+  const scale = 10 ** Math.max(0, Math.floor(decimals));
+  return Math.round(value * scale) / scale;
+}
+
+/**
+ * What the estimate field counts as: the typed number, rounded to the
+ * places the question allows (so "75.5" keys counts as 76), or null.
+ */
+export function readEstimate(text: string, decimals: number): number | null {
+  const n = parseEstimate(text);
+  return n === null ? null : roundTo(n, decimals);
 }
 
 /** Thousands separated, decimals only where they matter: 384400 -> "384,400", 13.8 -> "13.8". */

@@ -12,6 +12,8 @@ import {
   estimateResult,
   formatNumber,
   niceNumber,
+  readEstimate,
+  roundTo,
   sliderPosition,
   sliderValue,
   estimateScore,
@@ -71,6 +73,9 @@ describe('closeness: one ratio, two ways of saying it', () => {
     [111, 100, '1.1x off'], //  just past it is a ratio
     [230, 100, '2.3x off'],
     [43.5, 100, '2.3x off'], // larger over smaller, whichever way round
+    [1, 88, '88x off'], // far off reads as a whole number
+    [9.96, 1, '10x off'],
+    [2_000_000, 1, '2,000,000x off'],
     [null, 100, 'No estimate'],
     [0, 100, 'No estimate'],
   ])('%s for %d says %j', (g, a, text) => {
@@ -222,6 +227,24 @@ describe('the estimate slider: a log scale between min and max', () => {
     [1.2345, 1.23],
   ])('tidies %d to %d', (raw, nice) => {
     expect(niceNumber(raw)).toBe(nice);
+  });
+
+  it.each([
+    [75.53, 0, 76],
+    [1.04, 0, 1],
+    [13.84, 1, 13.8],
+    [8.344, 2, 8.34],
+    [384_412.7, 0, 384_000],
+  ])('tidies %d to %d decimals as %d', (raw, decimals, nice) => {
+    expect(niceNumber(raw, decimals)).toBe(nice);
+  });
+
+  it('reads a typed estimate to the places its question allows', () => {
+    expect(readEstimate('75.5', 0)).toBe(76);
+    expect(readEstimate('1,234.56', 1)).toBe(1234.6);
+    expect(readEstimate('8.34', 2)).toBe(8.34);
+    expect(readEstimate('abc', 0)).toBeNull();
+    expect(roundTo(0.4, 0)).toBe(0);
   });
 
   it.each([

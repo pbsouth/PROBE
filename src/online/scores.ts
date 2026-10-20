@@ -1,12 +1,17 @@
 import { emptyCounts, isScore, type Counts } from '../game/distribution';
+import { isDateKey } from '../game/schedule';
 import { loadRounds, saveRounds, type CompletedRound, type StoredRound } from '../storage';
 import { commit, DOCUMENTS, readDocument, RemoteError, signIn } from './firebase';
 
-export const DISTRIBUTION = 'distributions/round-v1';
+/** Each day's rounds are counted together: everyone on that date played the same seven prompts. */
+export function distributionPath(date: string): string {
+  return `distributions/${date}`;
+}
 const RECEIPTS = 'roundReceipts';
 
-export async function fetchCounts(): Promise<Counts> {
-  const document = await readDocument(DISTRIBUTION);
+export async function fetchCounts(date: string): Promise<Counts> {
+  if (!isDateKey(date)) throw new Error('Invalid date');
+  const document = await readDocument(distributionPath(date));
   const counts: Record<number, number> = { ...emptyCounts() };
   for (const [key, field] of Object.entries(document?.fields ?? {})) {
     if (!/^s(0|[1-9]\d{0,3})$/.test(key)) continue;
@@ -19,18 +24,21 @@ export async function fetchCounts(): Promise<Counts> {
 
 /** A receipt and its single score increment are created together, or neither is. */
 export async function submitRound(round: CompletedRound): Promise<void> {
-  if (!isScore(round.score) || !/^[A-Za-z0-9_-]{1,80}$/.test(round.id)) throw new Error('Invalid round');
+  if (!isScore(round.score) || !/^[A-Za-z0-9_-]{1,80}$/.test(round.id) || !isDateKey(round.date)) throw new Error('Invalid round');
   const { uid, idToken } = await signIn();
   const receiptPath = `${RECEIPTS}/${round.id}`;
   const bucket = `s${round.score}`;
   try {
     await commit(idToken, [
       {
-        update: { name: `${DOCUMENTS}/${receiptPath}`, fields: { uid: { stringValue: uid }, score: { integerValue: String(round.score) } } },
+        update: {
+          name: `${DOCUMENTS}/${receiptPath}`,
+          fields: { uid: { stringValue: uid }, date: { stringValue: round.date }, score: { integerValue: String(round.score) } },
+        },
         currentDocument: { exists: false },
       },
       {
-        update: { name: `${DOCUMENTS}/${DISTRIBUTION}`, fields: { lastRoundId: { stringValue: round.id } } },
+        update: { name: `${DOCUMENTS}/${distributionPath(round.date)}`, fields: { lastRoundId: { stringValue: round.id } } },
         updateMask: { fieldPaths: ['lastRoundId'] },
         updateTransforms: [{ fieldPath: bucket, increment: { integerValue: '1' } }],
       },
@@ -40,7 +48,8 @@ export async function submitRound(round: CompletedRound): Promise<void> {
     // rather than treating a permissions/configuration error as a successful send.
     if (error instanceof RemoteError && [400, 403, 409].includes(error.status)) {
       const receipt = await readDocument(receiptPath, idToken);
-      if (receipt?.fields?.uid?.stringValue === uid && Number(receipt.fields.score?.integerValue) === round.score) return;
+      const filed = receipt?.fields;
+      if (filed?.uid?.stringValue === uid && filed.date?.stringValue === round.date && Number(filed.score?.integerValue) === round.score) return;
     }
     throw error;
   }

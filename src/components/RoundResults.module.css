@@ -234,7 +234,37 @@
 
 .dock {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--px) * 4);
+}
+
+.next {
+  display: grid;
+  gap: var(--px);
+  min-width: 0;
+}
+
+.nextLabel {
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.countdown {
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  color: var(--phos);
+  font-variant-numeric: tabular-nums;
+}
+
+.keys {
+  display: flex;
+  flex: none;
+  gap: calc(var(--px) * 2);
 }
 
 @keyframes reveal {

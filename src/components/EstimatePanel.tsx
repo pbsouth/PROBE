@@ -1,6 +1,6 @@
-import { forwardRef } from 'react';
+import { forwardRef, useState } from 'react';
 import type { EstimateView, HintView } from '../app/selectors';
-import { formatNumber } from '../game/round';
+import { formatNumber, niceNumber, sliderValue } from '../game/round';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
 import { Slider } from '../ui/Slider';
@@ -10,13 +10,19 @@ import { QuestionHead } from './QuestionHead';
 
 export interface EstimateGlassProps {
   view: EstimateView;
-  /** The slider moved to `t` (0-1). */
-  onSlide: (t: number) => void;
+  /** The slider offered this value: a tidy number, never more precise than the question allows. */
+  onSlide: (value: number) => void;
 }
 
 /** On the glass: the question, its unit, a big readout and the log-scale slider. */
 export function EstimateGlass({ view, onSlide }: EstimateGlassProps) {
   const readout = view.value === null ? '--' : formatNumber(view.value);
+  const valueAt = (t: number) => niceNumber(sliderValue(t, view.min, view.max), view.decimals);
+  // The thumb keeps its own place while it is what set the number. Several
+  // positions round to one whole number, and an arrow key must still be able
+  // to walk past them; typing a number moves the thumb to that number instead.
+  const [thumb, setThumb] = useState<number | null>(null);
+  const position = thumb !== null && view.value !== null && valueAt(thumb) === view.value ? thumb : view.position;
   return (
     <div className={styles.estimate} data-estimate>
       <QuestionHead question={view.question} />
@@ -25,8 +31,11 @@ export function EstimateGlass({ view, onSlide }: EstimateGlassProps) {
         {readout}
       </p>
       <Slider
-        value={view.position}
-        onChange={onSlide}
+        value={position}
+        onChange={(t) => {
+          setThumb(t);
+          onSlide(valueAt(t));
+        }}
         label={`Estimate, in ${view.unit}`}
         valueText={view.value === null ? 'No estimate yet' : `${readout} ${view.unit}`}
         disabled={!view.enabled}
@@ -69,7 +78,7 @@ export const EstimateDock = forwardRef<HTMLInputElement, EstimateDockProps>(func
           label={`Estimate, in ${view.unit}`}
           value={draft}
           onChange={(e) => onDraft(e.target.value)}
-          inputMode="decimal"
+          inputMode={view.decimals === 0 ? 'numeric' : 'decimal'}
           enterKeyHint="go"
           maxLength={24}
           disabled={!view.enabled}

@@ -96,6 +96,9 @@ const easeIn = (t: number) => t * t;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /** A rectangle in CSS px, as the DOM reports it. */
+/** World pixels kept between the header and the planet's top, more than the column's gap above the pad. */
+const PLANET_CLEARANCE = 8;
+
 export interface CssRect {
   readonly x: number;
   readonly y: number;
@@ -481,7 +484,9 @@ export class Scene {
     const right = this.pad.x + this.pad.w;
     const px =
       this.layout === 'side' ? Math.round(right + (W - right) / 2 + (rand() - 0.5) * 6) : Math.round(W * 0.3 + (rand() - 0.5) * W * 0.1);
-    const py = Math.round(this.topLimit + r + 4 + rand() * Math.max(0, skyH * 0.5 - r * 2));
+    // Clear of the gap between the header and the pad: when a tall card covers the
+    // sky, the planet hides whole rather than leaving a sliver above the pad.
+    const py = Math.round(this.topLimit + Math.ceil(r * 1.1) + PLANET_CLEARANCE + rand() * Math.max(0, skyH * 0.5 - r * 2));
     this.planet = { x: px, y: py, r, ...this.planetPixels(r, rand) };
 
     // Hills: two seeded waves; then a prop on some days.
@@ -617,6 +622,22 @@ export class Scene {
   private wake(): void {
     this.dirty = true;
     this.syncLoop();
+  }
+
+  /**
+   * Draws the current state now, in this task, rather than on the next frame.
+   * Called once the opening state is set, so the first painted frame of a
+   * page is never the unplaced default world.
+   */
+  paint(): void {
+    if (this.destroyed) return;
+    const now = performance.now();
+    this.now = now;
+    this.tick(now);
+    this.lastKey = this.ambientKey(now);
+    this.dirty = false;
+    this.pendingPaint = false;
+    this.draw(now);
   }
 
   private syncLoop(): void {

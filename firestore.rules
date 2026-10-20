@@ -1,47 +1,53 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function aggregate() {
-      return /databases/$(database)/documents/distributions/round-v1;
+    // One distribution per local date: everyone on that date played the same round.
+    function aggregate(date) {
+      return /databases/$(database)/documents/distributions/$(date);
     }
     function receipt(id) {
       return /databases/$(database)/documents/roundReceipts/$(id);
     }
-    function beforeCount(key) {
-      return exists(aggregate()) ? get(aggregate()).data.get(key, 0) : 0;
+    function beforeCount(date, key) {
+      return exists(aggregate(date)) ? get(aggregate(date)).data.get(key, 0) : 0;
     }
     function validId(id) {
       return id is string && id.matches('[A-Za-z0-9_-]{1,80}');
+    }
+    function validDate(date) {
+      return date is string && date.matches('20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
     }
     function bumpsOnly(key) {
       let before = resource == null ? {} : resource.data;
       return request.resource.data.diff(before).affectedKeys().hasOnly([key, 'lastRoundId'])
         && request.resource.data.get(key, 0) == before.get(key, 0) + 1;
     }
-    function validAggregateWrite() {
+    function validAggregateWrite(date) {
       let id = request.resource.data.lastRoundId;
       let filed = getAfter(receipt(id)).data;
       return validId(id)
         && !exists(receipt(id))
         && filed.uid == request.auth.uid
+        && filed.date == date
         && filed.score is int && filed.score >= 0 && filed.score <= 7000
         && bumpsOnly('s' + string(filed.score));
     }
-    match /distributions/round-v1 {
-      allow get: if true;
-      allow create, update: if request.auth != null && validAggregateWrite();
+    match /distributions/{date} {
+      allow get: if validDate(date);
+      allow create, update: if request.auth != null && validDate(date) && validAggregateWrite(date);
     }
     match /roundReceipts/{id} {
       allow get: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create: if request.auth != null
         && validId(id)
-        && request.resource.data.keys().hasOnly(['uid', 'score'])
+        && request.resource.data.keys().hasOnly(['uid', 'date', 'score'])
         && request.resource.data.uid == request.auth.uid
+        && validDate(request.resource.data.date)
         && request.resource.data.score is int
         && request.resource.data.score >= 0 && request.resource.data.score <= 7000
-        && getAfter(aggregate()).data.lastRoundId == id
-        && getAfter(aggregate()).data.get('s' + string(request.resource.data.score), 0)
-          == beforeCount('s' + string(request.resource.data.score)) + 1;
+        && getAfter(aggregate(request.resource.data.date)).data.lastRoundId == id
+        && getAfter(aggregate(request.resource.data.date)).data.get('s' + string(request.resource.data.score), 0)
+          == beforeCount(request.resource.data.date, 's' + string(request.resource.data.score)) + 1;
     }
   }
 }

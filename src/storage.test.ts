@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  loadDay,
   loadPlayer,
   loadRounds,
   MAX_STORED_ROUNDS,
+  saveDay,
   savePlayer,
   saveRounds,
   STORAGE_KEYS,
@@ -33,7 +35,8 @@ function disk(initial: Record<string, string> = {}) {
   };
 }
 
-const round = (id: string, score = 1200, sent = false): StoredRound => ({ id, score, sent });
+const DAY = '2026-10-21';
+const round = (id: string, score = 1200, sent = false, date = DAY): StoredRound => ({ id, date, score, sent });
 
 beforeEach(() => {
   saveRounds([], null);
@@ -48,7 +51,7 @@ describe('completed-round storage', () => {
     const rounds = [round('a', 0), round('b', 7000, true)];
     saveRounds(rounds, storage);
     expect(loadRounds(storage)).toEqual(rounds);
-    expect(values.has('probe.round-scores.v1')).toBe(true);
+    expect(values.has('probe.round-scores.v2')).toBe(true);
     expect(values.has('probe.player.v1')).toBe(false);
   });
 
@@ -60,17 +63,17 @@ describe('completed-round storage', () => {
 
   it('keeps valid entries and strips fields that are not needed for score delivery', () => {
     const mixed: unknown[] = [
-      { id: 'valid_round-1', score: 0, sent: false, guesses: ['secret'], other: 'discard' },
-      { id: '550e8400-e29b-41d4-a716-446655440000', score: 7000, sent: true },
-      { id: '../unsafe', score: 100, sent: false },
-      { id: '', score: 100, sent: false },
+      { id: 'valid_round-1', date: DAY, score: 0, sent: false, guesses: ['secret'], other: 'discard' },
+      { id: '550e8400-e29b-41d4-a716-446655440000', date: DAY, score: 7000, sent: true },
+      { id: '../unsafe', date: DAY, score: 100, sent: false },
+      { id: '', date: DAY, score: 100, sent: false },
       { id: 'x'.repeat(81), score: 100, sent: false },
-      { id: 'bad-score', score: '100', sent: false },
-      { id: 'fraction', score: 10.5, sent: false },
-      { id: 'too-high', score: 7001, sent: false },
-      { id: 'negative', score: -1, sent: false },
-      { id: 'no-sent', score: 100 },
-      { id: 'truthy-sent', score: 100, sent: 1 },
+      { id: 'bad-score', date: DAY, score: '100', sent: false },
+      { id: 'fraction', date: DAY, score: 10.5, sent: false },
+      { id: 'too-high', date: DAY, score: 7001, sent: false },
+      { id: 'negative', date: DAY, score: -1, sent: false },
+      { id: 'no-sent', date: DAY, score: 100 },
+      { id: 'truthy-sent', date: DAY, score: 100, sent: 1 },
       null,
       [],
     ];
@@ -177,5 +180,52 @@ describe('storage failure recovery', () => {
     savePlayer({ uid: 'memory-user', refreshToken: 'token' });
     expect(loadRounds()).toEqual([round('in-memory')]);
     expect(loadPlayer()).toEqual({ uid: 'memory-user', refreshToken: 'token' });
+  });
+});
+
+describe("today's progress", () => {
+  const day = { date: DAY, roundId: 'round-1', results: [{ kind: 'estimate', estimateId: 3, points: 10, guess: 5, answer: 9, ratio: 1.8 }], live: { guesses: ['Russia', 'Peru'], draft: '', deadline: 123 } };
+
+  it('round-trips and is only ever read back on its own date', () => {
+    const { storage, values } = disk();
+    saveDay(day, storage);
+    expect(values.has(STORAGE_KEYS.days)).toBe(true);
+    expect(loadDay(DAY, storage)).toEqual(day);
+    expect(loadDay('2026-10-22', storage)).toBeNull();
+  });
+
+  it('keeps each date apart, so another day never wipes today, and forgets the oldest', () => {
+    const { storage } = disk();
+    saveDay(day, storage);
+    saveDay({ ...day, date: '2026-10-22', results: [], live: null }, storage);
+    expect(loadDay(DAY, storage)).toEqual(day);
+    expect(loadDay('2026-10-22', storage)).toMatchObject({ results: [], live: null });
+    saveDay({ ...day, date: '2026-10-23' }, storage);
+    saveDay({ ...day, date: '2026-10-24' }, storage);
+    expect(loadDay(DAY, storage)).toBeNull();
+    expect(['2026-10-22', '2026-10-23', '2026-10-24'].map((d) => loadDay(d, storage)?.date)).toEqual(['2026-10-22', '2026-10-23', '2026-10-24']);
+    // An old tab saving an older day cannot push out the newer ones.
+    saveDay(day, storage);
+    expect(loadDay(DAY, storage)).toBeNull();
+    expect(loadDay('2026-10-24', storage)).not.toBeNull();
+  });
+
+  it.each([
+    ['a bad date', { ...day, date: '2026-02-30' }],
+    ['an unsafe round id', { ...day, roundId: '../x' }],
+    ['results that are not a list', { ...day, results: 'all of them' }],
+    ['a live prompt without a deadline', { ...day, live: { guesses: [], draft: '' } }],
+    ['guesses that are not text', { ...day, live: { ...day.live, guesses: [7] } }],
+    ['too many guesses', { ...day, live: { ...day.live, guesses: Array.from({ length: 201 }, () => 'x') } }],
+  ])('ignores a save with %s', (_name, broken) => {
+    const { storage } = disk({ [STORAGE_KEYS.days]: JSON.stringify([broken]) });
+    expect(loadDay(DAY, storage)).toBeNull();
+  });
+
+  it('still works for this session when storage is blocked', () => {
+    const { storage, blockWrites } = disk();
+    blockWrites();
+    saveDay(day, storage);
+    expect(loadDay(DAY, storage)).toEqual(day);
   });
 });

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { keyAction } from './app/keys';
-import { currentPrompt, initialState, reducer, type AppState, type Phase } from './app/reducer';
+import { currentPrompt, initialState, reducer, savedProgress, type AppState, type Phase } from './app/reducer';
 import {
   selectEstimate,
   selectGuessField,
@@ -11,6 +11,8 @@ import {
   selectSlots,
   selectStrikes,
 } from './app/selectors';
+import { SHARE_TOAST, shareResult } from './app/shareResult';
+import { useDayRollover } from './app/useDayRollover';
 import { useMotion } from './app/useMotion';
 import { usePromptClock } from './app/usePromptClock';
 import { useRoundScores } from './app/useRoundScores';
@@ -32,22 +34,45 @@ import { SlotRow } from './components/SlotRow';
 import { StrikeLamps } from './components/StrikeLamps';
 import { StatsPanel } from './components/StatsPanel';
 import { Toast } from './components/Toast';
-import { newRoundId, newSeed } from './game/random';
-import { formatNumber, niceNumber, roundTotal, secondsFor, sliderValue, ROUND_SIZE } from './game/round';
-import { dayNumber } from './game/schedule';
+import { dailyPrompts, dateSeed } from './data/daily';
+import { newRoundId } from './game/random';
+import { formatNumber, roundTotal, secondsFor, ROUND_SIZE } from './game/round';
+import { dateFromKey, dateKey, dayNumber, isDateKey } from './game/schedule';
+import { shareText } from './game/share';
 import type { Scene } from './motion/scene';
+import { loadDay, saveDay } from './storage';
 import { Button } from './ui/Button';
 import styles from './App.module.css';
 
-function boot(): AppState {
-  return initialState({ day: dayNumber(new Date()), seed: newSeed(), roundId: newRoundId() });
+/** Development only: /?day=2026-10-21 previews that date's round. Production always plays today. */
+function previewDate(): string | null {
+  if (!import.meta.env.DEV) return null;
+  const day = new URLSearchParams(window.location.search).get('day');
+  return isDateKey(day) ? day : null;
+}
+
+/** Today's round: the date's seven prompts, resumed from today's save when there is one. */
+function boot(date: string): AppState {
+  const now = new Date();
+  const saved = loadDay(date);
+  return initialState({
+    day: dayNumber(dateFromKey(date)),
+    seed: dateSeed(date),
+    roundId: saved?.roundId ?? newRoundId(),
+    prompts: dailyPrompts(date),
+    saved,
+    now: now.getTime(),
+  });
 }
 
 /** Phases before the round starts: no prompt label, no clock. */
 const OPENING_PHASES: ReadonlySet<Phase> = new Set(['welcome', 'arrival', 'ready']);
 
 export function App() {
-  const [state, dispatch] = useReducer(reducer, undefined, boot);
+  // One page, one day: at midnight the page reloads into the next round.
+  const [preview] = useState(previewDate);
+  const [today] = useState(() => preview ?? dateKey(new Date()));
+  const [state, dispatch] = useReducer(reducer, today, boot);
   const appRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const padRef = useRef<HTMLElement>(null);
@@ -56,8 +81,21 @@ export function App() {
 
   useMotion(state, dispatch, { pad: padRef, fx: fxRef, scene: sceneRef });
   const completed = useMemo(() => state.results.length === ROUND_SIZE
-    ? { id: state.roundId, score: roundTotal(state.results) } : null, [state.roundId, state.results]);
-  const shared = useRoundScores(completed, state.dialog === 'stats' || state.phase === 'results');
+    ? { id: state.roundId, date: today, score: roundTotal(state.results) } : null, [state.roundId, state.results, today]);
+  const shared = useRoundScores(today, completed, state.dialog === 'stats' || state.phase === 'results');
+
+  // Every finished prompt, and the live one's guesses and clock, survive a reload.
+  useEffect(() => {
+    const { results, live } = savedProgress(state);
+    saveDay({ date: today, roundId: state.roundId, results, live });
+  }, [today, state.roundId, state.results, state.phase, state.deadline, state.draft, state.game]);
+
+  // Midnight: a round not yet begun is swapped for the new day's straight away;
+  // one in play is finished first, and its results then offer the new round.
+  const rolled = useDayRollover(today) && !preview;
+  useEffect(() => {
+    if (rolled && OPENING_PHASES.has(state.phase)) window.location.reload();
+  }, [rolled, state.phase]);
 
   const spec = currentPrompt(state);
   const isRank = spec.kind === 'rank';
@@ -87,7 +125,7 @@ export function App() {
     if (state.phase === 'ready') pad.querySelector<HTMLElement>('[data-begin]')?.focus();
     if (state.phase === 'prompt') inputRef.current?.focus();
     if (state.phase === 'score') pad.querySelector<HTMLElement>('[data-continue]')?.focus();
-    if (state.phase === 'results') pad.querySelector<HTMLElement>('[data-play-again]')?.focus();
+    if (state.phase === 'results') pad.querySelector<HTMLElement>('[data-share]')?.focus({ preventScroll: true });
     if (state.phase === 'finish') appRef.current?.querySelector<HTMLElement>('[data-ending-skip]')?.focus({ preventScroll: true });
     // Dialogs restore their own focus. Only a new prompt or report moves it here.
   }, [state.phase, state.index]);
@@ -114,6 +152,10 @@ export function App() {
   const onToastDone = useCallback((seq: number) => dispatch({ type: 'toastDone', seq }), []);
   const closeDialog = useCallback(() => dispatch({ type: 'closeDialog' }), []);
   const onDraft = useCallback((text: string) => dispatch({ type: 'draft', text }), []);
+  const onShare = useCallback(async () => {
+    const message = SHARE_TOAST[await shareResult(shareText({ day: state.day, results: state.results }))];
+    if (message) dispatch({ type: 'toast', message });
+  }, [state.day, state.results]);
   const onSubmit = useCallback(() => {
     // Preserve the visible letter positions before React clears a submitted field.
     if (inputRef.current) {
@@ -131,12 +173,13 @@ export function App() {
 
   let glass: ReactNode = null;
   let dock: ReactNode = null;
+  const resuming = state.results.length > 0;
   if (opening) {
-    glass = <ReadyGlass />;
-    dock = <ReadyDock enabled={state.phase === 'ready'} onBegin={() => dispatch({ type: 'begin' })} />;
+    glass = <ReadyGlass {...(resuming ? { resumeAt: `${state.index + 1} / ${ROUND_SIZE}` } : {})} />;
+    dock = <ReadyDock enabled={state.phase === 'ready'} resuming={resuming} onBegin={() => dispatch({ type: 'begin' })} />;
   } else if (state.phase === 'results') {
     glass = <RoundResults view={selectRoundResults(state)} distribution={<ScoreDistribution scores={shared.scores} mine={shared.mine} onRetry={shared.retry} />} />;
-    dock = <ResultsDock onPlayAgain={() => dispatch({ type: 'playAgain', seed: newSeed(), roundId: newRoundId() })} />;
+    dock = <ResultsDock rolled={rolled} onShare={() => void onShare()} onNewDay={() => window.location.reload()} />;
   } else if ((state.phase === 'score' || state.phase === 'finish') && card) {
     glass = <ScoreCard view={card} />;
     dock = <ScoreDock last={card.last} onContinue={() => dispatch({ type: 'continue' })} />;
@@ -144,7 +187,7 @@ export function App() {
     glass = (
       <EstimateGlass
         view={estimate}
-        onSlide={(t) => onDraft(formatNumber(niceNumber(sliderValue(t, estimate.min, estimate.max))))}
+        onSlide={(value) => onDraft(formatNumber(value))}
       />
     );
     dock = (
@@ -210,7 +253,7 @@ export function App() {
 
       <div ref={fxRef} className="fx-layer" aria-hidden="true" />
       <Toast toast={state.toast} onDone={onToastDone} />
-      {state.phase === 'welcome' && <OpeningDialog onOk={() => dispatch({ type: 'welcomeDone' })} />}
+      {state.phase === 'welcome' && <OpeningDialog resuming={resuming} onOk={() => dispatch({ type: 'welcomeDone' })} />}
       {state.dialog === 'howto' && <HowToPlay onClose={closeDialog} />}
       {state.dialog === 'stats' && <StatsPanel scores={shared.scores} mine={shared.mine} onClose={closeDialog} onRetry={shared.retry} />}
     </>

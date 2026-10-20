@@ -137,6 +137,11 @@ export interface Estimate {
   /** Positive, in `unit`. */
   readonly answer: number;
   /**
+   * The most decimal places a guess may carry: 0 for things counted whole
+   * (keys, bones, hearts), so the slider never offers 75.5 keys.
+   */
+  readonly decimals: number;
+  /**
    * The slider's ends, in `unit`, on a log scale. Authored so the answer sits
    * well away from the middle (and from either end): the range must never
    * give the answer away.

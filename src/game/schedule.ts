@@ -12,8 +12,8 @@ export interface LocalDate {
   readonly day: number;
 }
 
-/** Day 1 of the lineup. Change this before going live. */
-export const LAUNCH: LocalDate = { year: 2026, month: 10, day: 19 };
+/** Day 1: the first public probe. */
+export const LAUNCH: LocalDate = { year: 2026, month: 10, day: 20 };
 
 const MS_PER_DAY = 86_400_000;
 
@@ -26,6 +26,26 @@ function calendarDaysBetween(from: LocalDate, to: LocalDate): number {
 
 export function localDate(now: Date): LocalDate {
   return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+}
+
+/** The local calendar date as "YYYY-MM-DD": the key a day's round, save and scores are filed under. */
+export function dateKey(now: Date): string {
+  const { year, month, day } = localDate(now);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/** Local noon on the date a key names: a moment safely inside that day. */
+export function dateFromKey(key: string): Date {
+  const [year, month, day] = key.split('-').map(Number) as [number, number, number];
+  return new Date(year, month - 1, day, 12);
+}
+
+/** True for a well-formed "YYYY-MM-DD" key of a real calendar date. */
+export function isDateKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number) as [number, number, number];
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
 }
 
 /** The survey number for `now`: 1 on launch day, counting up. Never below 1. */
@@ -43,4 +63,13 @@ export function todaySlot(now: Date, count: number, launch: LocalDate = LAUNCH):
 export function msUntilMidnight(now: Date): number {
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
   return next.getTime() - now.getTime();
+}
+
+/** Time left until the next round, as a clock: "6:04:09", or "0:00:59" in the last minute. */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }

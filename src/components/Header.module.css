@@ -53,6 +53,11 @@
   border-top: var(--px) solid var(--ink-faint);
 }
 
+/* Before the round: the row keeps its place but shows nothing. */
+.idle {
+  visibility: hidden;
+}
+
 .progress {
   display: flex;
   gap: calc(var(--px) * 2);

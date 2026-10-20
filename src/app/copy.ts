@@ -61,6 +61,18 @@ export const OPENING = {
   ok: 'OK',
   readyTitle: 'Daily probe',
   begin: 'Begin',
+  /** The same day's round, picked up between prompts after a reload. */
+  resumeTitle: 'Resume probe',
+  resumeBody: 'The survey is waiting where you left it',
+  resume: 'Resume',
+} as const;
+
+/** The results dock: the wait for tomorrow, and the share key. */
+export const NEXT_DAY = {
+  waiting: 'Next probe',
+  ready: 'New probe ready',
+  begin: 'Begin',
+  share: 'Share',
 } as const;
 
 /** How a rank prompt ended, as the score card says it. */
@@ -72,7 +84,7 @@ export const RANK_ENDING: Readonly<Record<RankEnding, string>> = {
 };
 
 export const HOW_TO = {
-  lead: 'A visiting alien is surveying Earth. A round is seven prompts.',
+  lead: 'A visiting alien is surveying Earth. One round a day, seven prompts, the same for everyone. A new round arrives at midnight.',
   rules: [
     'Rank prompts: name the top five. Type a guess and probe. 60 seconds.',
     'Anything in the top five drops into its own slot. Anything else is a strike. Three strikes ends the prompt.',

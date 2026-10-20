@@ -1,5 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { NEXT_DAY } from '../app/copy';
 import type { ResultsRow, RoundResultsView } from '../app/selectors';
+import { formatCountdown, msUntilMidnight } from '../game/schedule';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import styles from './RoundResults.module.css';
@@ -103,12 +105,52 @@ function Row({ row, open, onToggle }: { row: ResultsRow; open: boolean; onToggle
   );
 }
 
-export function ResultsDock({ onPlayAgain }: { onPlayAgain: () => void }) {
+export interface ResultsDockProps {
+  /** Local midnight has passed since the page opened: today's round is waiting. */
+  rolled: boolean;
+  onShare: () => void;
+  onNewDay: () => void;
+}
+
+/** The finished day: how long until the next round, and the share key. */
+export function ResultsDock({ rolled, onShare, onNewDay }: ResultsDockProps) {
   return (
     <div className={styles.dock}>
-      <Button tone="phos" onClick={onPlayAgain} data-play-again>
-        Play again
-      </Button>
+      {rolled ? (
+        <p className={styles.next} data-next-probe>
+          <span className={styles.nextLabel}>{NEXT_DAY.ready}</span>
+        </p>
+      ) : (
+        <Countdown />
+      )}
+      <div className={styles.keys}>
+        <Button tone={rolled ? undefined : 'phos'} onClick={onShare} data-share>
+          {NEXT_DAY.share}
+        </Button>
+        {rolled && (
+          <Button tone="phos" onClick={onNewDay} data-new-day>
+            {NEXT_DAY.begin}
+          </Button>
+        )}
+      </div>
     </div>
+  );
+}
+
+/** Hours, minutes and seconds to local midnight, ticking on the second. */
+function Countdown() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setTimeout(() => setNow(Date.now()), 1000 - (now % 1000) || 1000);
+    return () => window.clearTimeout(id);
+  }, [now]);
+  const left = formatCountdown(msUntilMidnight(new Date(now)));
+  return (
+    <p className={styles.next} data-next-probe>
+      <span className={styles.nextLabel}>{NEXT_DAY.waiting}</span>
+      <span className={styles.countdown} role="timer" aria-label={`Next probe in ${left}`}>
+        {left}
+      </span>
+    </p>
   );
 }

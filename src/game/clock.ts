@@ -27,9 +27,10 @@ export function secondsLeft(deadline: number, now: number): number {
   return Math.max(0, Math.ceil((deadline - now) / 1000));
 }
 
-/** The footer's display: 0:60 down to 0:00. */
+/** The footer's display: 1:00 down to 0:00. */
 export function formatClock(seconds: number): string {
-  return `0:${String(Math.max(0, seconds)).padStart(2, '0')}`;
+  const s = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 /** The last five seconds are drawn in the warning colour. */

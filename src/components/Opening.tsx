@@ -6,10 +6,10 @@ import { QuestionHead } from './QuestionHead';
 import readyStyles from './Opening.module.css';
 
 /** Shown on every load, over an empty night. OK lets the saucer land. */
-export function OpeningDialog({ onOk }: { onOk: () => void }) {
+export function OpeningDialog({ onOk, resuming = false }: { onOk: () => void; resuming?: boolean }) {
   return (
     <Modal
-      title={OPENING.title}
+      title={resuming ? OPENING.resumeTitle : OPENING.title}
       onClose={onOk}
       actions={
         <Button tone="phos" onClick={onOk} data-autofocus>
@@ -18,17 +18,17 @@ export function OpeningDialog({ onOk }: { onOk: () => void }) {
       }
     >
       <div className={styles.text}>
-        <p className={styles.lead}>{OPENING.body}</p>
+        <p className={styles.lead}>{resuming ? OPENING.resumeBody : OPENING.body}</p>
       </div>
     </Modal>
   );
 }
 
 /** The pad as it arrives: what the round holds, and nothing timed yet. */
-export function ReadyGlass() {
+export function ReadyGlass({ resumeAt }: { resumeAt?: string }) {
   return (
     <div className={readyStyles.ready} data-ready>
-      <QuestionHead question={OPENING.readyTitle} />
+      <QuestionHead question={resumeAt ? `Resume at ${resumeAt}` : OPENING.readyTitle} />
       <div className={readyStyles.protocols}>
         <div><span className={readyStyles.count}>03</span><b>Rank</b><span className={readyStyles.time}>60s</span></div>
         <div><span className={readyStyles.count}>04</span><b>Estimate</b><span className={readyStyles.time}>30s</span></div>
@@ -37,12 +37,12 @@ export function ReadyGlass() {
   );
 }
 
-/** The key that starts prompt 1 and its clock. Live once the pad is in hand. */
-export function ReadyDock({ enabled, onBegin }: { enabled: boolean; onBegin: () => void }) {
+/** The key that starts the next prompt and its clock. Live once the pad is in hand. */
+export function ReadyDock({ enabled, resuming = false, onBegin }: { enabled: boolean; resuming?: boolean; onBegin: () => void }) {
   return (
     <div className={readyStyles.dock}>
       <Button tone="phos" disabled={!enabled} onClick={onBegin} data-begin>
-        {OPENING.begin}
+        {resuming ? OPENING.resume : OPENING.begin}
       </Button>
     </div>
   );

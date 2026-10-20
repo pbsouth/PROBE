@@ -19,8 +19,10 @@ interface Snapshot {
   mine: number | null;
 }
 
-function Probe({ completed, active }: { completed: CompletedRound | null; active: boolean }) {
-  const { scores, mine, retry } = useRoundScores(completed, active);
+const DAY = '2026-10-21';
+
+function Probe({ completed, active, date = DAY }: { completed: CompletedRound | null; active: boolean; date?: string }) {
+  const { scores, mine, retry } = useRoundScores(date, completed, active);
   return createElement('div', null,
     createElement('output', null, JSON.stringify({ scores, mine })),
     createElement('button', { onClick: retry }, 'Retry'),
@@ -86,7 +88,7 @@ afterEach(async () => {
 
 describe('completed-round recording', () => {
   it('records one UUID once despite StrictMode, copied props, retries and reopening Stats', async () => {
-    const completed = { id: 'round-one', score: 2350 };
+    const completed = { id: 'round-one', date: DAY, score: 2350 };
     await render(completed, false, true);
     expect(loadRounds()).toEqual([{ ...completed, sent: false }]);
 
@@ -99,11 +101,11 @@ describe('completed-round recording', () => {
   });
 
   it('keeps separate rounds with equal scores rather than deduplicating a day or score', async () => {
-    await render({ id: 'same-day-one', score: 0 }, false);
-    await render({ id: 'same-day-two', score: 0 }, false);
+    await render({ id: 'same-day-one', date: DAY, score: 0 }, false);
+    await render({ id: 'same-day-two', date: DAY, score: 0 }, false);
     expect(loadRounds()).toEqual([
-      { id: 'same-day-one', score: 0, sent: false },
-      { id: 'same-day-two', score: 0, sent: false },
+      { id: 'same-day-one', date: DAY, score: 0, sent: false },
+      { id: 'same-day-two', date: DAY, score: 0, sent: false },
     ]);
     expect(online.fetchCounts).not.toHaveBeenCalled();
   });
@@ -113,8 +115,8 @@ describe('completed-round recording', () => {
     expect(loadRounds()).toEqual([]);
     expect(snapshot()).toEqual({ scores: { status: 'ready', counts: {} }, mine: null });
 
-    await render({ id: 'finished', score: 7000 }, false);
-    expect(loadRounds()).toEqual([{ id: 'finished', score: 7000, sent: false }]);
+    await render({ id: 'finished', date: DAY, score: 7000 }, false);
+    expect(loadRounds()).toEqual([{ id: 'finished', date: DAY, score: 7000, sent: false }]);
     expect(online.canSubmitScores).toHaveBeenCalled();
   });
 });
@@ -122,8 +124,8 @@ describe('completed-round recording', () => {
 describe('real score loading and outbox recovery', () => {
   it('recovers a persisted pending round while closed, then fetches its distribution when Stats opens', async () => {
     const previous: StoredRound[] = [
-      { id: 'previous', score: 400, sent: true },
-      { id: 'offline-round', score: 3100, sent: false },
+      { id: 'previous', date: DAY, score: 400, sent: true },
+      { id: 'offline-round', date: DAY, score: 3100, sent: false },
     ];
     saveRounds(previous);
     online.canSubmitScores.mockReturnValue(true);
@@ -139,11 +141,19 @@ describe('real score loading and outbox recovery', () => {
     expect(loadRounds()).toHaveLength(2);
   });
 
+  it("compares with the day's own distribution, never another day's round", async () => {
+    saveRounds([{ id: 'yesterday', date: '2026-10-20', score: 6000, sent: true }]);
+    online.fetchCounts.mockResolvedValue({ 1200: 3 });
+    await render(null, true);
+    expect(online.fetchCounts).toHaveBeenCalledWith(DAY);
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 1200: 3 } }, mine: null });
+  });
+
   it('keeps an offline round pending and retries without creating another submission record', async () => {
     online.canSubmitScores.mockReturnValue(true);
     online.syncPendingRounds.mockRejectedValueOnce(new Error('Offline'));
     online.fetchCounts.mockResolvedValue({ 2100: 1 });
-    const completed = { id: 'offline', score: 2100 };
+    const completed = { id: 'offline', date: DAY, score: 2100 };
 
     await render(completed, true);
     expect(snapshot()).toEqual({ scores: { status: 'error' }, mine: null });
@@ -169,10 +179,10 @@ describe('real score loading and outbox recovery', () => {
   });
 
   it('reloads persisted scores from another tab without reposting an already recorded round', async () => {
-    const completed = { id: 'this-tab', score: 1000 };
+    const completed = { id: 'this-tab', date: DAY, score: 1000 };
     saveRounds([{ ...completed, sent: true }]);
     await render(completed, true);
-    saveRounds([{ ...completed, sent: true }, { id: 'other-tab', score: 3200, sent: true }]);
+    saveRounds([{ ...completed, sent: true }, { id: 'other-tab', date: DAY, score: 3200, sent: true }]);
     online.fetchCounts.mockResolvedValue({ 1000: 1, 3200: 1 });
 
     await act(async () => window.dispatchEvent(new Event('storage')));
@@ -199,11 +209,11 @@ describe('async cleanup', () => {
     const pending = deferred<StoredRound[]>();
     online.canSubmitScores.mockReturnValue(true);
     online.syncPendingRounds.mockReturnValueOnce(pending.promise);
-    await render({ id: 'pending-old', score: 700 }, true);
+    await render({ id: 'pending-old', date: DAY, score: 700 }, true);
     online.canSubmitScores.mockReturnValue(false);
-    await render({ id: 'new-round', score: 2400 }, false);
+    await render({ id: 'new-round', date: DAY, score: 2400 }, false);
 
-    await act(async () => pending.resolve([{ id: 'pending-old', score: 700, sent: true }]));
+    await act(async () => pending.resolve([{ id: 'pending-old', date: DAY, score: 700, sent: true }]));
     expect(online.fetchCounts).not.toHaveBeenCalled();
     expect(snapshot().mine).toBeNull();
     expect(loadRounds().map((round) => round.id)).toEqual(['pending-old', 'new-round']);

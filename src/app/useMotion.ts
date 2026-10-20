@@ -51,7 +51,11 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
     s?.scene?.setReduced(reduced);
     s?.scene?.setLamps(MAX_STRIKES);
     if (state.phase === 'welcome') s?.scene?.prepareArrival();
+    // A finished day reopens on its results: the visitor has already gone.
+    else if (state.phase === 'results') s?.scene?.settleCompletion();
     else s?.scene?.settle();
+    // Before the browser's first paint: never a frame of the unplaced default world.
+    s?.scene?.paint();
     // Mount only.
   }, []);
 

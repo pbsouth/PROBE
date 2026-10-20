@@ -1,14 +1,15 @@
 # Shared round statistics
 
-PROBE records each finished seven-prompt round once. Every replay has an independent round ID; a day or random seed is not an identity. The comparison includes all recorded rounds, with higher totals ranking better on the 0–7,000 scale.
+PROBE is one seven-prompt round a day: everyone on the same local date plays the same prompts (`src/data/daily.ts`), and a new round unlocks at local midnight. Each finished round is recorded once, under its date, and compared only with that date's other rounds, with higher totals ranking better on the 0–7,000 scale. Each device-day gets an independent round ID.
 
 `src/game/distribution.ts` computes exact competition ranks and the percentage of **other rounds** scored strictly lower. Equal scores share a rank. One round has no percentile. Fourteen 500-point bins display the real score counts; they do not approximate a normal distribution.
 
 ## Persistence and transport
 
-- The browser queues `{id, score, sent}` in `probe.round-scores.v1`. No guesses are uploaded. The latest confirmed round supplies the **You** marker, including after a reload or during a replay.
+- The browser queues `{id, date, score, sent}` in `probe.round-scores.v2`. No guesses are uploaded. The day's latest confirmed round supplies the **You** marker, including after a reload.
+- Today's progress (finished prompts, plus a live prompt's guesses and deadline) is kept in `probe.days.v1` for the three most recent dates, so a reload resumes the round with its clock still running and a finished day reopens on its results.
 - Anonymous Firebase Auth identifies the submitting browser. Its refresh token stays in `probe.player.v1`; there is no sign-in screen.
-- A Firestore batch atomically creates `roundReceipts/{id}` and increments `s{score}` in `distributions/round-v1`. Receipts are immutable and readable only by their owner. Rules reject extra writes, invalid scores, and increments without a new matching receipt.
+- A Firestore batch atomically creates `roundReceipts/{id}` (`uid`, `date`, `score`) and increments `s{score}` in `distributions/{date}`. Receipts are immutable and readable only by their owner. Rules reject extra writes, invalid scores or dates, increments on another date's distribution, and increments without a new matching receipt.
 - A failed response is retried with the same ID. Only a matching server receipt can acknowledge an already-committed request; permission or network errors remain pending.
 - Stats opening, reconnecting, and a completed round retry the outbox. Blocked browser storage falls back to memory for the current session.
 - Development and local production previews only read shared counts. Submissions are enabled on the two existing Firebase production hostnames in `canSubmitScores()`.

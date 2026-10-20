@@ -12,7 +12,8 @@ const project = 'demo-probe-score-rules';
 const database = `projects/${project}/databases/(default)`;
 const documents = `${database}/documents`;
 const endpoint = `http://${host}/v1/${documents}`;
-const aggregate = 'distributions/round-v1';
+const date = '2026-10-20';
+const aggregate = `distributions/${date}`;
 const alice = 'rules-alice';
 const bob = 'rules-bob';
 
@@ -51,18 +52,18 @@ function fields(values) {
   ]));
 }
 
-function receipt(id, score, uid = alice, extra = {}) {
+function receipt(id, score, uid = alice, extra = {}, on = date) {
   return {
-    update: { name: `${documents}/roundReceipts/${id}`, fields: fields({ uid, score, ...extra }) },
+    update: { name: `${documents}/roundReceipts/${id}`, fields: fields({ uid, date: on, score, ...extra }) },
     currentDocument: { exists: false },
   };
 }
 
-function increment(id, score, extra = {}) {
+function increment(id, score, extra = {}, on = date) {
   const bucket = `s${score}`;
   const fieldPath = /^[A-Za-z_][A-Za-z_0-9]*$/.test(bucket) ? bucket : `\`${bucket}\``;
   return {
-    update: { name: `${documents}/${aggregate}`, fields: fields({ lastRoundId: id, ...extra }) },
+    update: { name: `${documents}/distributions/${on}`, fields: fields({ lastRoundId: id, ...extra }) },
     updateMask: { fieldPaths: ['lastRoundId', ...Object.keys(extra)] },
     updateTransforms: [{ fieldPath, increment: { integerValue: '1' } }],
   };
@@ -72,7 +73,7 @@ const commit = (writes, uid = alice) => request(`${endpoint}:commit`, {
   uid, method: 'POST', body: JSON.stringify({ writes }),
 });
 const read = (path, uid) => request(`${endpoint}/${path}`, { uid });
-const count = async (score) => Number((await read(aggregate)).body.fields?.[`s${score}`]?.integerValue ?? 0);
+const count = async (score, on = date) => Number((await read(`distributions/${on}`)).body.fields?.[`s${score}`]?.integerValue ?? 0);
 const allowed = (result) => assert.equal(result.status, 200, JSON.stringify(result.body));
 const denied = (result) => assert.equal(result.status, 403, JSON.stringify(result.body));
 
@@ -163,8 +164,32 @@ test('score distribution security rules', async (t) => {
     denied(await commit([receipt('shared-a', 300), receipt('shared-b', 300), increment('shared-b', 300)]));
     assert.equal(await count(300), 0);
   });
+  await t.test('each date keeps its own distribution', async () => {
+    allowed(await commit([receipt('next-day', 3456, alice, {}, '2026-10-21'), increment('next-day', 3456, {}, '2026-10-21')]));
+    assert.equal(await count(3456, '2026-10-21'), 1);
+    assert.equal(await count(3456), 4);
+  });
+  await t.test('a receipt can only count toward its own date', async () => {
+    denied(await commit([receipt('wrong-date', 300, alice, {}, '2026-10-21'), increment('wrong-date', 300)]));
+    denied(await commit([receipt('wrong-date-2', 300), increment('wrong-date-2', 300, {}, '2026-10-21')]));
+    assert.equal(await count(300), 0);
+    assert.equal(await count(300, '2026-10-21'), 0);
+  });
+  await t.test('dates must be real calendar dates', async () => {
+    for (const bad of ['round-v1', '2026-13-01', '2026-10-32', '26-10-20']) {
+      const id = `bad-date-${bad.replace(/[^A-Za-z0-9]/g, '')}`;
+      denied(await commit([receipt(id, 300, alice, {}, bad), increment(id, 300, {}, bad)]));
+    }
+    denied(await read('distributions/round-v1'));
+  });
+  await t.test('a receipt must name its date', async () => {
+    const write = receipt('no-date', 300);
+    delete write.update.fields.date;
+    denied(await commit([write, increment('no-date', 300)]));
+    assert.equal(await count(300), 0);
+  });
   await t.test('receipts are immutable and cannot be deleted', async () => {
-    denied(await commit([{ update: { name: `${documents}/roundReceipts/first`, fields: fields({ uid: alice, score: 100 }) } }]));
+    denied(await commit([{ update: { name: `${documents}/roundReceipts/first`, fields: fields({ uid: alice, date, score: 100 }) } }]));
     denied(await commit([{ delete: `${documents}/roundReceipts/first` }]));
   });
   await t.test('distribution cannot be deleted', async () => {
@@ -180,6 +205,7 @@ test('score distribution security rules', async (t) => {
     denied(await read('roundReceipts', alice));
     denied(await read('distributions'));
     denied(await read('distributions/other', alice));
+    allowed(await read('distributions/2026-10-21'));
     denied(await commit([{ update: { name: `${documents}/unrelated/doc`, fields: fields({ score: 123 }) } }]));
   });
 });

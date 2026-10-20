@@ -5,7 +5,7 @@ import { isFinished, remainingStrikes } from '../game/engine';
 import {
   closeness,
   formatNumber,
-  parseEstimate,
+  readEstimate,
   roundTotal,
   sliderPosition,
   PROMPT_MAX,
@@ -117,6 +117,8 @@ export interface EstimateView {
   readonly position: number;
   /** Slider positions of each power of ten inside the range, for tick marks. */
   readonly marks: readonly number[];
+  /** The most decimal places a guess can carry: 0 for things counted whole. */
+  readonly decimals: number;
   readonly enabled: boolean;
 }
 
@@ -124,7 +126,7 @@ export function selectEstimate(state: AppState): EstimateView | null {
   const spec = currentPrompt(state);
   if (spec.kind !== 'estimate') return null;
   const e = spec.estimate;
-  const value = parseEstimate(state.draft);
+  const value = readEstimate(state.draft, e.decimals);
   const live = state.phase === 'prompt';
   return {
     question: e.question,
@@ -136,6 +138,7 @@ export function selectEstimate(state: AppState): EstimateView | null {
     value,
     position: sliderPosition(value, e.min, e.max) ?? 0.5,
     marks: decades(e.min, e.max),
+    decimals: e.decimals,
     enabled: live,
   };
 }

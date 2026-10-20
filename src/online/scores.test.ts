@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadRounds, saveRounds } from '../storage';
 import { commit, DOCUMENTS, readDocument, RemoteError, signIn } from './firebase';
-import { canSubmitScores, DISTRIBUTION, fetchCounts, submitRound, syncPendingRounds } from './scores';
+import { canSubmitScores, distributionPath, fetchCounts, submitRound, syncPendingRounds } from './scores';
 
 vi.mock('./firebase', () => ({
   DOCUMENTS: 'projects/test-project/databases/(default)/documents',
@@ -19,9 +19,11 @@ const commitMock = vi.mocked(commit);
 const readMock = vi.mocked(readDocument);
 const signInMock = vi.mocked(signIn);
 const player = { uid: 'anonymous-player', idToken: 'test-token', expires: 9999999999999 };
-const round = { id: 'round_123-abc', score: 4200 };
-const receipt = (uid: string = player.uid, score: number = round.score) => ({
-  fields: { uid: { stringValue: uid }, score: { integerValue: String(score) } },
+const DAY = '2026-10-21';
+const DISTRIBUTION = distributionPath(DAY);
+const round = { id: 'round_123-abc', date: DAY, score: 4200 };
+const receipt = (uid: string = player.uid, score: number = round.score, date: string = DAY) => ({
+  fields: { uid: { stringValue: uid }, date: { stringValue: date }, score: { integerValue: String(score) } },
 });
 
 beforeEach(() => {
@@ -44,7 +46,7 @@ afterEach(() => {
 
 describe('fetchCounts', () => {
   it('returns an empty population when no distribution has been recorded', async () => {
-    await expect(fetchCounts()).resolves.toEqual({});
+    await expect(fetchCounts(DAY)).resolves.toEqual({});
     expect(readMock).toHaveBeenCalledWith(DISTRIBUTION);
     expect(signInMock).not.toHaveBeenCalled();
   });
@@ -69,13 +71,13 @@ describe('fetchCounts', () => {
         lastRoundId: { stringValue: 'round-one' },
       },
     });
-    await expect(fetchCounts()).resolves.toEqual({ 0: 1, 499: 7, 7000: 2 });
+    await expect(fetchCounts(DAY)).resolves.toEqual({ 0: 1, 499: 7, 7000: 2 });
   });
 
   it('does not replace an unavailable shared population with invented counts', async () => {
     const failure = new TypeError('Network unavailable');
     readMock.mockRejectedValue(failure);
-    await expect(fetchCounts()).rejects.toBe(failure);
+    await expect(fetchCounts(DAY)).rejects.toBe(failure);
   });
 });
 
@@ -86,7 +88,7 @@ describe('submitRound', () => {
       {
         update: {
           name: `${DOCUMENTS}/roundReceipts/${round.id}`,
-          fields: { uid: { stringValue: player.uid }, score: { integerValue: '4200' } },
+          fields: { uid: { stringValue: player.uid }, date: { stringValue: DAY }, score: { integerValue: '4200' } },
         },
         currentDocument: { exists: false },
       },
@@ -119,6 +121,9 @@ describe('submitRound', () => {
     { ...round, id: '../other-document' },
     { ...round, id: 'round with spaces' },
     { ...round, id: 'a'.repeat(81) },
+    { ...round, date: '' },
+    { ...round, date: '2026-02-30' },
+    { ...round, date: 'round-v1' },
   ])('rejects an invalid round before signing in: %j', async (invalid) => {
     await expect(submitRound(invalid)).rejects.toThrow('Invalid round');
     expect(signInMock).not.toHaveBeenCalled();
@@ -137,6 +142,7 @@ describe('submitRound', () => {
     ['absent', null],
     ['different player', receipt('someone-else')],
     ['different score', receipt(player.uid, 4000)],
+    ['for a different date', receipt(player.uid, round.score, '2026-10-22')],
     ['missing score', { fields: { uid: { stringValue: player.uid } } }],
   ] as const)('never acknowledges a receipt that is %s', async (_description, saved) => {
     const failure = new RemoteError(403, 'PERMISSION_DENIED');
@@ -172,9 +178,9 @@ describe('syncPendingRounds', () => {
   });
 
   it('joins concurrent drains, skips sent results, and includes a round added during upload', async () => {
-    const old = { id: 'old-round', score: 1000, sent: true };
+    const old = { id: 'old-round', date: DAY, score: 1000, sent: true };
     const first = { ...round, sent: false };
-    const next = { id: 'next-round', score: 5000, sent: false };
+    const next = { id: 'next-round', date: DAY, score: 5000, sent: false };
     saveRounds([old, first]);
     let release!: () => void;
     commitMock.mockReturnValueOnce(new Promise<void>((resolve) => { release = resolve; }));
@@ -203,7 +209,7 @@ describe('syncPendingRounds', () => {
   });
 
   it('keeps already-uploaded rounds settled when a later outbox entry fails', async () => {
-    const next = { id: 'later-round', score: 2000, sent: false };
+    const next = { id: 'later-round', date: DAY, score: 2000, sent: false };
     saveRounds([{ ...round, sent: false }, next]);
     commitMock.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new TypeError('Offline'));
     await expect(syncPendingRounds()).rejects.toThrow('Offline');

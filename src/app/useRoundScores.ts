@@ -8,7 +8,8 @@ export type ScoresState =
   | { status: 'error' }
   | { status: 'ready'; counts: Counts };
 
-export function useRoundScores(completed: CompletedRound | null, active: boolean) {
+/** Today's shared scores, and the player's own once it is recorded. `date` picks the day compared against. */
+export function useRoundScores(date: string, completed: CompletedRound | null, active: boolean) {
   const [rounds, setRounds] = useState(loadRounds);
   const [scores, setScores] = useState<ScoresState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -41,15 +42,15 @@ export function useRoundScores(completed: CompletedRound | null, active: boolean
           if (live) setRounds(synced);
         }
         if (!active || !live) return;
-        const counts = await fetchCounts();
+        const counts = await fetchCounts(date);
         if (live) setScores({ status: 'ready', counts });
       } catch {
         if (live && active) setScores({ status: 'error' });
       }
     })();
     return () => { live = false; };
-  }, [completed?.id, completed?.score, active, attempt]);
+  }, [date, completed?.id, completed?.score, active, attempt]);
 
-  const latest = rounds[rounds.length - 1];
+  const latest = rounds.filter((round) => round.date === date).at(-1);
   return { scores, mine: latest?.sent ? latest.score : null, retry };
 }

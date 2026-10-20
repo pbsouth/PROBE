@@ -3,7 +3,7 @@ import { ESTIMATES } from '../data/estimates';
 import { SURVEYS } from '../data/surveys';
 import { estimateScore, type PromptSpec } from '../game/round';
 import type { Estimate, Survey } from '../game/types';
-import { initialState, reducer, type Action, type AppState } from './reducer';
+import { currentPrompt, initialState, reducer, restoreResults, savedProgress, type Action, type AppState } from './reducer';
 
 const LAND = SURVEYS[0] as Survey; // Russia, China, United States, Canada, Brazil
 const RIVERS = SURVEYS[1] as Survey;
@@ -219,20 +219,15 @@ describe('the round', () => {
     expect(reducer(s, { type: 'continue' })).toBe(s);
     expect(reducer(s, { type: 'submit' })).toBe(s);
     expect(reducer(s, { type: 'timeUp' })).toBe(s);
-    expect(reducer(s, { type: 'playAgain', seed: 77, roundId: 'replay' })).toBe(s);
 
     const results = reducer(s, { type: 'finishDone' });
     expect(results.phase).toBe('results');
     expect(results.results).toBe(s.results);
     expect(reducer(results, { type: 'finishDone' })).toBe(results);
-
-    const again = reducer(results, { type: 'playAgain', seed: 77, roundId: 'replay' });
-    expect(again.roundId).toBe('replay');
-    expect(again.roundId).not.toBe(results.roundId);
-    expect(again).toMatchObject({ phase: 'intro', index: 0, results: [], seed: 77 });
-    expect(again.prompts).toHaveLength(7);
-    expect(again.prompts).not.toEqual(s.prompts);
-    expect(reducer(again, { type: 'playAgain', seed: 78, roundId: 'another' })).toBe(again);
+    // One round a day: nothing starts another.
+    for (const action of [{ type: 'begin' }, { type: 'continue' }, { type: 'introDone', now: T0 }] as Action[]) {
+      expect(reducer(results, action)).toBe(results);
+    }
   });
 
   it('uses the same completion step for a perfect round without changing its points', () => {
@@ -268,5 +263,78 @@ describe('dialogs and toasts', () => {
   it('ignores a draft that did not change', () => {
     const s = start();
     expect(reducer(s, { type: 'draft', text: '' })).toBe(s);
+  });
+});
+
+describe('saving and resuming the day', () => {
+  const later = (state: AppState) => ({ results: JSON.parse(JSON.stringify(savedProgress(state).results)), live: savedProgress(state).live });
+  const resume = (saved: ReturnType<typeof later> | null, now = T0, prompts = LINEUP) =>
+    initialState({ day: 1, seed: 9, roundId: 'today', prompts, saved, now });
+
+  it('saves nothing live outside a running prompt', () => {
+    const fresh = initialState({ day: 1, seed: 9, prompts: LINEUP });
+    expect(savedProgress(fresh)).toEqual({ results: [], live: null });
+  });
+
+  it('reopens a finished day on its results', () => {
+    let s = start();
+    for (let i = 0; i < 7; i++) {
+      s = run(s, [{ type: 'timeUp' }, { type: 'endingDone' }, { type: 'continue' }]);
+      if (i < 6) s = reducer(s, { type: 'introDone', now: T0 });
+    }
+    const back = resume(later(s));
+    expect(back).toMatchObject({ phase: 'results', roundId: 'today', index: 6 });
+    expect(back.results).toEqual(s.results);
+  });
+
+  it('opens again between prompts and resumes at the next one', () => {
+    const s = run(start(), [...probe('Russia'), ...probe('China'), { type: 'timeUp' }, { type: 'endingDone' }]);
+    const back = resume(later(s));
+    expect(back).toMatchObject({ phase: 'welcome', index: 1, deadline: null });
+    expect(back.results).toEqual(s.results);
+    expect(back.results[0]).toMatchObject({ points: 400, locked: 2, ended: 'time' });
+    const live = run(back, [{ type: 'welcomeDone' }, { type: 'arrivalDone' }, { type: 'begin' }, { type: 'introDone', now: T0 }]);
+    expect(live).toMatchObject({ phase: 'prompt', index: 1 });
+    expect(currentPrompt(live).kind).toBe('estimate');
+  });
+
+  it('puts a live rank prompt back in play with its guesses and the clock it had', () => {
+    const s = run(start(), [...probe('Russia'), ...probe('Peru'), ...probe('canda')]);
+    const back = resume(later(s), T0 + 20_000);
+    expect(back).toMatchObject({ phase: 'prompt', index: 0, deadline: T0 + 60_000 });
+    expect(back.game?.slots.map((x) => x.filled)).toEqual(['Russia', null, null, 'Canada', null]);
+    expect(back.game?.strikes).toHaveLength(1);
+    expect(back.game?.history).toEqual(s.game?.history);
+  });
+
+  it('scores a live prompt whose clock ran out while the page was closed', () => {
+    const rank = run(start(), probe('Russia'));
+    expect(resume(later(rank), T0 + 61_000)).toMatchObject({ phase: 'score', index: 0 });
+    expect(resume(later(rank), T0 + 61_000).results[0]).toMatchObject({ points: 200, ended: 'time' });
+
+    const lineup = [est(PIANO), ...LINEUP.slice(1)];
+    const estimating = run(start(lineup), [{ type: 'draft', text: '88' }]);
+    const back = resume(later(estimating), T0 + 31_000, lineup);
+    expect(back).toMatchObject({ phase: 'score', index: 0 });
+    expect(back.results[0]).toMatchObject({ kind: 'estimate', points: 1000 });
+  });
+
+  it('re-scores saved results by the rules and stops at the first that does not fit', () => {
+    const s = run(start(), [...probe('Russia'), { type: 'timeUp' }, { type: 'endingDone' }, { type: 'continue' }, { type: 'introDone', now: T0 }, ...probe('88')]);
+    const saved = later(s);
+    expect(restoreResults(LINEUP, saved.results)).toEqual(s.results);
+    const inflated = [{ ...saved.results[0], points: 1000, locked: 5 }, saved.results[1]];
+    expect(restoreResults(LINEUP, inflated)).toEqual(s.results);
+    expect(restoreResults(LINEUP, [{ ...saved.results[0], surveyId: 99 }, saved.results[1]])).toEqual([]);
+    expect(restoreResults(LINEUP, [saved.results[0], { ...saved.results[1], guess: -4 }])).toEqual([s.results[0]]);
+    expect(restoreResults(LINEUP, [{ ...saved.results[0], slots: ['Peru', null, null, null, null] }])).toEqual([]);
+    expect(restoreResults(LINEUP, [null, 'junk'])).toEqual([]);
+  });
+});
+
+describe('an estimate with whole-number units', () => {
+  it('counts a typed decimal as the nearest whole number', () => {
+    const s = run(start([est(PIANO), ...LINEUP.slice(1)]), probe('87.6'));
+    expect(s.results[0]).toMatchObject({ guess: 88, points: 1000 });
   });
 });

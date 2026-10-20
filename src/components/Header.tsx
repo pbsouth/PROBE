@@ -40,27 +40,28 @@ export function Header({ day, label, progress, onHowTo, onStats, onShare }: Head
           )}
         </nav>
       </div>
-      {label && (
-        <div className={styles.mission}>
-          <p className={styles.label} data-prompt-label>
-            <span className={styles.kind}>{label.kind}</span>
+      {/* Always laid out, so the header (and the sky arranged under it) never shifts when a round begins. */}
+      <div className={label ? styles.mission : `${styles.mission} ${styles.idle}`} aria-hidden={label ? undefined : true}>
+        <p className={styles.label} data-prompt-label>
+          <span className={styles.kind}>{label?.kind ?? '\u00a0'}</span>
+          {label && (
             <span className={styles.position}>
               <span className="visually-hidden">Prompt </span>
               {label.position}
             </span>
-          </p>
-          {progress && (
-            <div className={styles.progress} aria-hidden="true">
-              {Array.from({ length: progress.total }, (_, i) => (
-                <span
-                  key={i}
-                  className={i < progress.current - 1 || progress.complete ? styles.filed : i === progress.current - 1 ? styles.current : undefined}
-                />
-              ))}
-            </div>
           )}
-        </div>
-      )}
+        </p>
+        {label && progress && (
+          <div className={styles.progress} aria-hidden="true">
+            {Array.from({ length: progress.total }, (_, i) => (
+              <span
+                key={i}
+                className={i < progress.current - 1 || progress.complete ? styles.filed : i === progress.current - 1 ? styles.current : undefined}
+              />
+            ))}
+          </div>
+        )}
+      </div>
     </header>
   );
 }
