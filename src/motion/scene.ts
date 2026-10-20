@@ -31,6 +31,11 @@ import {
   SAUCER_H,
   SAUCER_SQUASH,
   SAUCER_W,
+  SHIP,
+  SHIP_H,
+  SHIP_LIGHT_Y,
+  SHIP_LIGHTS,
+  SHIP_W,
   type AlienFrame,
   type Sprite,
 } from './sprites';
@@ -70,6 +75,20 @@ function pack(css: string, alpha = 1): RGBA {
   }
   return ((Math.round(a * 255) << 24) | (b << 16) | (g << 8) | r) >>> 0;
 }
+
+/** Mixes two packed colours: t = 0 is a, t = 1 is b. Opaque result. */
+function mix(a: RGBA, b: RGBA, t: number): RGBA {
+  const ch = (c: RGBA, shift: number) => (c >>> shift) & 255;
+  const m = (shift: number) => Math.round(ch(a, shift) + (ch(b, shift) - ch(a, shift)) * t);
+  return ((255 << 24) | (m(16) << 16) | (m(8) << 8) | m(0)) >>> 0;
+}
+
+/** 4x4 ordered dither thresholds, 0-1. */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+const bayer = (x: number, y: number) => BAYER[((y & 3) << 2) | (x & 3)] as number;
+
+/** The horizon sits this far down the screen when the landing site is above the pad. */
+const GROUND_SHARE = 0.36;
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
@@ -134,6 +153,29 @@ interface Beam {
 
 type Palette = Record<string, RGBA>;
 
+type Pixel = [number, number, RGBA];
+
+interface Planet {
+  x: number;
+  y: number;
+  r: number;
+  /** Halo and the far half of the ring, drawn first. */
+  back: Pixel[];
+  body: Pixel[];
+  /** The near half of the ring, drawn over the body. */
+  front: Pixel[];
+}
+
+interface Flyby {
+  t0: number;
+  dur: number;
+  /** 1 crosses left to right, -1 right to left. */
+  dir: 1 | -1;
+  y: number;
+  /** Rise or fall across the crossing, in world pixels. */
+  climb: number;
+}
+
 const ARROW_UP: Sprite = ['..#..', '.###.', '#####', '..#..', '..#..'];
 const ARROW_DOWN: Sprite = [...ARROW_UP].reverse();
 
@@ -161,7 +203,7 @@ export class Scene {
   private sprite: Palette = {};
 
   private stars: Star[] = [];
-  private planet = { x: 0, y: 0, r: 0, pixels: [] as Array<[number, number, RGBA]> };
+  private planet: Planet = { x: 0, y: 0, r: 0, back: [], body: [], front: [] };
   private hills: number[] = [];
   private groundY = 0;
   private prop: 'none' | 'fence' | 'mast' = 'none';
@@ -187,6 +229,8 @@ export class Scene {
   private tweens: Tween[] = [];
   private meteor: { t0: number; x: number; y: number } | null = null;
   private nextMeteor = 0;
+  private flyby: Flyby | null = null;
+  private nextFlyby = 0;
 
   private reduced = false;
   private raf = 0;
@@ -194,7 +238,15 @@ export class Scene {
   private lastKey = '';
   private now = 0;
   private rand: () => number;
-  private readonly onVisibility = () => this.syncLoop();
+  private readonly onVisibility = () => {
+    this.dirty = true;
+    this.syncLoop();
+  };
+  /** A browser may throw a canvas's pixels away (memory pressure, a hidden tab); paint again when it does. */
+  private readonly onRestored = () => {
+    this.dirty = true;
+    this.wake();
+  };
 
   constructor(
     private readonly backCanvas: HTMLCanvasElement,
@@ -208,13 +260,18 @@ export class Scene {
     this.resize();
     this.now = performance.now();
     this.nextMeteor = this.now + AMBIENT.meteorGap * (0.5 + this.rand());
+    this.nextFlyby = this.now + AMBIENT.flybyFirst * (0.6 + this.rand() * 0.8);
     document.addEventListener('visibilitychange', this.onVisibility);
+    backCanvas.addEventListener('contextrestored', this.onRestored);
+    frontCanvas.addEventListener('contextrestored', this.onRestored);
     this.syncLoop();
   }
 
   destroy(): void {
     cancelAnimationFrame(this.raf);
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.backCanvas.removeEventListener('contextrestored', this.onRestored);
+    this.frontCanvas.removeEventListener('contextrestored', this.onRestored);
   }
 
   setReduced(reduced: boolean): void {
@@ -231,7 +288,8 @@ export class Scene {
     const names = [
       'void-0', 'void-1', 'void-2', 'void-3', 'pad-edge', 'pad-lo', 'pad', 'pad-hi', 'pad-hi-2', 'ink-faint', 'ink-dim',
       'ink', 'ink-bright', 'phos', 'phos-soft', 'scan', 'scan-soft', 'warn', 'ok', 'rare', 'planet-lit', 'planet-1',
-      'planet-2', 'planet-3', 'planet-dark', 'alien-skin', 'alien-shade', 'hill', 'ground', 'ground-hi',
+      'planet-2', 'planet-3', 'planet-4', 'planet-storm', 'planet-dark', 'planet-glow', 'planet-ring', 'planet-ring-dim',
+      'alien-skin', 'alien-shade', 'hill', 'ground', 'ground-2', 'ground-3', 'ground-hi', 'rock', 'rock-hi',
     ];
     this.colors = Object.fromEntries(names.map((n) => [n, pack(c(`--${n}`))]));
     const k = this.colors;
@@ -276,30 +334,45 @@ export class Scene {
     this.cssPer = this.scale / dpr;
     this.W = Math.max(1, Math.ceil(window.innerWidth / this.cssPer));
     this.H = Math.max(1, Math.ceil(window.innerHeight / this.cssPer));
+    const width = this.W * this.scale;
+    const height = this.H * this.scale;
     for (const [canvas, buf] of [
       [this.backCanvas, this.bbuf],
       [this.frontCanvas, this.fbuf],
     ] as const) {
-      canvas.width = this.W * this.scale;
-      canvas.height = this.H * this.scale;
+      // Setting a canvas's size wipes it to transparent, which shows as a black flash.
+      // Only touch it when the size really changed (the URL bar or keyboard often does not).
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
       canvas.style.width = `${this.W * this.cssPer}px`;
       canvas.style.height = `${this.H * this.cssPer}px`;
-      buf.width = this.W;
-      buf.height = this.H;
+      if (buf.width !== this.W || buf.height !== this.H) {
+        buf.width = this.W;
+        buf.height = this.H;
+      }
     }
-    this.back = new ImageData(this.W, this.H);
-    this.front = new ImageData(this.W, this.H);
-    this.b32 = new Uint32Array(this.back.data.buffer);
-    this.f32 = new Uint32Array(this.front.data.buffer);
+    if (!this.back || this.back.width !== this.W || this.back.height !== this.H) {
+      this.back = new ImageData(this.W, this.H);
+      this.front = new ImageData(this.W, this.H);
+      this.b32 = new Uint32Array(this.back.data.buffer);
+      this.f32 = new Uint32Array(this.front.data.buffer);
+    }
     this.buildWorld();
-    this.dirty = true;
+    // Paint now, in the same task, so a resize never shows an empty frame.
+    this.draw(performance.now());
   }
 
-  /** Tells the scene where the datapad and the header sit (CSS px), so the landing site fits around them. */
+  /**
+   * Tells the scene where the datapad's column and the header sit (CSS px).
+   * Only the column's left edge and width shape the world; the pad growing or
+   * shrinking between screens never moves the horizon.
+   */
   setLayout(pad: CssRect, header: CssRect | null): void {
     const w = this.toWorld(pad);
     const top = header ? Math.ceil((header.y + header.height) / this.cssPer) : 0;
-    const same = w.x === this.pad.x && w.y === this.pad.y && w.w === this.pad.w && w.h === this.pad.h && top === this.topLimit;
+    const same = w.x === this.pad.x && w.w === this.pad.w && top === this.topLimit;
     this.pad = w;
     this.topLimit = top;
     if (same) return;
@@ -332,7 +405,8 @@ export class Scene {
     // Where the ground is, and which side the landing site is on.
     const leftRoom = this.pad.x;
     this.layout = leftRoom >= SAUCER_W + ALIEN_W + 22 ? 'side' : 'top';
-    this.groundY = this.layout === 'side' ? H - 12 : Math.max(this.topLimit + 8, this.pad.y - 2);
+    this.groundY =
+      this.layout === 'side' ? H - 12 : Math.min(H - 16, Math.max(this.topLimit + SAUCER_H + 12, Math.round(H * GROUND_SHARE)));
     this.actorsFit = this.layout === 'side' || this.groundY - this.topLimit >= SAUCER_H + 6;
 
     // Sky: flat bands of night joined by two rows of checker dither.
@@ -366,12 +440,15 @@ export class Scene {
       }
     });
 
-    // The planet, high on the side away from the landing site.
-    const r = Math.max(8, Math.min(24, Math.round(Math.min(W, this.groundY) * 0.12)));
-    const sky = Math.max(r * 2 + 4, this.groundY - this.topLimit);
-    const px = Math.round(W * (0.68 + rand() * 0.16));
-    const py = Math.round(this.topLimit + r + 3 + rand() * Math.max(0, sky - r * 2 - 16) * 0.4);
-    this.planet = { x: px, y: py, r, pixels: this.planetPixels(r, rand) };
+    // The planet: a ringed giant, high in the sky on the side away from the landing site.
+    const skyH = Math.max(20, this.groundY - this.topLimit);
+    const room = this.layout === 'side' ? Math.min(this.pad.x, W - this.pad.x - this.pad.w) : W;
+    const r = Math.max(8, Math.min(28, Math.round(Math.min(room / 4.4, skyH * 0.24))));
+    const right = this.pad.x + this.pad.w;
+    const px =
+      this.layout === 'side' ? Math.round(right + (W - right) / 2 + (rand() - 0.5) * 6) : Math.round(W * 0.3 + (rand() - 0.5) * W * 0.1);
+    const py = Math.round(this.topLimit + r + 4 + rand() * Math.max(0, skyH * 0.5 - r * 2));
+    this.planet = { x: px, y: py, r, ...this.planetPixels(r, rand) };
 
     // Hills: two seeded waves; then a prop on some days.
     const f1 = 0.05 + rand() * 0.05;
@@ -393,9 +470,9 @@ export class Scene {
       alienX = Math.max(saucerX + SAUCER_W + 2, this.pad.x - ALIEN_W - 8);
       this.propX = this.prop === 'mast' ? Math.min(W - 8, this.pad.x + this.pad.w + 12) : 2;
     } else {
-      saucerX = Math.min(W - SAUCER_W - 2, this.pad.x + this.pad.w - SAUCER_W - 6);
+      saucerX = W - SAUCER_W - 4;
       alienX = Math.max(2, saucerX - ALIEN_W - 10);
-      this.propX = this.prop === 'mast' ? Math.max(2, this.pad.x + 4) : 0;
+      this.propX = this.prop === 'mast' ? 4 : 0;
     }
     this.bakeGround();
     this.saucer.x = saucerX;
@@ -406,26 +483,77 @@ export class Scene {
     this.alien.y = this.groundY - ALIEN_H + 1;
   }
 
-  /** A banded disc lit from the upper left, with a dithered terminator and a bright limb. */
-  private planetPixels(r: number, rand: () => number): Array<[number, number, RGBA]> {
-    const out: Array<[number, number, RGBA]> = [];
-    const bands = [this.col('planet-1'), this.col('planet-2'), this.col('planet-3'), this.col('planet-2')];
-    const tilt = rand() * 0.6 - 0.3;
-    const bandH = Math.max(2, Math.round(r / 3));
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        const d2 = dx * dx + dy * dy;
-        if (d2 > r * r) continue;
+  /**
+   * A ringed gas giant, lit from the upper left. Bands follow latitude and
+   * wave a little; shading has limb darkening and an ordered-dither
+   * terminator; a storm sits in one band; a thin halo rims the lit edge; the
+   * ring passes behind the planet at the top and in front of it at the bottom.
+   */
+  private planetPixels(r: number, rand: () => number): Pick<Planet, 'back' | 'body' | 'front'> {
+    const back: Pixel[] = [];
+    const body: Pixel[] = [];
+    const front: Pixel[] = [];
+    const night = this.col('planet-dark');
+    const lit = this.col('planet-lit');
+    const bands = ['planet-1', 'planet-2', 'planet-1', 'planet-3', 'planet-2', 'planet-4', 'planet-3', 'planet-2'].map((n) => this.col(n));
+    const ramps = bands.map((b) => [night, mix(b, night, 0.55), b, mix(b, lit, 0.45)] as const);
+    const storm = this.col('planet-storm');
+    const stormRamp = [night, mix(storm, night, 0.55), storm, mix(storm, lit, 0.5)] as const;
+    const tilt = rand() * 0.5 - 0.25;
+    const cos = Math.cos(tilt);
+    const sin = Math.sin(tilt);
+    const wave = rand() * 6.28;
+    const stormX = rand() * 0.6 - 0.3;
+    const stormY = 0.28 + rand() * 0.1;
+    const L = [-0.62, -0.5, 0.6];
+    const len = Math.hypot(L[0] as number, L[1] as number, L[2] as number);
+    const [lx, ly, lz] = L.map((v) => v / len) as [number, number, number];
+
+    for (let dy = -r - 2; dy <= r + 2; dy++) {
+      for (let dx = -r - 2; dx <= r + 2; dx++) {
+        const d = Math.hypot(dx, dy);
         const nx = dx / r;
         const ny = dy / r;
-        const light = -(nx * 0.65 + ny * 0.55);
-        let color = bands[Math.abs(Math.floor((dy + dx * tilt) / bandH)) % bands.length] ?? 0;
-        if (light < -0.35 || (light < -0.15 && (dx + dy) % 2 === 0)) color = this.col('planet-dark');
-        else if (d2 > (r - 1.2) * (r - 1.2) && light > 0.25) color = this.col('planet-lit');
-        out.push([dx, dy, color]);
+        if (d > r) {
+          // Halo: a pixel-wide rim of atmosphere on the lit side.
+          if (d <= r + 1.2 && nx * lx + ny * ly > 0.15) back.push([dx, dy, this.col('planet-glow')]);
+          continue;
+        }
+        const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+        const by = ny * cos - nx * sin;
+        const bx = nx * cos + ny * sin;
+        const band = Math.min(bands.length - 1, Math.max(0, Math.floor(((by + 0.05 * Math.sin(bx * 7 + wave) + 1) / 2) * bands.length)));
+        const inStorm = ((bx - stormX) / 0.2) ** 2 + ((by - stormY) / 0.09) ** 2 < 1;
+        const diffuse = nx * lx + ny * ly + nz * lz;
+        const shade = clamp01(diffuse * (0.55 + 0.45 * nz) * 1.25 + 0.12);
+        const level = Math.max(0, Math.min(3, Math.round(shade * 3 + (bayer(dx, dy) - 0.5) * 0.9)));
+        let color = (inStorm ? stormRamp : (ramps[band] as readonly RGBA[]))[level] as RGBA;
+        if (d > r - 1.1 && diffuse > 0.45) color = lit;
+        body.push([dx, dy, color]);
       }
     }
-    return out;
+
+    // The ring: two icy bands with a dark gap between, seen from just above.
+    const ringLit = this.col('planet-ring');
+    const ringDim = this.col('planet-ring-dim');
+    const reach = Math.ceil(r * 2.05);
+    for (let dy = -reach; dy <= reach; dy++) {
+      for (let dx = -reach; dx <= reach; dx++) {
+        const u = dx * cos + dy * sin;
+        const v = -dx * sin + dy * cos;
+        const q = Math.hypot(u, v / 0.3) / r;
+        let color: RGBA | null = null;
+        if (q >= 1.3 && q < 1.62) color = ringLit;
+        else if (q >= 1.72 && q < 2.0 && bayer(dx, dy) < 0.75) color = ringDim;
+        if (color === null) continue;
+        // The far side of the planet shades the ring a step.
+        if ((dx * lx + dy * ly) / r < -0.85) color = ringDim;
+        const inDisc = dx * dx + dy * dy <= r * r;
+        if (v > 0) front.push([dx, dy, color]);
+        else if (!inDisc) back.push([dx, dy, color]);
+      }
+    }
+    return { back, body, front };
   }
 
   /* --------------------------------------------------------------- timing */
@@ -442,6 +570,7 @@ export class Scene {
     pending.sort((a, b) => a.t0 + a.dur - (b.t0 + b.dur)).forEach((t) => t.step(1));
     this.particles = [];
     this.beam = null;
+    this.flyby = null;
     this.reaction = null;
     this.alien.walking = false;
     this.bellyFlicker = [null, null, null];
@@ -508,6 +637,22 @@ export class Scene {
     }
     if (this.meteor) {
       if (now - this.meteor.t0 > AMBIENT.meteor) this.meteor = null;
+      live = true;
+    }
+    if (!this.reduced && !this.flyby && now >= this.nextFlyby && this.starFade >= 1) {
+      const dur = (this.W + SHIP_W * 2) / AMBIENT.flybySpeed;
+      const lane = Math.max(1, this.groundY - this.topLimit - SHIP_H - 24);
+      this.flyby = {
+        t0: now,
+        dur,
+        dir: this.rand() < 0.5 ? 1 : -1,
+        y: this.topLimit + 4 + Math.floor(this.rand() * lane),
+        climb: Math.round((this.rand() - 0.5) * 16),
+      };
+      this.nextFlyby = now + dur + AMBIENT.flybyGap * (1 + this.rand());
+    }
+    if (this.flyby) {
+      if (now - this.flyby.t0 > this.flyby.dur) this.flyby = null;
       live = true;
     }
     return live;
@@ -774,6 +919,7 @@ export class Scene {
 
     this.drawStars(now);
     this.drawPlanet();
+    this.drawFlyby(now);
     this.drawMeteor(now);
     this.drawMastLight(now);
     if (this.actorsFit) {
@@ -824,14 +970,37 @@ export class Scene {
   }
 
   private drawPlanet(): void {
-    const rise = Math.round(this.planetRise * 14);
     if (this.planetRise >= 1) return;
-    const { x, y, pixels } = this.planet;
-    for (const [dx, dy, c] of pixels) {
-      const py = y + dy + rise;
-      if (py >= this.groundY - (this.hills[x + dx] ?? 0)) continue;
-      this.set(this.b32, x + dx, py, c);
+    const rise = Math.round(this.planetRise * 14);
+    const { x, y } = this.planet;
+    for (const layer of [this.planet.back, this.planet.body, this.planet.front]) {
+      for (const [dx, dy, c] of layer) {
+        const py = y + dy + rise;
+        if (py >= this.groundY - (this.hills[x + dx] ?? 0)) continue;
+        this.set(this.b32, x + dx, py, c);
+      }
     }
+  }
+
+  /** The passing ship: a small scout crossing the sky, lights alternating, a short trail behind it. */
+  private drawFlyby(now: number): void {
+    const f = this.flyby;
+    if (!f) return;
+    const p = clamp01((now - f.t0) / f.dur);
+    const span = this.W + SHIP_W * 2;
+    const x = Math.round(f.dir > 0 ? -SHIP_W + p * span : this.W + SHIP_W - p * span - SHIP_W);
+    const y = Math.round(f.y + f.climb * p + Math.sin(p * Math.PI * 6) * 1.2);
+    const trail = [this.col('scan'), this.col('scan-soft'), this.col('scan-soft'), this.col('ink-faint'), this.col('ink-faint')];
+    trail.forEach((c, i) => {
+      const tx = f.dir > 0 ? x - 2 - i * 2 : x + SHIP_W + 1 + i * 2;
+      this.set(this.b32, tx, y + 3, c);
+    });
+    this.blit(this.b32, SHIP, x, y, this.sprite, f.dir < 0);
+    const on = Math.floor(now / AMBIENT.flybyBlink) % 2;
+    SHIP_LIGHTS.forEach((lx, i) => {
+      const at = f.dir < 0 ? SHIP_W - 1 - lx : lx;
+      this.set(this.b32, x + at, y + SHIP_LIGHT_Y, (i + on) % 2 ? this.col('phos') : this.col('rare'));
+    });
   }
 
   private drawMeteor(now: number): void {
@@ -855,11 +1024,35 @@ export class Scene {
     const put = (x: number, y: number, c: RGBA) => {
       if (x >= 0 && y >= 0 && x < W && y < H) this.sky[y * W + x] = c;
     };
+    // The plain below the horizon: bands that lighten toward the viewer, joined by dither,
+    // so the ground reads as land rather than a void whatever height the pad is.
+    const plain = [ground, this.col('ground-2'), this.col('ground-3')];
+    const bandH = Math.max(8, Math.round((H - groundY) / plain.length));
     for (let x = 0; x < W; x++) {
       const h = this.hills[x] ?? 0;
       for (let y = groundY - h; y < groundY; y++) put(x, y, hill);
       put(x, groundY, edge);
-      for (let y = groundY + 1; y < H; y++) put(x, y, ground);
+      for (let y = groundY + 1; y < H; y++) {
+        const depth = y - groundY - 1;
+        const band = Math.min(plain.length - 1, Math.floor(depth / bandH));
+        const into = depth - band * bandH;
+        const lower = band > 0 && into < 3 && bayer(x, y) > into / 3 ? band - 1 : band;
+        put(x, y, plain[lower] ?? ground);
+      }
+    }
+    // Scattered rocks, smaller and sparser toward the horizon. Seeded, so the same every visit today.
+    const rand = mulberry32(this.seed * 40503 + 7);
+    const rock = this.col('rock');
+    const rockHi = this.col('rock-hi');
+    const count = Math.round((W * (H - groundY)) / 260);
+    for (let i = 0; i < count; i++) {
+      const y = groundY + 3 + Math.floor(rand() * Math.max(1, H - groundY - 3));
+      const near = (y - groundY) / Math.max(1, H - groundY);
+      if (rand() > 0.35 + near * 0.65) continue;
+      const x = Math.floor(rand() * W);
+      const w = 1 + Math.floor(near * 3 * rand());
+      for (let k = 0; k < w; k++) put(x + k, y, rock);
+      if (w > 1) put(x + 1, y - 1, rockHi);
     }
     if (this.prop === 'fence') {
       const x0 = this.layout === 'side' ? this.pad.x + this.pad.w + 4 : 2;

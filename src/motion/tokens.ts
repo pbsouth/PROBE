@@ -70,6 +70,14 @@ export const AMBIENT = {
   meteorGap: 22_000,
   /** A meteor crossing the sky. */
   meteor: 700,
+  /** Before the first passing ship, give or take a seeded random share of the same again. */
+  flybyFirst: 9000,
+  /** Quiet time between passing ships, before a seeded random extra of up to the same again. */
+  flybyGap: 24_000,
+  /** How fast a passing ship crosses, in world pixels per millisecond. */
+  flybySpeed: 0.045,
+  /** Its running lights alternate on this beat. */
+  flybyBlink: 120,
 } as const;
 
 export type Timeline = Readonly<Record<string, number>>;

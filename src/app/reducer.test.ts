@@ -8,7 +8,7 @@ import { initialState, reducer, type Action, type AppState } from './reducer';
 const LAND = SURVEYS[0] as Survey; // Russia, China, United States, Canada, Brazil
 const RIVERS = SURVEYS[1] as Survey;
 const PIANO = ESTIMATES.find((e) => e.answer === 88) as Estimate;
-const MOON = ESTIMATES.find((e) => e.answer === 384_400) as Estimate;
+const MOON = ESTIMATES.find((e) => e.answer === 238_855) as Estimate;
 
 const rank = (survey: Survey): PromptSpec => ({ kind: 'rank', survey });
 const est = (estimate: Estimate): PromptSpec => ({ kind: 'estimate', estimate });

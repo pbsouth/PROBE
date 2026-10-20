@@ -174,6 +174,25 @@ export const SAUCER: Sprite = (() => {
 /** The hull a pixel shorter at touchdown: the dome's middle row is pressed out. */
 export const SAUCER_SQUASH: Sprite = ['.'.repeat(SAUCER_W), ...SAUCER.filter((_, y) => y !== 2)];
 
+/* ----------------------------------------------------------- passing ship */
+
+export const SHIP_W = 13;
+export const SHIP_H = 5;
+/** Lights along the ship's belly, alternating as it flies: x positions on SHIP_LIGHT_Y. */
+export const SHIP_LIGHTS = [2, 5, 7, 10] as const;
+export const SHIP_LIGHT_Y = 3;
+
+/** A small scout that crosses the sky now and then, nose pointing right. */
+export const SHIP: Sprite = (() => {
+  const g = new Grid(SHIP_W, SHIP_H);
+  g.span(4, 8, 0, 'k');
+  g.band(2, 10, 1, 'd').span(5, 6, 1, 'D');
+  g.band(0, 12, 2, 'h');
+  g.band(0, 12, 3, 'm');
+  g.span(2, 10, 4, 'k');
+  return g.done();
+})();
+
 /* ------------------------------------------------------------------ props */
 
 /** A lattice radio mast, seeded onto some horizons. Its top pixel blinks. */

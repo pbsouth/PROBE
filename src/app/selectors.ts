@@ -109,7 +109,7 @@ export function selectGuessField(state: AppState): GuessFieldView {
     enabled: live,
     submitLabel: 'Probe',
     fieldLabel: 'Search the top five',
-    placeholder: 'Search the top five',
+    placeholder: 'Search',
     reason: live ? null : closedReason(state),
   };
 }

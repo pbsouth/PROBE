@@ -49,7 +49,7 @@ describe('rank prompt views', () => {
       enabled: true,
       submitLabel: 'Probe',
       fieldLabel: 'Search the top five',
-      placeholder: 'Search the top five',
+      placeholder: 'Search',
       reason: null,
     });
     expect(selectHint(s)).toEqual({ text: 'Strike.', tone: 'warn' });

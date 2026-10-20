@@ -105,20 +105,32 @@
 
   /*
     The world behind the pad (drawn on the scene canvas, read from here).
-    planet-*  the big banded moon: lit rim, three bands, night side
+    planet-*  the ringed giant: four warm bands, a storm, a lit limb and a
+              thin halo against the cold sky, its night side, and an icy
+              ring in two tones
     alien-*   the surveyor's skin and its shadow
-    ground-*  the landing site: hill silhouettes, the ground, its lit edge
+    ground-*  the landing site: hill silhouettes, the plain in three bands
+              lightening toward the viewer, its lit edge, scattered rocks
   */
-  --planet-lit: #a596e0;
-  --planet-1: #6c5aaa;
-  --planet-2: #52438d;
-  --planet-3: #3d3170;
-  --planet-dark: #221a46;
+  --planet-lit: #ffe7c4;
+  --planet-1: #f2b78c;
+  --planet-2: #d9876f;
+  --planet-3: #ab5d73;
+  --planet-4: #7c416c;
+  --planet-storm: #ffd59a;
+  --planet-dark: #1d1135;
+  --planet-glow: #3a2c6e;
+  --planet-ring: #c3d2ff;
+  --planet-ring-dim: #6f78b9;
   --alien-skin: #a6e8c8;
   --alien-shade: #6db59a;
   --hill: #0b0924;
   --ground: #060515;
+  --ground-2: #0c0a22;
+  --ground-3: #120f30;
   --ground-hi: #1b1738;
+  --rock: #1d1840;
+  --rock-hi: #2c2558;
 
   /* The veil drawn over the world while a dialog is open. */
   --veil: rgb(5 4 15 / 0.86);

@@ -14,7 +14,7 @@ export interface HintView {
 }
 
 export const RANK_HINT = {
-  idle: 'Name any of the top five. Each drops into its place.',
+  idle: 'Name any of the top five.',
   locked: 'Verified.',
   /** Any guess that costs a strike, whatever the reason. */
   strike: 'Strike.',
