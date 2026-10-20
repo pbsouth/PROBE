@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type RefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type ReactNode, type RefObject } from 'react';
 import { cx } from './cx';
 import styles from './Field.module.css';
 
@@ -17,7 +17,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
   forwarded,
 ) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const caret = usePixelCaret(inputRef);
+  const caret = usePixelCaret(inputRef, rest.value, disabled);
   const reasonId = useId();
   const showReason = Boolean(disabled && reason);
   const setRef = useCallback(
@@ -67,29 +67,43 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
  * snapped to the pixel unit. Null when the input is unfocused or has a
  * selection range (the native selection highlight shows instead).
  */
-function usePixelCaret(ref: RefObject<HTMLInputElement | null>): number | null {
+function usePixelCaret(
+  ref: RefObject<HTMLInputElement | null>,
+  value: InputHTMLAttributes<HTMLInputElement>['value'],
+  disabled: boolean | undefined,
+): number | null {
   const [x, setX] = useState<number | null>(null);
+  const context = useRef<CanvasRenderingContext2D | null>(null);
+
+  const measure = useCallback(() => {
+    const input = ref.current;
+    if (!input) return;
+    const { selectionStart: start, selectionEnd: end } = input;
+    if (document.activeElement !== input || start === null || start !== end) {
+      setX(null);
+      return;
+    }
+    const ctx = context.current ??= document.createElement('canvas').getContext('2d');
+    if (!ctx) return;
+    const style = getComputedStyle(input);
+    const unit = parseFloat(style.getPropertyValue('--px')) || 1;
+    ctx.font = `${style.fontSize} ${style.fontFamily}`;
+    const textWidth = ctx.measureText(input.value.slice(0, start)).width;
+    const snap = (v: number) => Math.round(v / unit) * unit;
+    const left = input.offsetLeft;
+    const right = left + Math.max(0, input.clientWidth - unit);
+    const raw = left + snap(textWidth) - snap(input.scrollLeft);
+    setX(Math.max(left, Math.min(raw, right)));
+  }, [ref]);
+
+  // Clearing a controlled field changes its value without a native input event.
+  // Measure that committed value before paint so its caret cannot linger on the old answer.
+  useLayoutEffect(measure, [measure, value, disabled]);
 
   useEffect(() => {
     const input = ref.current;
-    const ctx = document.createElement('canvas').getContext('2d');
-    if (!input || !ctx) return;
+    if (!input) return;
     let frame = 0;
-
-    const measure = () => {
-      const { selectionStart: start, selectionEnd: end } = input;
-      if (document.activeElement !== input || start === null || start !== end) {
-        setX(null);
-        return;
-      }
-      const style = getComputedStyle(input);
-      const unit = parseFloat(style.getPropertyValue('--px')) || 1;
-      ctx.font = `${style.fontSize} ${style.fontFamily}`;
-      const textWidth = ctx.measureText(input.value.slice(0, start)).width;
-      const snap = (v: number) => Math.round(v / unit) * unit;
-      const raw = input.offsetLeft + snap(textWidth) - snap(input.scrollLeft);
-      setX(Math.min(raw, input.offsetLeft + input.clientWidth));
-    };
     const schedule = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
@@ -105,7 +119,7 @@ function usePixelCaret(ref: RefObject<HTMLInputElement | null>): number | null {
       document.removeEventListener('selectionchange', schedule);
       window.removeEventListener('resize', schedule);
     };
-  }, [ref]);
+  }, [ref, measure]);
 
   return x;
 }

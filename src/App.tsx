@@ -117,8 +117,8 @@ export function App() {
   const onSubmit = useCallback(() => {
     // Preserve the visible letter positions before React clears a submitted field.
     if (inputRef.current) {
-      inputRef.current.dataset.probeScroll = String(inputRef.current.scrollLeft);
       inputRef.current.focus({ preventScroll: true });
+      inputRef.current.dataset.probeScroll = String(inputRef.current.scrollLeft);
     }
     dispatch({ type: 'submit' });
   }, []);

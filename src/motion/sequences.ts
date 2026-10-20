@@ -160,15 +160,13 @@ function liftLetters(stage: Stage, scope: Scope, typed: string, u: number): Cell
   const left = r.left + inset;
   const right = r.right - (parseFloat(cs.paddingRight) || 0);
   const cells: Cell[] = [];
-  // The empty field's placeholder would show through the letters as they leave.
-  input.dataset.lifting = '';
-  onEnd(scope, () => delete input.dataset.lifting);
   [...typed].forEach((ch, index) => {
     if (ch === ' ') return;
     const x = snap(left + (offsets[index] ?? 0) - scroll);
     const end = snap(left + (offsets[index + 1] ?? offsets[index] ?? 0) - scroll);
-    // Do not conjure the offscreen part of a scrolled input over its casing.
-    if (r.width > 0 && (end <= left || x >= right)) return;
+    // Only whole visible glyphs lift: partial edge letters would cover the
+    // search icon or the casing when moved to the unmasked effects layer.
+    if (r.width > 0 && (x < left || end > right || end <= left || x >= right)) return;
     const el = document.createElement('span');
     el.className = 'fx-glyph';
     el.textContent = ch;
@@ -186,7 +184,20 @@ function liftLetters(stage: Stage, scope: Scope, typed: string, u: number): Cell
     stage.fx.append(el);
     cells.push({ el, x, y, index });
   });
-  onEnd(scope, () => cells.forEach((c) => c.el.remove()));
+  if (cells.length) {
+    input.dataset.lifting = '';
+    const clear = () => {
+      cells.forEach((c) => c.el.remove());
+      delete input.dataset.lifting;
+      input.removeEventListener('beforeinput', clear);
+      input.removeEventListener('input', clear);
+    };
+    // Keep the field immediately editable. The next draft owns its pixels;
+    // outgoing letters must not sit over new typing during their stagger.
+    input.addEventListener('beforeinput', clear);
+    input.addEventListener('input', clear);
+    onEnd(scope, clear);
+  }
   return cells;
 }
 

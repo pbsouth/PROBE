@@ -47,6 +47,10 @@
   color: transparent;
 }
 
+.input[data-lifting] ~ .caret {
+  visibility: hidden;
+}
+
 .field:focus-within,
 :global([data-force='focus']) .field {
   --ring: var(--phos);

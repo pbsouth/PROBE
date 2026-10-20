@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setReducedMotionOverride } from './reducedMotion';
 import { after, finishAll, onEnd, openScope, Scope } from './registry';
-import { playCompletion, playLock, playPromptOut, playResults, playScore, SEQUENCES, type Stage } from './sequences';
+import { playCompletion, playLock, playMiss, playPromptOut, playResults, playScore, SEQUENCES, type Stage } from './sequences';
 import { COMPLETION, DURATION, FRAME, LOCK, PROMPT_OUT, REDUCED, RESULTS, SCORE, SPACING_BEATS, TIMELINES, type SequenceName } from './tokens';
 
 const NAMES = Object.keys(TIMELINES) as SequenceName[];
@@ -95,6 +95,54 @@ describe('glyph flights', () => {
     expect(letters.map((letter) => letter.style.left)).toEqual(['100px', '112px', '124px', '136px', '148px']);
     expect(letters[0]?.style.lineHeight).toBe('28px');
     expect(input.dataset.probeScroll).toBeUndefined();
+  });
+
+  it('never lifts partial edge glyphs over the search icon or casing', () => {
+    HTMLCanvasElement.prototype.getContext = (() => ({ measureText: (text: string) => ({ width: text.length * 12 }) })) as unknown as HTMLCanvasElement['getContext'];
+    const s = stage();
+    const input = s.pad.querySelector<HTMLInputElement>('[data-field]')!;
+    input.style.padding = '0';
+    input.dataset.probeScroll = '125';
+    input.getBoundingClientRect = () => new DOMRect(100, 200, 60, 28);
+    playLock(s, { rank: 1, typed: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', name: 'Russia', next: 2 });
+    const letters = [...s.fx.querySelectorAll<HTMLElement>('.fx-glyph')];
+    expect(letters.map((letter) => letter.textContent).join('')).toBe('LMNO');
+    for (const letter of letters) {
+      expect(parseFloat(letter.style.left)).toBeGreaterThanOrEqual(100);
+      expect(parseFloat(letter.style.left) + 12).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it.each(['lock', 'miss'] as const)('clears %s ghosts when the next draft begins, leaving input usable', (kind) => {
+    const s = stage();
+    const input = s.pad.querySelector<HTMLInputElement>('[data-field]')!;
+    if (kind === 'lock') playLock(s, { rank: 1, typed: 'Russia', name: 'Russia', next: 2 });
+    else playMiss(s, { typed: 'Peru', lamp: 0 });
+    expect(s.fx.children.length).toBeGreaterThan(0);
+    expect(input.hasAttribute('data-lifting')).toBe(true);
+    input.dispatchEvent(new Event('beforeinput'));
+    input.value = 'Canada';
+    input.dispatchEvent(new Event('input'));
+    expect(s.fx.children).toHaveLength(0);
+    expect(input.hasAttribute('data-lifting')).toBe(false);
+    expect(input.disabled).toBe(false);
+    expect(input.value).toBe('Canada');
+  });
+
+  it('cleans up a finished guess without clearing a later flight or its input state', async () => {
+    const s = stage();
+    const input = s.pad.querySelector<HTMLInputElement>('[data-field]')!;
+    const first = playLock(s, { rank: 1, typed: 'Russia', name: 'Russia', next: 2 });
+    input.dispatchEvent(new Event('input'));
+    playMiss(s, { typed: 'Peru', lamp: 0 });
+    await first;
+    expect(s.fx.querySelectorAll('.fx-glyph')).toHaveLength(4);
+    expect(input.hasAttribute('data-lifting')).toBe(true);
+    finishAll('pad');
+    expect(s.fx.children).toHaveLength(0);
+    expect(input.hasAttribute('data-lifting')).toBe(false);
+    input.dispatchEvent(new Event('input'));
+    expect(s.fx.children).toHaveLength(0);
   });
 });
 
