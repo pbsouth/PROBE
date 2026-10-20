@@ -3,7 +3,6 @@ import type { ScoreCardView } from '../app/selectors';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { PixelText } from '../ui/PixelArt';
-import { Stamp } from '../ui/Stamp';
 import { QuestionHead } from './QuestionHead';
 import styles from './ScoreCard.module.css';
 
@@ -17,8 +16,19 @@ export function ScoreCard({ view }: { view: ScoreCardView }) {
           <span className={styles.of}> / {view.max.toLocaleString('en-US')}</span>
         </p>
         <p className={styles.total} data-score-total>
-          Round {view.total.toLocaleString('en-US')} / {view.totalMax.toLocaleString('en-US')}
+          <span>Round total</span>
+          <span>{view.total.toLocaleString('en-US')} <span className={styles.totalMax}>/ {view.totalMax.toLocaleString('en-US')}</span></span>
         </p>
+        <div
+          className={styles.progress}
+          role="progressbar"
+          aria-label="Round score"
+          aria-valuemin={0}
+          aria-valuemax={view.totalMax}
+          aria-valuenow={view.total}
+        >
+          <span style={{ transform: `scaleX(${view.total / view.totalMax})` }} />
+        </div>
       </div>
       <QuestionHead question={view.question} qualifier={view.qualifier} />
       {view.kind === 'rank' ? <RankDetail view={view} /> : <EstimateDetail view={view} />}
@@ -30,7 +40,7 @@ function RankDetail({ view }: { view: Extract<ScoreCardView, { kind: 'rank' }> }
   return (
     <>
       <p className={styles.verdict}>
-        {view.ending} <span className={styles.sep}>/</span> {view.locked} locked
+        {view.ending}{view.locked !== '5 / 5' && <> <span className={styles.sep}>/</span> {view.locked} found</>}
       </p>
       <ol className={styles.rows}>
         {view.rows.map((row) => (
@@ -44,21 +54,18 @@ function RankDetail({ view }: { view: Extract<ScoreCardView, { kind: 'rank' }> }
             </span>
             <span className={styles.body}>
               <span className={styles.name}>{row.name}</span>
-              {row.value && (
-                <span className={styles.value} data-result-value>
-                  {row.value}
-                  {view.unit ? ` ${view.unit}` : ''}
+              <span className={styles.rowMeta}>
+                {row.value && (
+                  <span className={styles.value} data-result-value>
+                    {row.value}
+                    {view.unit ? ` ${view.unit}` : ''}
+                  </span>
+                )}
+                <span className={cx(styles.status, row.found && styles.verified)}>
+                  {row.found ? 'Verified' : 'Not found'}
                 </span>
-              )}
+              </span>
             </span>
-            <Stamp
-              text={row.found ? 'Verified' : 'Unverified'}
-              tone={row.found ? (row.rank === 1 ? 'rare' : 'ok') : 'ink'}
-              slashed={!row.found}
-              angle={-4}
-              seed={row.rank}
-              className={styles.stamp}
-            />
           </li>
         ))}
       </ol>

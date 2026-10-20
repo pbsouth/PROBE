@@ -1,11 +1,11 @@
 /*
   A track of sunken glass with a lit run up to the thumb, tick marks under
-  it, and a phosphor key for the thumb. 16 units tall. Bevels and outlines
+  it, and a phosphor key for the thumb. 24 units tall. Bevels and outlines
   use the shared box-shadow stack.
 */
 .slider {
   position: relative;
-  height: calc(var(--px) * 16);
+  height: calc(var(--px) * 24);
   cursor: pointer;
   touch-action: none;
   user-select: none;
@@ -16,7 +16,7 @@
 .track {
   composes: box from './pixel.module.css';
   position: absolute;
-  top: calc(var(--px) * 5);
+  top: calc(var(--px) * 9);
   left: 0;
   right: 0;
   height: calc(var(--px) * 6);
@@ -38,7 +38,7 @@
 
 .mark {
   position: absolute;
-  top: calc(var(--px) * 13);
+  top: calc(var(--px) * 19);
   left: var(--x);
   width: var(--px);
   height: calc(var(--px) * 2);
@@ -48,15 +48,20 @@
 .thumb {
   composes: box from './pixel.module.css';
   position: absolute;
-  top: calc(var(--px) * 2);
+  top: calc(var(--px) * 4);
   left: 0;
   width: calc(var(--px) * 6);
-  height: calc(var(--px) * 12);
+  height: calc(var(--px) * 16);
   background: var(--phos);
   --tl: var(--phos-hi);
   --br: var(--phos-lo);
   --edge: var(--pad-edge);
+  transition: background-color var(--motion-hover, 99ms) steps(3, end);
 }
+
+.thumb::after { content: ''; position: absolute; top: calc(var(--px) * 5); left: calc(var(--px) * 2); width: var(--px); height: calc(var(--px) * 6); background: var(--phos-lo); box-shadow: calc(var(--px) * 2) 0 var(--phos-hi); }
+.slider:active:not(.disabled) .thumb { --ring: var(--phos-glow); background: var(--phos-hover); }
+.slider:focus-visible .track { --edge: var(--phos-soft); }
 
 .slider:focus-visible .thumb {
   --ring: var(--phos);
@@ -81,3 +86,5 @@
 .disabled .fill {
   background: var(--ink-faint);
 }
+
+@media (prefers-reduced-motion: reduce) { .thumb { transition: none; } }

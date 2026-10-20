@@ -1,9 +1,14 @@
 .header {
+  display: grid;
+  gap: calc(var(--px) * 5);
+  padding: calc(var(--px) * 2);
+}
+
+.bar {
   display: flex;
   align-items: center;
   gap: calc(var(--px) * 4);
   /* room for key outlines and focus rings */
-  padding: calc(var(--px) * 2);
 }
 
 .wordmark {
@@ -19,8 +24,8 @@
 
 /* RANK or ESTIMATE over the prompt's place in the round. */
 .label {
-  display: grid;
-  gap: var(--px);
+  display: flex;
+  gap: calc(var(--px) * 5);
   letter-spacing: var(--track-ui);
   text-transform: uppercase;
 }
@@ -38,3 +43,26 @@
   gap: calc(var(--px) * 4);
   margin-left: auto;
 }
+
+.mission {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+  padding-top: calc(var(--px) * 3);
+  border-top: var(--px) solid var(--ink-faint);
+}
+
+.progress {
+  display: flex;
+  gap: calc(var(--px) * 2);
+}
+
+.progress span {
+  width: calc(var(--px) * 5);
+  height: calc(var(--px) * 2);
+  background: var(--ink-faint);
+}
+
+.progress .filed { background: var(--ok); }
+.progress .current { background: var(--phos); height: calc(var(--px) * 3); }

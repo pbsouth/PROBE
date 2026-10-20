@@ -10,18 +10,28 @@ export function RoundResults({ view }: { view: RoundResultsView }) {
   return (
     <div className={styles.results} data-results>
       <h2 className={styles.title}>Round results</h2>
-      <ol className={styles.rows}>
-        {view.rows.map((row) => (
-          <Row key={row.index} row={row} open={open === row.index} onToggle={() => setOpen(open === row.index ? null : row.index)} />
-        ))}
-      </ol>
       <p className={styles.total} data-results-total>
         <span className={styles.totalLabel}>Total</span>
         <span className={styles.totalValue}>{view.total.toLocaleString('en-US')}</span>
         <span className={styles.totalMax}> / {view.max.toLocaleString('en-US')}</span>
       </p>
+      <div
+        className={styles.progress}
+        role="progressbar"
+        aria-label="Total round score"
+        aria-valuemin={0}
+        aria-valuemax={view.max}
+        aria-valuenow={view.total}
+      >
+        <span style={{ transform: `scaleX(${view.total / view.max})` }} />
+      </div>
+      <ol className={styles.rows}>
+        {view.rows.map((row) => (
+          <Row key={row.index} row={row} open={open === row.index} onToggle={() => setOpen(open === row.index ? null : row.index)} />
+        ))}
+      </ol>
       <ul className={styles.summary}>
-        {view.summary.map((line) => (
+        {view.summary.slice(1).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
@@ -44,6 +54,7 @@ function Row({ row, open, onToggle }: { row: ResultsRow; open: boolean; onToggle
         <span className={styles.kind}>{row.kind}</span>
         <span className={styles.question}>{row.question}</span>
         <span className={styles.points}>{row.points.toLocaleString('en-US')}</span>
+        <span className={cx(styles.chevron, open && styles.chevronOpen)} aria-hidden="true" />
       </button>
       {open && (
         <div id={detailId} className={styles.detail}>

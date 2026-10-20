@@ -44,7 +44,7 @@ export function rankHint(outcome: GuessOutcome | null): HintView {
 }
 
 export const ESTIMATE_HINT = {
-  idle: 'Drag the slider or type a number, then probe.',
+  idle: 'Drag or type your estimate.',
   refused: 'Digits only.',
 } as const;
 

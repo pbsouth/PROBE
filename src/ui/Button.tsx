@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { cx } from './cx';
+import { PixelIcon } from './PixelArt';
 import styles from './Button.module.css';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -18,7 +19,7 @@ export function Button({ tone = 'pad', icon = false, small = false, type = 'butt
       className={cx(styles.button, styles[tone], icon && styles.icon, small && styles.small, className)}
       {...rest}
     >
-      <span className={styles.content}>{children}</span>
+      <span className={styles.content}>{children}{tone === 'phos' && !icon && <PixelIcon name="forward" className={styles.arrow} />}</span>
     </button>
   );
 }

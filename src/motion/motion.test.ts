@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setReducedMotionOverride } from './reducedMotion';
 import { after, finishAll, onEnd, openScope, Scope } from './registry';
-import { SEQUENCES, type Stage } from './sequences';
-import { REDUCED, SPACING_BEATS, TIMELINES, type SequenceName } from './tokens';
+import { playLock, SEQUENCES, type Stage } from './sequences';
+import { DURATION, FRAME, LOCK, REDUCED, SPACING_BEATS, TIMELINES, type SequenceName } from './tokens';
 
 const NAMES = Object.keys(TIMELINES) as SequenceName[];
 const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'handoff', 'intro'];
@@ -41,15 +41,50 @@ function stage(): Stage {
 }
 
 let keyframes: Keyframe[][] = [];
+let runs: Array<{ element: Element; options: KeyframeAnimationOptions }> = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
   keyframes = [];
-  Element.prototype.animate = function (frames: Keyframe[] | PropertyIndexedKeyframes | null) {
+  runs = [];
+  Element.prototype.animate = function (frames: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
     keyframes.push((frames ?? []) as Keyframe[]);
+    runs.push({ element: this, options: typeof options === 'object' ? options : {} });
     return { finished: Promise.resolve(), finish() {}, cancel() {} } as unknown as Animation;
   };
   HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement['getContext'];
+});
+
+describe('glyph flights', () => {
+  it('lands every letter of a maximum-length guess before the answer resolves', () => {
+    const s = stage();
+    playLock(s, { rank: 1, typed: 'A'.repeat(60), name: 'Russia', next: 2 });
+    const flights = runs.filter((run) => run.element.classList.contains('fx-glyph') && run.options.duration === DURATION.flight);
+    expect(flights).toHaveLength(60);
+    for (const { options } of flights) {
+      expect(Number(options.delay) + Number(options.duration)).toBeLessThanOrEqual(LOCK.landed - FRAME);
+    }
+  });
+
+  it('lifts only the visible part of a scrolled field, with its original typography', () => {
+    HTMLCanvasElement.prototype.getContext = (() => ({
+      measureText: (text: string) => ({ width: text.length * 12 }),
+    })) as unknown as HTMLCanvasElement['getContext'];
+    const s = stage();
+    const input = s.pad.querySelector<HTMLInputElement>('[data-field]')!;
+    input.style.fontFamily = 'monospace';
+    input.style.fontSize = '20px';
+    input.style.lineHeight = '28px';
+    input.style.padding = '0';
+    input.dataset.probeScroll = '120';
+    input.getBoundingClientRect = () => new DOMRect(100, 200, 60, 28);
+    playLock(s, { rank: 1, typed: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', name: 'Russia', next: 2 });
+    const letters = [...s.fx.querySelectorAll<HTMLElement>('.fx-glyph')];
+    expect(letters.map((letter) => letter.textContent).join('')).toBe('KLMNO');
+    expect(letters.map((letter) => letter.style.left)).toEqual(['100px', '112px', '124px', '136px', '148px']);
+    expect(letters[0]?.style.lineHeight).toBe('28px');
+    expect(input.dataset.probeScroll).toBeUndefined();
+  });
 });
 
 afterEach(() => {

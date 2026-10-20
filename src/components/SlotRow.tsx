@@ -1,7 +1,6 @@
 import type { SlotView } from '../app/selectors';
 import { cx } from '../ui/cx';
-import { PixelText } from '../ui/PixelArt';
-import { Stamp } from '../ui/Stamp';
+import { PixelIcon, PixelText } from '../ui/PixelArt';
 import styles from './SlotRow.module.css';
 
 /**
@@ -24,14 +23,7 @@ export function SlotRow({ view }: { view: SlotView }) {
           )}
         </span>
         {view.locked && (
-          <Stamp
-            text="Verified"
-            tone={view.rare ? 'rare' : 'ok'}
-            angle={-4}
-            seed={view.rank}
-            className={styles.stamp}
-            data-slot-stamp
-          />
+          <span className={styles.stamp} data-slot-stamp><PixelIcon name="check" /></span>
         )}
       </div>
     </li>

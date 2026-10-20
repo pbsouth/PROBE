@@ -12,10 +12,12 @@ export interface DatapadProps {
   dock: ReactNode;
   /** Printed on the strip before the lamps: the round's running total. */
   meta?: ReactNode;
+  /** New reports and prompts start at the top of the display. */
+  screenKey?: string;
 }
 
 /** The survey device the alien hands over: casing, strip, glass and dock. */
-export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ lamps, glass, dock, meta }, ref) {
+export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ lamps, glass, dock, meta, screenKey }, ref) {
   return (
     <Panel ref={ref} as="section" tone="casing" className={styles.pad} aria-label="Survey datapad" data-pad>
       <div className={styles.strip}>
@@ -32,10 +34,15 @@ export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ 
         </span>
       </div>
       <Panel tone="sunken" className={styles.glass} data-glass>
-        <div className={styles.scroll}>{glass}</div>
+        <div key={screenKey} className={styles.scroll}>{glass}</div>
       </Panel>
       <div className={styles.dock} data-dock>
         {dock}
+      </div>
+      <div className={styles.hardware} aria-hidden="true">
+        <span className={styles.screw} />
+        <span className={styles.vents}><i /><i /><i /><i /><i /></span>
+        <span className={styles.screw} />
       </div>
     </Panel>
   );

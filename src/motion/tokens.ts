@@ -11,6 +11,13 @@
 /** One frame of stepped motion. Pixel motion moves in whole units, a frame at a time. */
 export const FRAME = 33;
 
+/** Small interface beats share the same whole-frame cadence as the world. */
+export const UI_MOTION = {
+  hover: FRAME * 3,
+  enter: FRAME * 6,
+  detail: FRAME * 5,
+} as const;
+
 export const EASE = {
   /** Machinery: holds each value, then snaps to the next. Used between hand-placed keyframes. */
   step: 'steps(1, end)',
@@ -64,6 +71,8 @@ export const AMBIENT = {
   twinkle: 420,
   /** The alien breathes in, then out. */
   breath: 640,
+  /** A distant radio mast's warning light. */
+  mastBlink: 700,
   /** The three star layers drift one pixel left every so often, far ones slowest. */
   drift: [9000, 4500, 2200] as const,
   /** Quiet time between meteors, before a seeded random extra of up to the same again. */

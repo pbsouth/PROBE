@@ -11,18 +11,20 @@
   composes: box from '../ui/pixel.module.css';
   position: relative;
   display: grid;
-  grid-template-columns: calc(var(--px) * 13) minmax(0, 1fr);
+  grid-template-columns: calc(var(--px) * 13) minmax(0, 1fr) calc(var(--px) * 7);
   column-gap: calc(var(--px) * 4);
   align-items: start;
   width: 100%;
   min-height: calc(var(--px) * 18);
   padding: calc(var(--px) * 2) calc(var(--px) * 3) var(--px);
   color: var(--ink);
+  background: var(--screen-hover);
 }
 
-/* Leaves room for the stamp, which overhangs the row slightly as a real one would. */
+/* Verification is a crisp check, leaving the answer its full text lane. */
 .locked {
-  padding-right: calc(var(--px) * 46);
+  padding-right: calc(var(--px) * 3);
+  background: var(--screen);
 }
 
 .cell {
@@ -95,8 +97,10 @@
 }
 
 .stamp {
-  position: absolute;
-  top: calc(var(--px) * -1);
-  right: calc(var(--px) * 2);
+  grid-column: 3;
+  align-self: center;
+  color: var(--ok);
   pointer-events: none;
 }
+
+.rare .stamp { color: var(--rare); }

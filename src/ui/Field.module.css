@@ -1,6 +1,5 @@
 /*
-  Sunken input. 18 units tall: a 14-unit Jersey line (caps from 2 to 12,
-  descenders to 14) inset 2 units from the glass.
+  Sunken input. A 22-unit touch target holds the 14-unit Jersey text line.
 */
 .field {
   composes: box from './pixel.module.css';
@@ -8,13 +7,14 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  height: calc(var(--px) * 18);
+  height: calc(var(--px) * 22);
   padding: 0 calc(var(--px) * 4);
   background: var(--screen);
   cursor: text;
   --tl: var(--screen-lo);
   --br: var(--screen-hi);
   --edge: var(--pad-lo);
+  transition: background-color var(--motion-hover, 99ms) steps(3, end);
 }
 
 .input {
@@ -50,12 +50,13 @@
 .field:focus-within,
 :global([data-force='focus']) .field {
   --ring: var(--phos);
+  background: var(--screen-hover);
 }
 
 /* Spans cap height plus descenders, so it reads as a cursor rather than an I-beam. */
 .caret {
   position: absolute;
-  top: calc(var(--px) * 4);
+  top: calc(var(--px) * 6);
   left: 0;
   width: var(--px);
   height: calc(var(--px) * 12);
@@ -89,9 +90,11 @@
 .reason {
   position: absolute;
   /* explicit, not centred: centring a 9-unit line in 18 units would land on a half unit */
-  top: calc(var(--px) * 4);
+  top: calc(var(--px) * 6);
   left: calc(var(--px) * 4);
 }
+
+@media (prefers-reduced-motion: reduce) { .field { transition: none; } }
 
 /* After an icon, the reason starts where the text would. */
 .icon ~ .reason {

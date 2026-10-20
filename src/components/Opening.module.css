@@ -2,10 +2,45 @@
   display: grid;
 }
 
+.protocols {
+  display: grid;
+  gap: calc(var(--px) * 5);
+  margin-bottom: calc(var(--px) * 7);
+}
+
+.protocols > div {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 5);
+}
+
+.protocols b {
+  font-weight: 400;
+  color: var(--ink-bright);
+  text-transform: uppercase;
+  letter-spacing: var(--track-ui);
+}
+
+.count {
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  color: var(--phos);
+}
+
+.time {
+  margin-left: auto;
+  color: var(--scan);
+  white-space: nowrap;
+}
+
 .hint {
   color: var(--ink-dim);
   letter-spacing: var(--track-ui);
   text-transform: uppercase;
+  border-top: var(--px) solid var(--screen-hi);
+  padding-top: calc(var(--px) * 4);
+  line-height: calc(var(--px) * 11);
 }
 
 .dock {

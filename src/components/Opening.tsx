@@ -28,7 +28,11 @@ export function OpeningDialog({ onOk }: { onOk: () => void }) {
 export function ReadyGlass() {
   return (
     <div className={readyStyles.ready} data-ready>
-      <QuestionHead question={OPENING.readyTitle} qualifier={OPENING.readyLine} />
+      <QuestionHead question={OPENING.readyTitle} />
+      <div className={readyStyles.protocols}>
+        <div><span className={readyStyles.count}>03</span><b>Rank</b><span className={readyStyles.time}>60s</span></div>
+        <div><span className={readyStyles.count}>04</span><b>Estimate</b><span className={readyStyles.time}>30s</span></div>
+      </div>
       <p className={readyStyles.hint}>{OPENING.readyHint}</p>
     </div>
   );

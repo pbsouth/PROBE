@@ -120,12 +120,23 @@ function lampDies(scope: Scope, lamp: Element | null, delay: number): void {
   animate(scope, lamp, held(frames), { duration: DURATION.flicker, delay });
 }
 
-/** Text offsets (CSS px, snapped to the unit) of each letter of `text` set in `font`. */
-function letterOffsets(text: string, font: string, u: number): number[] {
+/** Text offsets, including the end of the line, snapped to the pixel grid. */
+function letterOffsets(text: string, font: string, u: number, spacing = 0): number[] {
+  const chars = [...text];
   const ctx = document.createElement('canvas').getContext('2d');
-  if (!ctx) return [...text].map((_, i) => i * u * 6);
+  if (!ctx) return Array.from({ length: chars.length + 1 }, (_, i) => i * u * 6);
   ctx.font = font;
-  return [...text].map((_, i) => Math.round(ctx.measureText(text.slice(0, i)).width / u) * u);
+  ctx.fontKerning = 'none';
+  return Array.from({ length: chars.length + 1 }, (_, i) =>
+    Math.round((ctx.measureText(chars.slice(0, i).join('')).width + i * spacing) / u) * u,
+  );
+}
+
+function textMetrics(el: HTMLElement, text: string, u: number) {
+  const style = getComputedStyle(el);
+  const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const spacing = parseFloat(style.letterSpacing) || 0;
+  return { style, offsets: letterOffsets(text, font, u, spacing) };
 }
 
 interface Cell {
@@ -137,23 +148,40 @@ interface Cell {
 
 /** The letters just typed, as glyph cells sitting exactly where the field drew them. */
 function liftLetters(stage: Stage, scope: Scope, typed: string, u: number): Cell[] {
-  const input = q(stage.pad, '[data-field]');
+  const input = stage.pad.querySelector<HTMLInputElement>('[data-field]');
   if (!input || !typed.trim()) return [];
   const r = input.getBoundingClientRect();
-  const cs = getComputedStyle(input);
-  const offsets = letterOffsets(typed, `${cs.fontSize} ${cs.fontFamily}`, u);
+  const { style: cs, offsets } = textMetrics(input, typed, u);
   const snap = (v: number) => Math.round(v / u) * u;
+  const inset = parseFloat(cs.paddingLeft) || 0;
+  // React has already cleared the field. App captures its scroll position at
+  // submit, before that reset, so even a long guess lifts from visible glass.
+  const scroll = Number(input.dataset.probeScroll ?? input.scrollLeft);
+  delete input.dataset.probeScroll;
+  const left = r.left + inset;
+  const right = r.right - (parseFloat(cs.paddingRight) || 0);
   const cells: Cell[] = [];
   // The empty field's placeholder would show through the letters as they leave.
   input.dataset.lifting = '';
   onEnd(scope, () => delete input.dataset.lifting);
   [...typed].forEach((ch, index) => {
     if (ch === ' ') return;
+    const x = snap(left + (offsets[index] ?? 0) - scroll);
+    const end = snap(left + (offsets[index + 1] ?? offsets[index] ?? 0) - scroll);
+    // Do not conjure the offscreen part of a scrolled input over its casing.
+    if (r.width > 0 && (end <= left || x >= right)) return;
     const el = document.createElement('span');
     el.className = 'fx-glyph';
     el.textContent = ch;
-    const x = snap(r.left + (offsets[index] ?? 0));
     const y = snap(r.top);
+    Object.assign(el.style, {
+      fontFamily: cs.fontFamily,
+      fontSize: cs.fontSize,
+      fontWeight: cs.fontWeight,
+      fontStyle: cs.fontStyle,
+      lineHeight: cs.lineHeight,
+      letterSpacing: cs.letterSpacing,
+    });
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     stage.fx.append(el);
@@ -166,9 +194,8 @@ function liftLetters(stage: Stage, scope: Scope, typed: string, u: number): Cell
 /** Where each letter of `text` would sit if printed at the start of `target`'s text line. */
 function landingSpots(target: HTMLElement, text: string, u: number): Array<{ x: number; y: number }> {
   const r = target.getBoundingClientRect();
-  const cs = getComputedStyle(target);
-  const offsets = letterOffsets(text, `${cs.fontSize} ${cs.fontFamily}`, u);
-  return offsets.map((dx) => ({ x: Math.round((r.left + dx) / u) * u, y: Math.round(r.top / u) * u }));
+  const { offsets } = textMetrics(target, text, u);
+  return offsets.slice(0, -1).map((dx) => ({ x: Math.round((r.left + dx) / u) * u, y: Math.round(r.top / u) * u }));
 }
 
 /* -------------------------------------------------------------- sequences */
@@ -317,10 +344,16 @@ export function playLock(stage: Stage, { rank, typed, name, next }: LockInput): 
   const cells = liftLetters(stage, scope, typed, u);
   const spots = nameEl ? landingSpots(nameEl, name, u) : [];
   const last = spots[spots.length - 1];
+  // Every letter lands before the answer resolves, even at the 60-character
+  // input limit. A longer word peels away faster rather than vanishing in air.
+  const stagger = Math.min(
+    DURATION.letterStagger,
+    Math.floor((T.landed - T.lift - DURATION.flight - FRAME) / Math.max(1, cells.length - 1)),
+  );
   cells.forEach((c, i) => {
     const spot = spots[c.index] ?? last ?? { x: c.x, y: c.y };
     const flight = arcKeyframes({ x: 0, y: 0 }, { x: spot.x - c.x, y: spot.y - c.y }, u * 10, DURATION.flight, u);
-    animate(scope, c.el, flight, { duration: DURATION.flight, delay: T.lift + i * DURATION.letterStagger, fill: 'forwards' });
+    animate(scope, c.el, flight, { duration: DURATION.flight, delay: T.lift + i * stagger, fill: 'forwards' });
     animate(scope, c.el, [{ opacity: 1 }, { opacity: 0 }], { duration: FRAME, delay: T.landed, easing: EASE.step, fill: 'forwards' });
   });
 

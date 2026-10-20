@@ -4,6 +4,7 @@
   gap: calc(var(--px) * 5);
   color: var(--ink);
   letter-spacing: var(--track-ui);
+  line-height: calc(var(--px) * 11);
 }
 
 .lead {
@@ -32,10 +33,15 @@
 
 .keys {
   color: var(--ink-dim);
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--px) * 4);
 }
 
 .kbd {
   color: var(--ink-bright);
+  background: var(--screen-hi);
+  padding: var(--px) calc(var(--px) * 2);
 }
 
 .heading {

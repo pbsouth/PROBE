@@ -2,6 +2,7 @@
   display: flex;
   align-items: center;
   gap: calc(var(--px) * 5);
+  justify-content: space-between;
 }
 
 .label {
@@ -12,7 +13,7 @@
 
 .lamps {
   display: flex;
-  gap: calc(var(--px) * 4);
+  gap: calc(var(--px) * 5);
   /* room for halos */
   padding: calc(var(--px) * 2);
 }

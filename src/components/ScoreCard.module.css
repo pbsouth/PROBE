@@ -4,34 +4,61 @@
 }
 
 .head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: calc(var(--px) * 2) calc(var(--px) * 6);
-  margin-bottom: calc(var(--px) * 6);
+  display: grid;
+  gap: calc(var(--px) * 2);
+  padding-bottom: calc(var(--px) * 5);
+  margin-bottom: calc(var(--px) * 5);
+  border-bottom: var(--px) solid var(--ink-faint);
 }
 
 .points {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--px) * 3);
   font-family: var(--font-text);
   font-size: calc(var(--fs-text) * 2);
   line-height: calc(var(--lh-text) * 2);
   color: var(--ok);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .of {
   font-size: var(--fs-text);
+  line-height: var(--lh-text);
   color: var(--ink-dim);
 }
 
 .total {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--px) calc(var(--px) * 4);
   color: var(--ink);
   letter-spacing: var(--track-ui);
   text-transform: uppercase;
 }
 
+.totalMax {
+  color: var(--ink-dim);
+}
+
+.progress {
+  overflow: hidden;
+  height: calc(var(--px) * 3);
+  background: var(--screen-hi);
+}
+
+.progress > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--ok);
+  transform-origin: left center;
+}
+
 .verdict {
-  margin-bottom: calc(var(--px) * 5);
+  margin-bottom: calc(var(--px) * 3);
   color: var(--ink);
   letter-spacing: var(--track-ui);
   text-transform: uppercase;
@@ -41,7 +68,7 @@
   color: var(--ink-faint);
 }
 
-/* The true five, with the player's locks stamped; the row layout is the result panel's. */
+/* The true five, with values and readable verification labels. */
 .rows {
   display: grid;
   gap: calc(var(--px) * 2);
@@ -51,11 +78,15 @@
   position: relative;
   display: grid;
   grid-template-columns: calc(var(--px) * 13) minmax(0, 1fr);
-  column-gap: calc(var(--px) * 4);
+  column-gap: calc(var(--px) * 3);
   align-items: start;
-  /* the right lane holds the widest row stamp, UNVERIFIED */
-  padding: calc(var(--px) * 2) calc(var(--px) * 64) calc(var(--px) * 2) calc(var(--px) * 3);
+  padding: calc(var(--px) * 3) calc(var(--px) * 2);
+  border-bottom: var(--px) solid var(--ink-faint);
   list-style: none;
+}
+
+.row:last-child {
+  border-bottom: 0;
 }
 
 .cell {
@@ -93,7 +124,8 @@
 
 .body {
   display: grid;
-  gap: var(--px);
+  min-width: 0;
+  gap: calc(var(--px) * 2);
 }
 
 .name {
@@ -101,21 +133,50 @@
   font-size: var(--fs-text);
   line-height: var(--lh-text);
   color: var(--ink-bright);
+  overflow-wrap: anywhere;
 }
 
 .missed .name {
-  color: var(--ink-dim);
+  color: var(--ink);
+}
+
+.rowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--px) calc(var(--px) * 4);
 }
 
 .value {
+  min-width: 0;
   color: var(--ink-dim);
   letter-spacing: var(--track-ui);
+  overflow-wrap: anywhere;
 }
 
-.stamp {
-  position: absolute;
-  top: 0;
-  right: calc(var(--px) * 2);
+.status {
+  flex: none;
+  padding: var(--px) calc(var(--px) * 3);
+  border: var(--px) solid var(--ink-faint);
+  background: var(--screen-hi);
+  color: var(--ink-dim);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  letter-spacing: var(--track-ui);
+  white-space: nowrap;
+}
+
+.verified {
+  border-color: var(--ok-soft);
+  background: var(--ok-glow);
+  color: var(--ok);
+}
+
+.rare .verified {
+  border-color: var(--rare-soft);
+  background: var(--rare-glow);
+  color: var(--rare);
 }
 
 /* Estimate: the same log scale as the slider, with the answer and the guess marked on it. */
@@ -175,13 +236,20 @@
 
 .facts {
   display: grid;
-  gap: calc(var(--px) * 3);
+  gap: calc(var(--px) * 4);
 }
 
 .facts div {
   display: grid;
-  grid-template-columns: calc(var(--px) * 44) minmax(0, 1fr);
+  grid-template-columns: calc(var(--px) * 38) minmax(0, 1fr);
   align-items: baseline;
+  gap: calc(var(--px) * 3);
+  padding-bottom: calc(var(--px) * 3);
+  border-bottom: var(--px) solid var(--ink-faint);
+}
+
+.facts div:last-child {
+  border-bottom: 0;
 }
 
 .facts dt {
@@ -198,6 +266,11 @@
   font-size: var(--fs-text);
   line-height: var(--lh-text);
   color: var(--ink-bright);
+  overflow-wrap: anywhere;
+}
+
+.facts div:last-child dd {
+  color: var(--ok);
 }
 
 .key {

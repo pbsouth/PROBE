@@ -88,7 +88,8 @@ export function App() {
     if (state.phase === 'prompt') inputRef.current?.focus();
     if (state.phase === 'score') pad.querySelector<HTMLElement>('[data-continue]')?.focus();
     if (state.phase === 'results') pad.querySelector<HTMLElement>('[data-play-again]')?.focus();
-  }, [state.phase, state.index, state.dialog]);
+    // Dialogs restore their own focus. Only a new prompt or report moves it here.
+  }, [state.phase, state.index]);
 
   const keyState = useRef({ draft: state.draft, dialogOpen: false });
   keyState.current = { draft: state.draft, dialogOpen: blocked };
@@ -112,7 +113,14 @@ export function App() {
   const onToastDone = useCallback((seq: number) => dispatch({ type: 'toastDone', seq }), []);
   const closeDialog = useCallback(() => dispatch({ type: 'closeDialog' }), []);
   const onDraft = useCallback((text: string) => dispatch({ type: 'draft', text }), []);
-  const onSubmit = useCallback(() => dispatch({ type: 'submit' }), []);
+  const onSubmit = useCallback(() => {
+    // Preserve the visible letter positions before React clears a submitted field.
+    if (inputRef.current) {
+      inputRef.current.dataset.probeScroll = String(inputRef.current.scrollLeft);
+      inputRef.current.focus({ preventScroll: true });
+    }
+    dispatch({ type: 'submit' });
+  }, []);
 
   const header = selectHeader(state);
   const estimate = selectEstimate(state);
@@ -176,6 +184,7 @@ export function App() {
             label={
               opening ? undefined : state.phase === 'results' ? { kind: 'Round', position: `${ROUND_SIZE} / ${ROUND_SIZE}` } : header
             }
+            progress={opening ? undefined : { current: state.index + 1, total: ROUND_SIZE, complete: state.phase === 'results' }}
             onHowTo={() => dispatch({ type: 'openDialog', dialog: 'howto' })}
           />
 
@@ -183,7 +192,8 @@ export function App() {
             <Datapad
               ref={padRef}
               lamps={live ? ['lit', 'dim', 'lit'] : ['dim', 'dim', 'dim']}
-              meta={`${header.total.toLocaleString('en-US')} pts`}
+              meta={state.phase === 'score' || state.phase === 'results' ? undefined : `${header.total.toLocaleString('en-US')} pts`}
+              screenKey={opening ? 'ready' : state.phase === 'results' ? 'results' : `${state.index}:${state.phase === 'score' ? 'score' : 'prompt'}`}
               glass={glass}
               dock={dock}
             />
@@ -192,7 +202,7 @@ export function App() {
           <footer className={styles.status}>
             <Lamp tone="scan" size="sm" state={live ? 'lit' : 'dim'} />
             <span>{STATUS[state.phase]}</span>
-            {!opening && state.phase !== 'results' && <PromptClock seconds={seconds} live={live} />}
+            {live && <PromptClock seconds={seconds} live />}
           </footer>
         </div>
       </div>

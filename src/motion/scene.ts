@@ -188,6 +188,8 @@ export class Scene {
   private readonly fctx: CanvasRenderingContext2D;
   private readonly bbuf = document.createElement('canvas');
   private readonly fbuf = document.createElement('canvas');
+  private readonly bbctx = this.bbuf.getContext('2d') as CanvasRenderingContext2D;
+  private readonly fbctx = this.fbuf.getContext('2d') as CanvasRenderingContext2D;
   private back!: ImageData;
   private front!: ImageData;
   private b32 = new Uint32Array(0);
@@ -234,8 +236,13 @@ export class Scene {
 
   private reduced = false;
   private raf = 0;
+  private timer = 0;
+  private destroyed = false;
   private dirty = true;
   private lastKey = '';
+  private lastDrawAt = -Infinity;
+  private pendingPaint = false;
+  private frontVisible = false;
   private now = 0;
   private rand: () => number;
   private readonly onVisibility = () => {
@@ -268,7 +275,9 @@ export class Scene {
   }
 
   destroy(): void {
+    this.destroyed = true;
     cancelAnimationFrame(this.raf);
+    window.clearTimeout(this.timer);
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.backCanvas.removeEventListener('contextrestored', this.onRestored);
     this.frontCanvas.removeEventListener('contextrestored', this.onRestored);
@@ -277,7 +286,7 @@ export class Scene {
   setReduced(reduced: boolean): void {
     this.reduced = reduced;
     if (reduced) this.finish();
-    this.dirty = true;
+    this.wake();
   }
 
   /* --------------------------------------------------------------- layout */
@@ -320,6 +329,9 @@ export class Scene {
     this.colors.okSpark = pack(c('--ok'));
     this.colors.okBeam = pack(c('--ok'), 0.16);
     this.colors.okEdge = pack(c('--ok'), 0.4);
+    // The hull lights tint the ground in broad, sparse pixels, not a blur.
+    this.colors.landing = mix(p('ground'), p('scan-soft'), 0.2);
+    this.colors.landingEdge = mix(p('ground'), p('scan-soft'), 0.1);
   }
 
   private col(name: string): RGBA {
@@ -377,7 +389,7 @@ export class Scene {
     this.topLimit = top;
     if (same) return;
     this.buildWorld();
-    this.dirty = true;
+    this.wake();
   }
 
   private toWorld(r: CssRect): WRect {
@@ -571,6 +583,7 @@ export class Scene {
     this.particles = [];
     this.beam = null;
     this.flyby = null;
+    this.meteor = null;
     this.reaction = null;
     this.alien.walking = false;
     this.bellyFlicker = [null, null, null];
@@ -585,20 +598,54 @@ export class Scene {
 
   private syncLoop(): void {
     cancelAnimationFrame(this.raf);
-    if (document.visibilityState === 'hidden') return;
+    window.clearTimeout(this.timer);
+    this.raf = 0;
+    this.timer = 0;
+    if (this.destroyed || document.visibilityState === 'hidden') return;
     this.raf = requestAnimationFrame(this.frame);
   }
 
   private readonly frame = (now: number) => {
-    this.raf = requestAnimationFrame(this.frame);
+    this.raf = 0;
+    if (this.destroyed || document.visibilityState === 'hidden') return;
     this.now = now;
     const live = this.tick(now);
     const key = this.ambientKey(now);
-    if (!this.dirty && !live && key === this.lastKey) return;
-    this.lastKey = key;
-    this.dirty = false;
-    this.draw(now);
+    const changed = live || key !== this.lastKey;
+    if (this.dirty || ((changed || this.pendingPaint) && now - this.lastDrawAt >= FRAME - 1)) {
+      this.lastKey = key;
+      this.dirty = false;
+      this.pendingPaint = false;
+      this.draw(now);
+    } else if (changed) this.pendingPaint = true;
+    if (live || key !== this.lastKey || this.pendingPaint) {
+      this.raf = requestAnimationFrame(this.frame);
+      return;
+    }
+    // Rest between actual pixel changes. Reduced motion has no ambient tick,
+    // so a still scene uses neither a timer nor an animation-frame callback.
+    const delay = this.nextTick(now);
+    if (Number.isFinite(delay)) this.timer = window.setTimeout(() => {
+      this.timer = 0;
+      this.raf = requestAnimationFrame(this.frame);
+    }, Math.max(1, Math.ceil(delay)));
   };
+
+  private nextTick(now: number): number {
+    const pending = this.tweens.map((t) => Math.max(1, t.t0 - now));
+    if (this.reaction) pending.push(Math.max(1, this.reaction.until - now));
+    if (!this.reduced) {
+      const periods: number[] = [AMBIENT.twinkle, AMBIENT.breath, ...AMBIENT.drift];
+      if (this.rim === 'chase' || this.rim === 'fast' || this.rim === 'flicker') {
+        periods.push(this.rim === 'fast' ? AMBIENT.rimStepFast : AMBIENT.rimStep);
+      }
+      if (this.prop === 'mast') periods.push(AMBIENT.mastBlink);
+      pending.push(...periods.map((period) => period - (now % period)));
+      pending.push(Math.max(1, this.nextMeteor - now));
+      if (this.starFade >= 1) pending.push(Math.max(1, this.nextFlyby - now));
+    }
+    return Math.min(...pending);
+  }
 
   /** Advances tweens and particles; true while anything is moving. */
   private tick(now: number): boolean {
@@ -608,7 +655,6 @@ export class Scene {
       for (const t of this.tweens) {
         if (now < t.t0) {
           still.push(t);
-          live = true;
           continue;
         }
         const p = clamp01((now - t.t0) / t.dur);
@@ -630,6 +676,7 @@ export class Scene {
       this.reaction = null;
       live = true;
     }
+    if (this.reaction?.alternate) live = true;
     if (this.bellyFlicker.some((f) => f !== null)) live = true;
     if (!this.reduced && now >= this.nextMeteor && !this.meteor) {
       this.meteor = { t0: now, x: Math.floor(this.W * (0.3 + this.rand() * 0.7)), y: Math.floor(this.groundY * this.rand() * 0.4) };
@@ -666,6 +713,7 @@ export class Scene {
       this.rim === 'chase' || this.rim === 'fast' || this.rim === 'flicker' ? Math.floor(now / rimStep) : 0,
       Math.floor(now / AMBIENT.twinkle),
       Math.floor(now / AMBIENT.breath),
+      this.prop === 'mast' ? Math.floor(now / AMBIENT.mastBlink) : 0,
       ...AMBIENT.drift.map((d) => Math.floor(now / d)),
     ].join(',');
   }
@@ -791,7 +839,7 @@ export class Scene {
   /** Strike lamps under the saucer: snap to `lit` of three. */
   setLamps(lit: number): void {
     this.belly = [0, 1, 2].map((i) => i < lit);
-    this.dirty = true;
+    this.wake();
   }
 
   /** One belly lamp flickers and dies. */
@@ -914,8 +962,10 @@ export class Scene {
 
   private draw(now: number): void {
     const { W, H, b32, f32 } = this;
+    this.lastDrawAt = now;
+    const hasFront = Boolean(this.beam && this.actorsFit) || this.particles.some((p) => p.front);
     b32.set(this.sky);
-    f32.fill(0);
+    if (hasFront || this.frontVisible) f32.fill(0);
 
     this.drawStars(now);
     this.drawPlanet();
@@ -923,21 +973,57 @@ export class Scene {
     this.drawMeteor(now);
     this.drawMastLight(now);
     if (this.actorsFit) {
+      this.drawContactShadows();
       this.drawSaucer(now);
       this.drawAlien(now);
     }
     this.drawParticles(now);
     this.drawBeam(now);
 
-    for (const [ctx, buf, data] of [
-      [this.bctx, this.bbuf, this.back],
-      [this.fctx, this.fbuf, this.front],
-    ] as const) {
-      const bctx = buf.getContext('2d') as CanvasRenderingContext2D;
-      bctx.putImageData(data, 0, 0);
-      ctx.imageSmoothingEnabled = false;
-      ctx.clearRect(0, 0, W * this.scale, H * this.scale);
-      ctx.drawImage(buf, 0, 0, W * this.scale, H * this.scale);
+    this.bbctx.putImageData(this.back, 0, 0);
+    this.bctx.imageSmoothingEnabled = false;
+    this.bctx.drawImage(this.bbuf, 0, 0, W * this.scale, H * this.scale);
+    // Usually nothing crosses the glass. Upload the front only for an effect,
+    // plus one clear when that effect ends, instead of a second full canvas.
+    if (hasFront || this.frontVisible) {
+      this.fbctx.putImageData(this.front, 0, 0);
+      this.fctx.imageSmoothingEnabled = false;
+      this.fctx.clearRect(0, 0, W * this.scale, H * this.scale);
+      this.fctx.drawImage(this.fbuf, 0, 0, W * this.scale, H * this.scale);
+    }
+    this.frontVisible = hasFront;
+  }
+
+  /** Small contact patches keep the tiny cast planted in the landing site. */
+  private drawContactShadows(): void {
+    const s = this.saucer;
+    if (s.visible) {
+      const height = Math.max(0, s.restY - s.y + s.hover);
+      const strength = clamp01(1 - height / 36);
+      const cx = s.x + Math.floor(SAUCER_W / 2);
+      const radius = Math.round(16 - height * 0.08);
+      if (strength > 0) {
+        for (let dy = -2; dy <= 3; dy++) {
+          for (let dx = -radius - 4; dx <= radius + 4; dx++) {
+            const q = (dx / (radius + 4)) ** 2 + (dy / 3) ** 2;
+            if (q > 1 || bayer(cx + dx, this.groundY + dy) > strength * (1 - q * 0.7)) continue;
+            const c = q < 0.35 ? this.col('landing') : this.col('landingEdge');
+            this.set(this.b32, cx + dx, this.groundY + 2 + dy, c);
+          }
+        }
+        for (let dx = -radius; dx <= radius; dx++) {
+          if (bayer(cx + dx, this.groundY + 1) < strength * 0.8) {
+            this.set(this.b32, cx + dx, this.groundY + 1, this.col('void-0'));
+          }
+        }
+      }
+    }
+    if (this.alien.visible) {
+      const cx = this.alien.x + Math.floor(ALIEN_W / 2);
+      for (let dx = -4; dx <= 4; dx++) {
+        this.set(this.b32, cx + dx, this.groundY + 1, this.col('void-0'));
+        if (Math.abs(dx) < 3 && (cx + dx) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 2, this.col('hill'));
+      }
     }
   }
 
@@ -1072,7 +1158,7 @@ export class Scene {
   /** The mast's warning light blinks on its own slow beat. */
   private drawMastLight(now: number): void {
     if (this.prop !== 'mast') return;
-    const on = this.reduced || Math.floor(now / 700) % 2 === 0;
+    const on = this.reduced || Math.floor(now / AMBIENT.mastBlink) % 2 === 0;
     if (on) this.set(this.b32, this.propX + 2, this.groundY - MAST.length - 1, this.col('warn'));
   }
 

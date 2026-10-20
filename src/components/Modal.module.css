@@ -5,6 +5,7 @@
   overflow-y: auto;
   padding: var(--gutter);
   background: var(--veil);
+  animation: veilIn var(--motion-enter, 198ms) linear both;
 }
 
 .dialog {
@@ -18,6 +19,7 @@
   margin-left: round(down, (100% - var(--dw)) / 2, var(--px));
   padding: calc(var(--px) * 6);
   outline: none;
+  animation: dialogIn var(--motion-enter, 198ms) steps(6, end) both;
 }
 
 @supports not (width: round(down, 7px, 2px)) {
@@ -38,7 +40,7 @@
 .title {
   flex: 1;
   font-weight: 400;
-  color: var(--ink);
+  color: var(--ink-bright);
   letter-spacing: var(--track-ui);
   text-transform: uppercase;
 }
@@ -63,3 +65,8 @@
   gap: calc(var(--px) * 4);
   padding: calc(var(--px) * 2);
 }
+
+@keyframes veilIn { from { background-color: transparent; } }
+@keyframes dialogIn { from { opacity: 0; transform: translateY(calc(var(--px) * 3)); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .dialog { animation-name: fadeIn; animation-timing-function: linear; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }

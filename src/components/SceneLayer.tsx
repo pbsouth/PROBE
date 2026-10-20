@@ -25,11 +25,11 @@ export function SceneLayer({ seed, sceneRef, padRef }: SceneLayerProps) {
     const scene = new Scene(back.current, front.current, seed);
     sceneRef.current = scene;
     if (import.meta.env.DEV) Object.assign(window, { probeScene: scene });
+    const header = padRef.current?.closest('main')?.querySelector('header') ?? document.querySelector('header');
 
     const measure = () => {
       const pad = padRef.current;
       if (!pad) return;
-      const header = document.querySelector('header');
       scene.setLayout(untransformedRect(pad), header?.getBoundingClientRect() ?? null);
     };
     let frame = 0;
@@ -43,11 +43,14 @@ export function SceneLayer({ seed, sceneRef, padRef }: SceneLayerProps) {
     measure();
     const observer = new ResizeObserver(measure);
     if (padRef.current) observer.observe(padRef.current);
+    if (header) observer.observe(header);
     window.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener('resize', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
       scene.destroy();
       if (sceneRef.current === scene) sceneRef.current = null;
     };
