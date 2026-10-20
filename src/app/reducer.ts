@@ -14,6 +14,7 @@
  *   ending   the prompt is over and its closing beat plays
  *   score    the prompt's score card, waiting for Continue
  * then, after the seventh:
+ *   finish   the surveyor boards and departs; no clock or scoring runs
  *   results  every prompt, the total, Play again
  */
 import { ESTIMATES } from '../data/estimates';
@@ -33,7 +34,7 @@ import {
 } from '../game/round';
 import type { GameState, GuessOutcome } from '../game/types';
 
-export type Phase = 'welcome' | 'arrival' | 'ready' | 'intro' | 'prompt' | 'ending' | 'score' | 'results';
+export type Phase = 'welcome' | 'arrival' | 'ready' | 'intro' | 'prompt' | 'ending' | 'score' | 'finish' | 'results';
 
 export type Dialog = 'howto';
 
@@ -82,6 +83,7 @@ export type Action =
   | { readonly type: 'submit' }
   | { readonly type: 'timeUp' }
   | { readonly type: 'endingDone' }
+  | { readonly type: 'finishDone' }
   | { readonly type: 'continue' }
   | { readonly type: 'playAgain'; readonly seed: number }
   | { readonly type: 'openDialog'; readonly dialog: Dialog }
@@ -212,7 +214,10 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'continue':
       if (state.phase !== 'score') return state;
-      return state.index + 1 < ROUND_SIZE ? enterPrompt(state, state.index + 1) : { ...state, phase: 'results' };
+      return state.index + 1 < ROUND_SIZE ? enterPrompt(state, state.index + 1) : { ...state, phase: 'finish' };
+
+    case 'finishDone':
+      return state.phase === 'finish' ? { ...state, phase: 'results' } : state;
 
     case 'playAgain': {
       if (state.phase !== 'results') return state;

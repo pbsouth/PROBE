@@ -150,21 +150,49 @@ describe('the round', () => {
     expect(reducer(next, { type: 'continue' })).toBe(next);
   });
 
-  it('plays seven prompts to the results, then deals a new round', () => {
+  it('finishes all seven prompts before the departure, even with a zero score', () => {
     let s = start();
     for (let i = 0; i < 7; i++) {
+      expect(reducer(s, { type: 'finishDone' })).toBe(s);
       s = run(s, [{ type: 'timeUp' }, { type: 'endingDone' }, { type: 'continue' }]);
-      if (i < 6) s = reducer(s, { type: 'introDone', now: T0 });
+      if (i < 6) {
+        expect(s.phase).toBe('intro');
+        s = reducer(s, { type: 'introDone', now: T0 });
+      }
     }
-    expect(s.phase).toBe('results');
+    expect(s.phase).toBe('finish');
+    expect(s.deadline).toBeNull();
     expect(s.results).toHaveLength(7);
+    expect(s.results.every((result) => result.points === 0)).toBe(true);
     expect(s.results.map((r) => r.kind)).toEqual(LINEUP.map((p) => p.kind));
+    expect(reducer(s, { type: 'continue' })).toBe(s);
+    expect(reducer(s, { type: 'submit' })).toBe(s);
+    expect(reducer(s, { type: 'timeUp' })).toBe(s);
+    expect(reducer(s, { type: 'playAgain', seed: 77 })).toBe(s);
 
-    const again = reducer(s, { type: 'playAgain', seed: 77 });
+    const results = reducer(s, { type: 'finishDone' });
+    expect(results.phase).toBe('results');
+    expect(results.results).toBe(s.results);
+    expect(reducer(results, { type: 'finishDone' })).toBe(results);
+
+    const again = reducer(results, { type: 'playAgain', seed: 77 });
     expect(again).toMatchObject({ phase: 'intro', index: 0, results: [], seed: 77 });
     expect(again.prompts).toHaveLength(7);
     expect(again.prompts).not.toEqual(s.prompts);
     expect(reducer(again, { type: 'playAgain', seed: 78 })).toBe(again);
+  });
+
+  it('uses the same completion step for a perfect round without changing its points', () => {
+    let s = start(Array.from({ length: 7 }, () => est(PIANO)));
+    for (let i = 0; i < 7; i++) {
+      s = run(s, [...probe('88'), { type: 'endingDone' }, { type: 'continue' }]);
+      if (i < 6) s = reducer(s, { type: 'introDone', now: T0 });
+    }
+    expect(s.phase).toBe('finish');
+    expect(s.results.reduce((total, result) => total + result.points, 0)).toBe(7000);
+    const results = reducer(s, { type: 'finishDone' });
+    expect(results.phase).toBe('results');
+    expect(results.results).toBe(s.results);
   });
 });
 

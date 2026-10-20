@@ -47,6 +47,10 @@ export const DURATION = {
   fall: 520,
   /** A dying lamp's flicker before it goes dark. */
   flicker: 270,
+  /** The instrument lowers out of view, giving the ending's world the frame. */
+  cinemaRecede: FRAME * 12,
+  /** The score's light fills after its digits land. */
+  scoreFill: FRAME * 14,
 } as const;
 
 /** The prompt clock in the footer. */
@@ -216,46 +220,27 @@ export const DUPLICATE = {
   done: 300,
 } as const satisfies Timeline;
 
-/** Fifth lock. From the end of that lock. */
-export const WIN = {
-  /** The five rows light in turn, from 5 up to 1. */
-  rows: 0,
-  /** Delay between rows. */
-  rowStagger: 90,
-  /** The beam widens over the whole pad, which lifts and hovers. */
-  beamWide: 520,
-  /** The alien celebrates, twice. */
-  celebrate: 600,
-  /** SURVEY COMPLETE slams across the pad; the running lights race; sparks rise; the stars brighten and hold. */
-  stamp: 1250,
-  /** Hand over to the result panel. */
-  handoff: 2300,
+/** All seven prompts filed: a farewell, boarding, ignition and departure. */
+export const COMPLETION = {
+  celebrate: 0,
+  /** The instrument lowers before the surveyor walks back to the ship. */
+  lowerPad: 260,
+  walkBack: 500,
+  board: 1150,
+  hatchClose: 1350,
+  /** The running lights gather and the engine comes to life. */
+  powerUp: 1600,
+  liftOff: 2220,
+  /** The ship contracts into a final point of light. */
+  gone: 3780,
+  /** A breath of empty sky before the score appears. */
+  handoff: 4050,
 } as const satisfies Timeline;
 
-/** Third strike. From the end of that miss. */
-export const LOSS = {
-  /** The glass flickers... */
-  flicker: 0,
-  /** ...scanlines roll... */
-  scanlines: 180,
-  /** ...and the rows go dark from the bottom up. */
-  rowsDark: 300,
-  /** Delay between rows. */
-  rowStagger: 90,
-  /** The alien lowers its own pad and turns away. */
-  lowerPad: 350,
-  /** It walks back to the saucer. */
-  walkBack: 650,
-  /** The hatch closes behind it. */
-  hatchClose: 1250,
-  /** The running lights dim. */
-  rimDim: 1450,
-  /** The saucer lifts off, wobbling, in a puff of dust... */
-  liftOff: 1650,
-  /** ...and is gone off the top of the frame. */
-  gone: 2450,
-  /** Hand over to the result panel. */
-  handoff: 2550,
+/** A prompt is filed without judging the round as a win or a loss. */
+export const PROMPT_OUT = {
+  dim: 0,
+  done: UI_MOTION.enter,
 } as const satisfies Timeline;
 
 /** Gave up. Shorter than a loss: nobody needs to watch a saucer leave. From the confirm. */
@@ -343,7 +328,7 @@ export const RESULTS = {
   rows: 0,
   rowStagger: 70,
   /** The total prints. */
-  total: 560,
+  total: 180,
   /** The best-of lines follow. */
   summary: 760,
   done: 900,
@@ -356,8 +341,8 @@ export const TIMELINES = {
   MISS,
   MISPLACED,
   DUPLICATE,
-  WIN,
-  LOSS,
+  COMPLETION,
+  PROMPT_OUT,
   ABANDON,
   HANDOFF,
   PROMPT_IN,
@@ -384,10 +369,9 @@ export const REDUCED: Readonly<Record<SequenceName, number>> = {
   MISS: 160,
   MISPLACED: 160,
   DUPLICATE: 160,
-  /** The completion stamp fades in. */
-  WIN: 200,
-  /** The world is simply empty; the pad dims. */
-  LOSS: 200,
+  /** A quiet departure tableau, followed by the final round score. */
+  COMPLETION: 200,
+  PROMPT_OUT: 160,
   ABANDON: 160,
   /** The result panel fades in. */
   HANDOFF: 200,

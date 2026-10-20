@@ -187,7 +187,7 @@ interface CardBase {
   readonly totalMax: number;
   /** "3 / 7" */
   readonly position: string;
-  /** The seventh prompt: Continue leads to the round results. */
+  /** The seventh prompt: Finish plays the departure before round results. */
   readonly last: boolean;
 }
 
@@ -224,7 +224,7 @@ function rankRows(spec: PromptSpec, result: PromptResult): RankRow[] {
 
 export function selectScoreCard(state: AppState): ScoreCardView | null {
   const result = state.results[state.index];
-  if (!result || (state.phase !== 'score' && state.phase !== 'ending')) return null;
+  if (!result || !['score', 'ending', 'finish'].includes(state.phase)) return null;
   const spec = currentPrompt(state);
   const base: CardBase = {
     question: spec.kind === 'rank' ? spec.survey.question : spec.estimate.question,

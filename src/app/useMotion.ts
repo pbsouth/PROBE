@@ -13,19 +13,21 @@ import { useReducedMotion } from '../motion/reducedMotion';
 import type { Scene } from '../motion/scene';
 import {
   playArrival,
-  playEnding,
+  playCompletion,
   playEstimate,
   playHint,
   playLock,
   playMiss,
   playNudge,
   playPromptIn,
+  playPromptOut,
   playResults,
   playScore,
   playSelect,
   playTimeUp,
   type Stage,
 } from '../motion/sequences';
+import { finishAll } from '../motion/registry';
 import { currentPrompt, type Action, type AppState } from './reducer';
 
 export interface MotionRefs {
@@ -147,7 +149,7 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
       const run = (): Promise<void> => {
         if (result.kind === 'estimate') return playEstimate(s);
         if (result.ended === 'time') return playTimeUp(s);
-        return playEnding(s, result.ended === 'complete' ? 'won' : 'lost', { depart: false });
+        return playPromptOut(s);
       };
       void guessDone.current
         .then(() => (live ? run() : undefined))
@@ -156,11 +158,33 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
         });
     }
 
+    if (state.phase === 'finish') {
+      if (!s) {
+        dispatch({ type: 'finishDone' });
+        return;
+      }
+      void playCompletion(s).then(() => {
+        if (live) dispatch({ type: 'finishDone' });
+      });
+    }
+
     if (state.phase === 'score' && s) void playScore(s);
     if (state.phase === 'results' && s) void playResults(s);
 
     return () => {
       live = false;
+      if (state.phase === 'ending') {
+        finishAll('pad');
+        finishAll('ending');
+        s?.scene?.finish();
+      }
+      if (state.phase === 'finish') {
+        finishAll('completion');
+        s?.scene?.finish();
+        s?.scene?.settleCompletion();
+      }
+      if (state.phase === 'intro') finishAll('intro');
+      if (state.phase === 'score' || state.phase === 'results') finishAll('handoff');
     };
     // Keyed on the phase and the prompt: the same phase on the next prompt is a new beat.
   }, [state.phase, state.index]);

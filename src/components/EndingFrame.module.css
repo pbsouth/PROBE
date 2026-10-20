@@ -1,0 +1,36 @@
+.frame {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.frame::before,
+.frame::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: calc(var(--px) * 5);
+  background: var(--void-0);
+  animation: matte-in var(--motion-enter) steps(6, end) both;
+}
+
+.frame::before { top: 0; }
+.frame::after { bottom: 0; }
+
+.frame .skip {
+  position: absolute;
+  right: max(var(--gutter), env(safe-area-inset-right, 0px));
+  bottom: max(calc(var(--px) * 10), env(safe-area-inset-bottom, 0px));
+  pointer-events: auto;
+}
+
+@keyframes matte-in {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame { display: none; }
+}

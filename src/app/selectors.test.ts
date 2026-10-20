@@ -114,7 +114,11 @@ describe('round results', () => {
     s = run(s, [...probe('88'), { type: 'endingDone' }, { type: 'continue' }, { type: 'introDone', now: 0 }]);
     s = run(s, [...probe('Nile'), ...probe('Amazon'), { type: 'timeUp' }, { type: 'endingDone' }, { type: 'continue' }]);
     for (let i = 2; i < 7; i++) s = run(s, [{ type: 'introDone', now: 0 }, { type: 'timeUp' }, { type: 'endingDone' }, { type: 'continue' }]);
+    expect(s.phase).toBe('finish');
+    expect(selectScoreCard(s)).toMatchObject({ last: true, position: '7 / 7', total: 1400 });
+    s = reducer(s, { type: 'finishDone' });
     expect(s.phase).toBe('results');
+    expect(selectScoreCard(s)).toBeNull();
     const view = selectRoundResults(s);
     expect(view.rows).toHaveLength(7);
     expect(view.rows[0]).toMatchObject({ kind: 'Estimate', points: 1000, detail: { kind: 'estimate', guess: '88', truth: '88', closeness: 'Exact' } });

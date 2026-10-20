@@ -12,7 +12,7 @@ export function RoundResults({ view }: { view: RoundResultsView }) {
       <h2 className={styles.title}>Round results</h2>
       <p className={styles.total} data-results-total>
         <span className={styles.totalLabel}>Total</span>
-        <span className={styles.totalValue}>{view.total.toLocaleString('en-US')}</span>
+        <span className={styles.totalValue} data-score-amount>{view.total.toLocaleString('en-US')}</span>
         <span className={styles.totalMax}> / {view.max.toLocaleString('en-US')}</span>
       </p>
       <div
@@ -23,7 +23,7 @@ export function RoundResults({ view }: { view: RoundResultsView }) {
         aria-valuemax={view.max}
         aria-valuenow={view.total}
       >
-        <span style={{ transform: `scaleX(${view.total / view.max})` }} />
+        <span data-score-progress style={{ transform: `scaleX(${view.total / view.max})` }} />
       </div>
       <ol className={styles.rows}>
         {view.rows.map((row) => (

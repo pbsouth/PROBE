@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Scene } from './scene';
+import { COMPLETION } from './tokens';
 
 const contexts = new Map<HTMLCanvasElement, ReturnType<typeof context>>();
 const scenes: Scene[] = [];
@@ -20,6 +21,36 @@ function makeScene() {
   const scene = new Scene(back, front, 1);
   scenes.push(scene);
   return { scene, back: contexts.get(back)!, front: contexts.get(front)! };
+}
+
+/** Inspect the world state that is rendered, rather than comparing hand-painted pixel buffers. */
+function completionState(scene: Scene) {
+  return scene as unknown as {
+    completion: boolean;
+    boarding: number;
+    engine: number;
+    flight: number;
+    endingCamera: number;
+    rim: string;
+    saucer: { visible: boolean; hatch: number; y: number; restY: number };
+    alien: { visible: boolean; frame: string; x: number; homeX: number; walking: boolean };
+    tweens: unknown[];
+    particles: unknown[];
+    beam: unknown;
+  };
+}
+
+function expectCompletion(scene: Scene) {
+  const world = completionState(scene);
+  expect(world.completion).toBe(true);
+  expect(world.tweens).toHaveLength(0);
+  expect(world.alien.walking).toBe(false);
+  expect(world.saucer.hatch).toBe(0);
+  expect(world.boarding).toBe(1);
+  expect(world.flight).toBe(1);
+  expect(world.engine).toBe(0);
+  expect(world.alien.visible).toBe(false);
+  expect(world.saucer.visible).toBe(false);
 }
 
 beforeEach(() => {
@@ -74,5 +105,71 @@ describe('scene rendering', () => {
     expect(back.drawImage.mock.calls.length).toBeGreaterThan(backUploads);
     expect(front.drawImage).toHaveBeenCalledTimes(frontUploads);
     expect(front.clearRect).toHaveBeenCalledTimes(frontUploads);
+  });
+});
+
+describe('completion world', () => {
+  it('finishes the departure before the final score handoff', async () => {
+    const { scene } = makeScene();
+    scene.complete();
+    await vi.advanceTimersByTimeAsync(COMPLETION.handoff + 100);
+    expectCompletion(scene);
+  });
+
+  it('can finish immediately with no transient effects', () => {
+    const { scene } = makeScene();
+    scene.complete();
+    scene.finish();
+    expectCompletion(scene);
+    const world = completionState(scene);
+    expect(world.particles).toHaveLength(0);
+    expect(world.beam).toBeNull();
+  });
+
+  it('restores the visitor for replay, with no delayed departure returning', async () => {
+    const { scene } = makeScene();
+    scene.complete();
+    await vi.advanceTimersByTimeAsync(500);
+    scene.calm();
+    const checkResting = () => {
+      const world = completionState(scene);
+      expect(world.completion).toBe(false);
+      expect([world.boarding, world.engine, world.flight, world.endingCamera]).toEqual([0, 0, 0, 0]);
+      expect(world.saucer.visible).toBe(true);
+      expect(world.saucer.hatch).toBe(1);
+      expect(world.saucer.y).toBe(world.saucer.restY);
+      expect(world.alien.visible).toBe(true);
+      expect(world.alien.x).toBe(world.alien.homeX);
+      expect(world.alien.walking).toBe(false);
+      expect(world.tweens).toHaveLength(0);
+      expect(world.beam).toBeNull();
+    };
+    checkResting();
+    await vi.advanceTimersByTimeAsync(COMPLETION.handoff + 100);
+    checkResting();
+  });
+
+  it('keeps the reduced completion tableau still without rendering or timers', async () => {
+    const { scene, back, front } = makeScene();
+    scene.setReduced(true);
+    scene.settleCompletion();
+    await vi.advanceTimersByTimeAsync(100);
+    expectCompletion(scene);
+    expect(vi.getTimerCount()).toBe(0);
+    const uploads = back.drawImage.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(back.drawImage).toHaveBeenCalledTimes(uploads);
+    expect(front.drawImage).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('respects a reduced-motion change during the cinematic', async () => {
+    const { scene } = makeScene();
+    scene.complete();
+    await vi.advanceTimersByTimeAsync(500);
+    scene.setReduced(true);
+    await vi.advanceTimersByTimeAsync(100);
+    expectCompletion(scene);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

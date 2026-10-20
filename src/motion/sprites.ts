@@ -79,6 +79,25 @@ export const ALIEN = {
   idleA: alienBase().done(),
   /** Breathing in: the chest fills a pixel wider. */
   idleB: alienBase().band(1, 9, 10, 'b').done(),
+  /** A deliberate little stride: the far foot stays planted as the near one steps. */
+  walkA: (() => {
+    const g = alienBase();
+    g.span(1, 9, 14, '.').span(1, 9, 15, '.');
+    g.put(2, 14, 'k').put(3, 14, 'b').put(4, 14, 'k').put(6, 14, 'k').put(7, 14, 'b').put(8, 14, 'k');
+    g.span(1, 3, 15, 'k').span(7, 9, 15, 'k');
+    g.put(0, 11, 's').put(0, 12, '.').put(10, 12, '.').put(10, 13, 's');
+    return g.done();
+  })(),
+  /** The other foot passes beneath the body; the antenna leads the movement. */
+  walkB: (() => {
+    const g = alienBase();
+    g.span(1, 9, 14, '.').span(1, 9, 15, '.');
+    g.span(3, 5, 14, 'k').put(4, 14, 'b').span(6, 8, 14, 'k').put(7, 14, 'b');
+    g.span(3, 5, 15, 'k').span(6, 7, 15, 'k');
+    g.put(0, 12, '.').put(0, 13, 's').put(10, 11, 's').put(10, 12, '.');
+    g.put(5, 1, '.').put(6, 1, 'a');
+    return g.done();
+  })(),
   /** Holding a datapad up in front of it. */
   hold: (() => {
     const g = alienBase();

@@ -2,11 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setReducedMotionOverride } from './reducedMotion';
 import { after, finishAll, onEnd, openScope, Scope } from './registry';
-import { playLock, SEQUENCES, type Stage } from './sequences';
-import { DURATION, FRAME, LOCK, REDUCED, SPACING_BEATS, TIMELINES, type SequenceName } from './tokens';
+import { playCompletion, playLock, playPromptOut, playResults, playScore, SEQUENCES, type Stage } from './sequences';
+import { COMPLETION, DURATION, FRAME, LOCK, PROMPT_OUT, REDUCED, RESULTS, SCORE, SPACING_BEATS, TIMELINES, type SequenceName } from './tokens';
 
 const NAMES = Object.keys(TIMELINES) as SequenceName[];
-const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'handoff', 'intro'];
+const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'completion', 'handoff', 'intro'];
 
 /** A datapad with every hook the sequences look for. */
 function stage(): Stage {
@@ -40,8 +40,17 @@ function stage(): Stage {
   };
 }
 
+function completionStage() {
+  const scene = {
+    complete: vi.fn(),
+    settleCompletion: vi.fn(),
+    finish: vi.fn(),
+  };
+  return { ...stage(), scene: scene as unknown as NonNullable<Stage['scene']>, sceneSpies: scene };
+}
+
 let keyframes: Keyframe[][] = [];
-let runs: Array<{ element: Element; options: KeyframeAnimationOptions }> = [];
+let runs: Array<{ element: Element; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn> }> = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -49,8 +58,9 @@ beforeEach(() => {
   runs = [];
   Element.prototype.animate = function (frames: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
     keyframes.push((frames ?? []) as Keyframe[]);
-    runs.push({ element: this, options: typeof options === 'object' ? options : {} });
-    return { finished: Promise.resolve(), finish() {}, cancel() {} } as unknown as Animation;
+    const cancel = vi.fn();
+    runs.push({ element: this, options: typeof options === 'object' ? options : {}, cancel });
+    return { finished: Promise.resolve(), finish() {}, cancel } as unknown as Animation;
   };
   HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement['getContext'];
 });
@@ -101,6 +111,87 @@ describe('timelines', () => {
       const prev = beats[i - 1];
       if (prev) expect(ms, `${name}.${beat} comes after ${prev[0]}`).toBeGreaterThanOrEqual(prev[1]);
     });
+  });
+});
+
+describe('round completion', () => {
+  it('waits for the departure before handing off to the final score', async () => {
+    const s = completionStage();
+    let handedOff = false;
+    const result = playCompletion(s).then(() => { handedOff = true; });
+    expect(s.sceneSpies.complete).toHaveBeenCalledTimes(1);
+    expect(s.sceneSpies.settleCompletion).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(COMPLETION.handoff - 1);
+    expect(handedOff).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(handedOff).toBe(true);
+    expect(s.fx.children).toHaveLength(0);
+    expect(s.sceneSpies.finish).toHaveBeenCalledTimes(1);
+    expect(s.sceneSpies.settleCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the completed world without travel in reduced motion', async () => {
+    setReducedMotionOverride(true);
+    const s = completionStage();
+    const result = playCompletion(s);
+    expect(s.sceneSpies.settleCompletion).toHaveBeenCalledTimes(1);
+    expect(s.sceneSpies.complete).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(REDUCED.COMPLETION);
+    await expect(result).resolves.toBeUndefined();
+    expect(s.fx.children).toHaveLength(0);
+  });
+
+  it('can be skipped without leaving the final score hidden', async () => {
+    const s = completionStage();
+    const result = playCompletion(s);
+    await vi.advanceTimersByTimeAsync(10);
+    finishAll('completion');
+    await expect(result).resolves.toBeUndefined();
+    expect(s.fx.children).toHaveLength(0);
+    expect(s.sceneSpies.finish).toHaveBeenCalledTimes(1);
+    expect(s.sceneSpies.settleCompletion).toHaveBeenCalledTimes(1);
+    const loweredPad = runs.find((run) => run.element === s.pad && run.options.fill === 'forwards');
+    expect(loweredPad).toBeDefined();
+    expect(loweredPad?.cancel).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(COMPLETION.handoff + 1);
+    expect(s.fx.children).toHaveLength(0);
+    expect(s.sceneSpies.complete).toHaveBeenCalledTimes(1);
+  });
+
+  it('files an individual prompt without starting a departure', async () => {
+    const s = completionStage();
+    const result = playPromptOut(s);
+    await vi.advanceTimersByTimeAsync(PROMPT_OUT.done);
+    await expect(result).resolves.toBeUndefined();
+    expect(s.sceneSpies.complete).not.toHaveBeenCalled();
+    expect(s.sceneSpies.settleCompletion).not.toHaveBeenCalled();
+    expect(s.sceneSpies.finish).not.toHaveBeenCalled();
+    expect(s.fx.children).toHaveLength(0);
+  });
+});
+
+describe('score reveal', () => {
+  it.each([
+    { name: 'prompt score', play: playScore, timeline: SCORE },
+    { name: 'final round score', play: playResults, timeline: RESULTS },
+  ])('$name completes its progress fill before its scope closes', async ({ play, timeline }) => {
+    const s = stage();
+    s.pad.innerHTML = `
+      <div data-score data-results>
+        <p data-score-points data-results-total><span data-score-amount>1,400</span> / 7,000</p>
+        <p data-score-total>Round total 1,400 / 7,000</p>
+        <span data-score-progress style="transform: scaleX(0.2)"></span>
+        <ul></ul>
+      </div>`;
+    const result = play(s);
+    const progress = s.pad.querySelector('[data-score-progress]');
+    const fill = runs.find((run) => run.element === progress);
+    expect(fill).toBeDefined();
+    expect(Number(fill?.options.delay) + Number(fill?.options.duration)).toBeLessThanOrEqual(timeline.done);
+    await vi.advanceTimersByTimeAsync(timeline.done);
+    await expect(result).resolves.toBeUndefined();
   });
 });
 

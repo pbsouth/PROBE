@@ -1,0 +1,25 @@
+import { Button } from '../ui/Button';
+import styles from './EndingFrame.module.css';
+
+/** Quiet letterboxing and a keyboard-accessible way to skip the closing shot. */
+export function EndingFrame({ onSkip }: { onSkip: () => void }) {
+  return (
+    <div className={styles.frame}>
+      <Button
+        small
+        className={styles.skip}
+        aria-label="Skip departure animation"
+        data-ending-skip
+        onClick={onSkip}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.preventDefault();
+          e.stopPropagation();
+          onSkip();
+        }}
+      >
+        Skip
+      </Button>
+    </div>
+  );
+}

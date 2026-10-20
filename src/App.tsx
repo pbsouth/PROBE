@@ -14,6 +14,7 @@ import {
 import { useMotion } from './app/useMotion';
 import { usePromptClock } from './app/usePromptClock';
 import { Datapad } from './components/Datapad';
+import { EndingFrame } from './components/EndingFrame';
 import { EstimateDock, EstimateGlass } from './components/EstimatePanel';
 import { GuessField } from './components/GuessField';
 import { Header } from './components/Header';
@@ -33,7 +34,6 @@ import { formatNumber, niceNumber, secondsFor, sliderValue, ROUND_SIZE } from '.
 import { dayNumber } from './game/schedule';
 import type { Scene } from './motion/scene';
 import { Lamp } from './ui/Lamp';
-import { Stamp } from './ui/Stamp';
 import styles from './App.module.css';
 
 function boot(): AppState {
@@ -69,6 +69,7 @@ export function App() {
   );
 
   const opening = OPENING_PHASES.has(state.phase);
+  const cinematic = state.phase === 'finish';
   const blocked = state.dialog !== null || state.phase === 'welcome';
 
   // Everything behind an open dialog (or the opening popup) is inert. A layout effect, so the
@@ -76,6 +77,10 @@ export function App() {
   useLayoutEffect(() => {
     if (appRef.current) appRef.current.inert = blocked;
   }, [blocked]);
+
+  useLayoutEffect(() => {
+    if (padRef.current) padRef.current.inert = cinematic;
+  }, [cinematic]);
 
   // Focus follows the round: Begin, the field when a prompt goes live, the one key on a card.
   useEffect(() => {
@@ -85,6 +90,7 @@ export function App() {
     if (state.phase === 'prompt') inputRef.current?.focus();
     if (state.phase === 'score') pad.querySelector<HTMLElement>('[data-continue]')?.focus();
     if (state.phase === 'results') pad.querySelector<HTMLElement>('[data-play-again]')?.focus();
+    if (state.phase === 'finish') appRef.current?.querySelector<HTMLElement>('[data-ending-skip]')?.focus({ preventScroll: true });
     // Dialogs restore their own focus. Only a new prompt or report moves it here.
   }, [state.phase, state.index]);
 
@@ -133,7 +139,7 @@ export function App() {
   } else if (state.phase === 'results') {
     glass = <RoundResults view={selectRoundResults(state)} />;
     dock = <ResultsDock onPlayAgain={() => dispatch({ type: 'playAgain', seed: newSeed() })} />;
-  } else if (state.phase === 'score' && card) {
+  } else if ((state.phase === 'score' || state.phase === 'finish') && card) {
     glass = <ScoreCard view={card} />;
     dock = <ScoreDock last={card.last} onContinue={() => dispatch({ type: 'continue' })} />;
   } else if (estimate) {
@@ -155,11 +161,6 @@ export function App() {
             <SlotRow key={view.rank} view={view} />
           ))}
         </ol>
-        {state.phase === 'ending' && state.game?.status === 'won' && (
-          <div className={styles.endingStamp} data-ending-stamp>
-            <Stamp text={'Survey\ncomplete'} tone="ok" size={2} angle={-8} />
-          </div>
-        )}
       </>
     );
     dock = (
@@ -173,15 +174,15 @@ export function App() {
 
   return (
     <>
-      <div ref={appRef} className={styles.app}>
+      <div ref={appRef} className={cinematic ? `${styles.app} ${styles.cinematic}` : styles.app}>
         <SceneLayer seed={state.day} sceneRef={sceneRef} padRef={padRef} />
         <div className={styles.column}>
           <Header
             day={state.day}
             label={
-              opening ? undefined : state.phase === 'results' ? { kind: 'Round', position: `${ROUND_SIZE} / ${ROUND_SIZE}` } : header
+              opening ? undefined : state.phase === 'results' || cinematic ? { kind: 'Round', position: `${ROUND_SIZE} / ${ROUND_SIZE}` } : header
             }
-            progress={opening ? undefined : { current: state.index + 1, total: ROUND_SIZE, complete: state.phase === 'results' }}
+            progress={opening ? undefined : { current: state.index + 1, total: ROUND_SIZE, complete: state.phase === 'results' || cinematic }}
             onHowTo={() => dispatch({ type: 'openDialog', dialog: 'howto' })}
           />
 
@@ -189,15 +190,15 @@ export function App() {
             <Datapad
               ref={padRef}
               lamps={live ? ['lit', 'dim', 'lit'] : ['dim', 'dim', 'dim']}
-              meta={state.phase === 'score' || state.phase === 'results' ? undefined : `${header.total.toLocaleString('en-US')} pts`}
-              screenKey={opening ? 'ready' : state.phase === 'results' ? 'results' : `${state.index}:${state.phase === 'score' ? 'score' : 'prompt'}`}
+              meta={state.phase === 'score' || state.phase === 'results' || cinematic ? undefined : `${header.total.toLocaleString('en-US')} pts`}
+              screenKey={opening ? 'ready' : state.phase === 'results' ? 'results' : `${state.index}:${state.phase === 'score' || cinematic ? 'score' : 'prompt'}`}
               glass={glass}
               dock={dock}
             />
           </main>
 
           <footer className={styles.status}>
-            {!opening && (
+            {!opening && !cinematic && (
               <>
                 <Lamp tone="scan" size="sm" state={live ? 'lit' : 'dim'} />
                 <span>{STATUS[state.phase]}</span>
@@ -206,6 +207,7 @@ export function App() {
             {live && <PromptClock seconds={seconds} live />}
           </footer>
         </div>
+        {cinematic && <EndingFrame onSkip={() => dispatch({ type: 'finishDone' })} />}
       </div>
 
       <div ref={fxRef} className="fx-layer" aria-hidden="true" />

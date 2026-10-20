@@ -14,8 +14,8 @@ import { prefersReducedMotion } from './reducedMotion';
 import { after, finishAll, onEnd, openScope, type Scope } from './registry';
 import type { Scene } from './scene';
 import {
-  ABANDON,
   ARRIVAL,
+  COMPLETION,
   DUPLICATE,
   DURATION,
   EASE,
@@ -23,16 +23,15 @@ import {
   FRAME,
   HANDOFF,
   LOCK,
-  LOSS,
   MISPLACED,
   MISS,
   PROMPT_IN,
+  PROMPT_OUT,
   REDUCED,
   RESULTS,
   SCORE,
   SELECT,
   TIME_UP,
-  WIN,
   typeDuration,
   type SequenceName,
 } from './tokens';
@@ -537,90 +536,50 @@ export function playHint(stage: Stage): Promise<void> {
   return done(scope, REDUCED.DUPLICATE);
 }
 
-export interface EndingOptions {
-  /**
-   * Whether a loss sends the saucer away. Inside a round it stays for the
-   * next prompt; the departure is kept for a survey that ends the visit.
-   */
-  readonly depart?: boolean;
+/** Lower the instrument without moving the world's measured landing site. */
+function recedePad(scope: Scope, pad: HTMLElement, delay: number): void {
+  const u = unitOf();
+  const n = frameCount(DURATION.cinemaRecede);
+  const frames = Array.from({ length: n + 1 }, (_, i) => {
+    const p = i / n;
+    const eased = p * p * (3 - 2 * p);
+    return { transform: `translateY(${Math.round(eased * 12) * u}px)`, opacity: 1 - eased };
+  });
+  const handle = animate(scope, pad, held(frames), { duration: DURATION.cinemaRecede, delay, fill: 'forwards' });
+  // The same physical pad holds the score next; no hidden fill may survive.
+  onEnd(scope, () => handle.animation?.cancel());
 }
 
-/** The closing sequence for a finished survey. Resolves when it is time for the result panel. */
-export function playEnding(stage: Stage, status: Exclude<GameStatus, 'playing'>, { depart = true }: EndingOptions = {}): Promise<void> {
-  const scope = openScope('ending');
+function settleCompletion(scope: Scope, scene: Scene | null): void {
+  onEnd(scope, () => {
+    scene?.finish();
+    scene?.settleCompletion();
+  });
+}
+
+/** One farewell after the whole round. Score does not affect this sequence. */
+export function playCompletion(stage: Stage): Promise<void> {
+  const scope = openScope('completion');
   const { pad, scene } = stage;
-  const rows = qa(pad, '[data-slot]');
   const glass = q(pad, '[data-glass]');
 
   if (prefersReducedMotion()) {
-    const name = status === 'won' ? 'WIN' : status === 'lost' ? 'LOSS' : 'ABANDON';
-    if (status === 'won') fadeIn(scope, q(pad, '[data-ending-stamp]'), REDUCED.WIN);
-    else animate(scope, glass, [{ opacity: 1 }, { opacity: 0.4 }], { duration: REDUCED[name], fill: 'forwards' }, { force: true });
-    if (status === 'lost' && depart) scene?.depart();
-    return done(scope, REDUCED[name]);
+    scene?.settleCompletion();
+    fadeIn(scope, glass, REDUCED.COMPLETION);
+    return done(scope, REDUCED.COMPLETION);
   }
-  const u = unitOf();
+  scene?.complete();
+  recedePad(scope, pad, COMPLETION.lowerPad);
+  settleCompletion(scope, scene);
+  return done(scope, COMPLETION.handoff);
+}
 
-  if (status === 'won') {
-    const glow = token('--ok-glow');
-    [...rows].reverse().forEach((el, i) => {
-      animate(scope, el, held([{ backgroundColor: 'transparent' }, { backgroundColor: glow }, { backgroundColor: glow }, { backgroundColor: 'transparent' }]), {
-        duration: FRAME * 6,
-        delay: WIN.rows + i * WIN.rowStagger,
-        fill: 'none',
-      });
-    });
-    scene?.win(pad.getBoundingClientRect());
-    const bob = [0, -1, -2, -3, -2, -3, -2, -3, -2, -3, -2, -1, 0].map((k) => ({ transform: `translateY(${k * u}px)` }));
-    animate(scope, pad, held(bob), { duration: WIN.handoff - WIN.beamWide, delay: WIN.beamWide, fill: 'none' });
-    slam(scope, q(pad, '[data-ending-stamp]'), WIN.stamp);
-    shake(scope, glass, WIN.stamp + FRAME * 3, u);
-    return done(scope, WIN.handoff);
-  }
-
-  if (status === 'lost') {
-    animate(scope, glass, held([1, 0.4, 1, 0.2, 0.8, 0.3, 1].map((opacity) => ({ opacity }))), {
-      duration: LOSS.scanlines,
-      delay: LOSS.flicker,
-      fill: 'none',
-    });
-    if (glass) {
-      const g = glass.getBoundingClientRect();
-      const lines = document.createElement('div');
-      lines.className = 'fx-box';
-      Object.assign(lines.style, {
-        left: `${g.left}px`,
-        top: `${g.top}px`,
-        width: `${g.width}px`,
-        height: `${g.height}px`,
-        backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${u * 2}px, ${token('--veil')} ${u * 2}px, ${token('--veil')} ${u * 3}px)`,
-      });
-      stage.fx.append(lines);
-      onEnd(scope, () => lines.remove());
-      const span = LOSS.handoff - LOSS.scanlines;
-      animate(scope, lines, [{ backgroundPosition: '0 0' }, { backgroundPosition: `0 ${u * 30}px` }], {
-        duration: span,
-        delay: LOSS.scanlines,
-        easing: 'steps(30, end)',
-        fill: 'both',
-      });
-    }
-    [...rows].reverse().forEach((el, i) => {
-      animate(scope, el, held([{ opacity: 1 }, { opacity: 0.25 }]), { duration: FRAME * 2, delay: LOSS.rowsDark + i * LOSS.rowStagger, fill: 'forwards' });
-    });
-    if (depart) {
-      scene?.depart(0);
-      return done(scope, LOSS.handoff);
-    }
-    scene?.react('recoil', LOSS.rowsDark);
-    return done(scope, LOSS.lowerPad + LOSS.rowsDark);
-  }
-
-  scene?.retrieve(0);
-  [...rows].reverse().forEach((el, i) => {
-    animate(scope, el, held([{ opacity: 1 }, { opacity: 0.25 }]), { duration: FRAME * 2, delay: ABANDON.rowsDark + i * ABANDON.rowStagger, fill: 'forwards' });
-  });
-  return done(scope, ABANDON.handoff);
+/** Each individual prompt simply files its answer and hands over to its card. */
+export function playPromptOut(stage: Stage): Promise<void> {
+  const scope = openScope('ending');
+  const duration = prefersReducedMotion() ? REDUCED.PROMPT_OUT : PROMPT_OUT.done;
+  fadeIn(scope, q(stage.pad, '[data-glass]'), duration);
+  return done(scope, duration);
 }
 
 /** The result panel arriving on the glass. */
@@ -733,6 +692,30 @@ export function playEstimate(stage: Stage): Promise<void> {
 }
 
 /** A prompt's score card arriving on the glass. */
+function revealScore(scope: Scope, root: ParentNode, at: number): void {
+  const amount = q(root, '[data-score-amount]');
+  const u = unitOf();
+  animate(scope, amount, held([
+    { transform: `translateY(${u * 5}px)`, opacity: 0 },
+    { transform: `translateY(${-u * 2}px)`, opacity: 1 },
+    { transform: `translateY(${u}px)`, opacity: 1 },
+    { transform: 'translateY(0)', opacity: 1 },
+  ]), { duration: DURATION.slam * 2, delay: at });
+  animate(scope, amount, [{ color: token('--phos-hi') }, { color: getComputedStyle(amount ?? document.documentElement).color }], {
+    duration: DURATION.slam * 2,
+    delay: at,
+    easing: 'steps(4, end)',
+    fill: 'none',
+  });
+  const progress = q(root, '[data-score-progress]');
+  animate(scope, progress, [{ transform: 'scaleX(0)' }, { transform: progress?.style.transform || 'scaleX(1)' }], {
+    duration: DURATION.scoreFill,
+    delay: at + DURATION.slam,
+    easing: EASE.out,
+  });
+}
+
+/** The score appears only once the ending has given the world its last beat. */
 export function playScore(stage: Stage): Promise<void> {
   const scope = openScope('handoff');
   const card = q(stage.pad, '[data-score]');
@@ -746,7 +729,8 @@ export function playScore(stage: Stage): Promise<void> {
     duration: FRAME * 5,
     delay: T.compact,
   });
-  typeIn(scope, q(stage.pad, '[data-score-points]'), T.points);
+  holdBack(scope, q(stage.pad, '[data-score-points]'), T.points);
+  revealScore(scope, stage.pad, T.points);
   typeIn(scope, q(stage.pad, '[data-score-total]'), T.total);
   qa(stage.pad, '[data-score] [data-result-row]').forEach((el, i) => {
     const at = T.rows + i * T.rowStagger;
@@ -773,7 +757,8 @@ export function playResults(stage: Stage): Promise<void> {
   }
   const u = unitOf();
   qa(stage.pad, '[data-results] [data-result-row]').forEach((el, i) => slideIn(scope, el, RESULTS.rows + i * RESULTS.rowStagger, u));
-  typeIn(scope, q(stage.pad, '[data-results-total]'), RESULTS.total);
+  holdBack(scope, q(stage.pad, '[data-results-total]'), RESULTS.total);
+  revealScore(scope, stage.pad, RESULTS.total);
   holdBack(scope, results && q(results, 'ul'), RESULTS.summary);
   return done(scope, RESULTS.done);
 }
@@ -786,9 +771,9 @@ export const SEQUENCES: Readonly<Record<SequenceName, (stage: Stage) => unknown>
   MISS: (stage) => playMiss(stage, { typed: 'Peru', lamp: 0 }),
   MISPLACED: (stage) => playMisplaced(stage, { typed: 'Canada', lamp: 1, rank: 2, direction: 'lower' }),
   DUPLICATE: (stage) => playNudge(stage, 'duplicate'),
-  WIN: (stage) => playEnding(stage, 'won'),
-  LOSS: (stage) => playEnding(stage, 'lost'),
-  ABANDON: (stage) => playEnding(stage, 'abandoned'),
+  COMPLETION: (stage) => playCompletion(stage),
+  PROMPT_OUT: (stage) => playPromptOut(stage),
+  ABANDON: (stage) => playPromptOut(stage),
   HANDOFF: (stage) => playHandoff(stage, 'won'),
   PROMPT_IN: (stage) => playPromptIn(stage),
   TIME_UP: (stage) => playTimeUp(stage),

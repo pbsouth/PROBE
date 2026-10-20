@@ -12,7 +12,7 @@ export function ScoreCard({ view }: { view: ScoreCardView }) {
     <div className={styles.card} data-score>
       <div className={styles.head}>
         <p className={styles.points} data-score-points>
-          +{view.points.toLocaleString('en-US')}
+          <span data-score-amount>+{view.points.toLocaleString('en-US')}</span>
           <span className={styles.of}> / {view.max.toLocaleString('en-US')}</span>
         </p>
         <p className={styles.total} data-score-total>
@@ -27,7 +27,7 @@ export function ScoreCard({ view }: { view: ScoreCardView }) {
           aria-valuemax={view.totalMax}
           aria-valuenow={view.total}
         >
-          <span style={{ transform: `scaleX(${view.total / view.totalMax})` }} />
+          <span data-score-progress style={{ transform: `scaleX(${view.total / view.totalMax})` }} />
         </div>
       </div>
       <QuestionHead question={view.question} qualifier={view.qualifier} />
@@ -121,7 +121,7 @@ function EstimateDetail({ view }: { view: Extract<ScoreCardView, { kind: 'estima
 }
 
 export interface ScoreDockProps {
-  /** After the seventh prompt the key leads to the round results. */
+  /** After the seventh prompt the key finishes the visit and reveals the total. */
   last: boolean;
   onContinue: () => void;
 }
@@ -130,7 +130,7 @@ export function ScoreDock({ last, onContinue }: ScoreDockProps) {
   return (
     <div className={styles.dock}>
       <Button tone="phos" onClick={onContinue} data-continue>
-        {last ? 'Results' : 'Continue'}
+        {last ? 'Finish' : 'Continue'}
       </Button>
     </div>
   );
