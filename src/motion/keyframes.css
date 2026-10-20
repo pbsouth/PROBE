@@ -19,8 +19,21 @@
   animation: probe-blink var(--blink-period, 1060ms) steps(1, end) infinite;
 }
 
+/* The clock's digits flash bright for a beat as each second changes. */
+@keyframes probe-tick {
+  0%,
+  99.99% {
+    color: var(--ink-bright);
+  }
+}
+
+.tick {
+  animation: probe-tick var(--tick-duration, 66ms) steps(1, end);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .blink {
+  .blink,
+  .tick {
     animation: none;
   }
 }

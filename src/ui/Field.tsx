@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type RefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type RefObject } from 'react';
 import { cx } from './cx';
 import styles from './Field.module.css';
 
@@ -7,11 +7,13 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   label: string;
   /** Printed in the empty field while disabled, saying why. */
   reason?: string;
+  /** A pixel icon set into the glass before the text, e.g. a magnifier for a search bar. */
+  icon?: ReactNode;
 }
 
 /** Sunken single-line text input with a pixel caret. Autocorrect and friends are off. */
 export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
-  { label, reason, disabled, placeholder, className, ...rest },
+  { label, reason, disabled, placeholder, className, icon, ...rest },
   forwarded,
 ) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -30,6 +32,11 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
   return (
     <label className={cx(styles.field, disabled && styles.disabled, className)}>
       <span className="visually-hidden">{label}</span>
+      {icon && (
+        <span className={styles.icon} aria-hidden="true">
+          {icon}
+        </span>
+      )}
       <input
         ref={setRef}
         type="text"

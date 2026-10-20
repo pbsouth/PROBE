@@ -1,23 +1,43 @@
 /**
- * App state: the game (owned by the engine) plus everything the UI needs
- * around it. Actions mirror the engine; the reducer never decides a rule.
+ * Round state: seven prompts played one after another, each scored, then the
+ * round's results. Rank guesses go through the engine unchanged; estimates
+ * and the round itself go through game/round.ts. The reducer never decides
+ * a rule itself.
+ *
+ * Opening, on every load:
+ *   welcome  the BEGIN DAILY PROBE popup, over an empty night
+ *   arrival  the saucer lands and hands over the pad
+ *   ready    the pad waits with a Begin key; nothing is timed yet
+ * Phases, per prompt:
+ *   intro    the prompt prints onto the pad; the clock waits at full
+ *   prompt   live; the clock runs
+ *   ending   the prompt is over and its closing beat plays
+ *   score    the prompt's score card, waiting for Continue
+ * then, after the seventh:
+ *   results  every prompt, the total, Play again
  */
+import { ESTIMATES } from '../data/estimates';
 import { LEXICON } from '../data/lexicon';
-import { abandon, guess, isFinished, selectRank } from '../game/engine';
-import { recordResult, type Stats } from '../game/stats';
-import type { GameState, GuessOutcome, Rank, Survey } from '../game/types';
+import { SURVEYS } from '../data/surveys';
+import { abandon, createGame, guessAnywhere, isFinished } from '../game/engine';
+import {
+  buildRound,
+  estimateResult,
+  parseEstimate,
+  rankResult,
+  secondsFor,
+  ROUND_SIZE,
+  type PromptResult,
+  type PromptSpec,
+  type RankEnding,
+} from '../game/round';
+import type { GameState, GuessOutcome } from '../game/types';
 
-/**
- * arrival  the saucer is landing; the pad is on its way
- * playing  the form is live
- * ending   the round is over and its closing sequence is running
- * result   the result panel is showing
- */
-export type Phase = 'arrival' | 'playing' | 'ending' | 'result';
+export type Phase = 'welcome' | 'arrival' | 'ready' | 'intro' | 'prompt' | 'ending' | 'score' | 'results';
 
-export type Dialog = 'howto' | 'stats' | 'abandon';
+export type Dialog = 'howto';
 
-/** The latest submitted guess, numbered so the UI can react to each one exactly once. */
+/** The latest judged rank guess, numbered so the UI can react to each one exactly once. */
 export interface LastGuess {
   readonly seq: number;
   readonly outcome: GuessOutcome;
@@ -31,89 +51,175 @@ export interface Toast {
 }
 
 export interface AppState {
+  /** Set dressing: the day mark in the header, and the seed for the landing site. */
   readonly day: number;
-  readonly survey: Survey;
-  readonly game: GameState;
-  readonly stats: Stats;
+  readonly seed: number;
+  readonly prompts: readonly PromptSpec[];
+  /** The prompt being played or scored, 0-6. */
+  readonly index: number;
+  readonly results: readonly PromptResult[];
   readonly phase: Phase;
+  /** The live rank game, or null on an estimate prompt. */
+  readonly game: GameState | null;
+  /** The rank guess or the estimate being typed. */
   readonly draft: string;
+  /** When the clock runs out (epoch ms), while a prompt is live. */
+  readonly deadline: number | null;
   readonly last: LastGuess | null;
+  /** Bumped when an estimate submit is refused (not a number), so the hint can say so again. */
+  readonly refused: number;
   readonly toast: Toast | null;
   readonly dialog: Dialog | null;
-  /** Monotonic counter for guesses and toasts. */
   readonly seq: number;
 }
 
 export type Action =
-  | { readonly type: 'select'; readonly rank: Rank }
+  | { readonly type: 'welcomeDone' }
+  | { readonly type: 'arrivalDone' }
+  | { readonly type: 'begin' }
+  | { readonly type: 'introDone'; readonly now: number }
   | { readonly type: 'draft'; readonly text: string }
   | { readonly type: 'submit' }
-  | { readonly type: 'abandon' }
-  | { readonly type: 'arrivalDone' }
+  | { readonly type: 'timeUp' }
   | { readonly type: 'endingDone' }
+  | { readonly type: 'continue' }
+  | { readonly type: 'playAgain'; readonly seed: number }
   | { readonly type: 'openDialog'; readonly dialog: Dialog }
   | { readonly type: 'closeDialog' }
   | { readonly type: 'toast'; readonly message: string }
-  | { readonly type: 'toastDone'; readonly seq: number }
-  | { readonly type: 'load'; readonly state: AppState };
+  | { readonly type: 'toastDone'; readonly seq: number };
 
 export interface InitInput {
   readonly day: number;
-  readonly survey: Survey;
-  readonly game: GameState;
-  readonly stats: Stats;
-  /** Skip the arrival (already seen today, or reduced to nothing). */
+  readonly seed: number;
+  /** Skip the popup, the arrival and the Begin key, and go straight to the first prompt. */
   readonly skipArrival?: boolean;
+  /** A fixed lineup instead of one drawn from the seed (tests). */
+  readonly prompts?: readonly PromptSpec[];
 }
 
-export function initialState({ day, survey, game, stats, skipArrival = false }: InitInput): AppState {
+/** The prompt being played or scored. */
+export function currentPrompt(state: AppState): PromptSpec {
+  return state.prompts[state.index] as PromptSpec;
+}
+
+function enterPrompt(state: AppState, index: number): AppState {
+  const spec = state.prompts[index] as PromptSpec;
   return {
-    day,
-    survey,
-    game,
-    stats,
-    phase: isFinished(game) ? 'result' : skipArrival ? 'playing' : 'arrival',
+    ...state,
+    index,
+    phase: 'intro',
+    // One search bar: no slot is ever selected.
+    game: spec.kind === 'rank' ? { ...createGame(spec.survey), selectedRank: null } : null,
     draft: '',
+    deadline: null,
     last: null,
+    refused: 0,
+  };
+}
+
+export function initialState({ day, seed, skipArrival = false, prompts }: InitInput): AppState {
+  const base: AppState = {
+    day,
+    seed,
+    prompts: prompts ?? buildRound(seed, SURVEYS, ESTIMATES),
+    index: 0,
+    results: [],
+    phase: 'arrival',
+    game: null,
+    draft: '',
+    deadline: null,
+    last: null,
+    refused: 0,
     toast: null,
     dialog: null,
     seq: 0,
   };
+  const first = enterPrompt(base, 0);
+  return skipArrival ? first : { ...first, phase: 'welcome' };
 }
 
-/** Outcomes after which the field keeps what was typed, so the player can fix it. */
-const KEEPS_DRAFT = new Set(['ignored']);
+/** Closes the live prompt with its result and starts its ending beat. */
+function finishPrompt(state: AppState, result: PromptResult, extra: Partial<AppState> = {}): AppState {
+  return { ...state, ...extra, results: [...state.results, result], deadline: null, phase: 'ending' };
+}
+
+function finishRank(state: AppState, game: GameState, ended: RankEnding, extra: Partial<AppState> = {}): AppState {
+  const spec = currentPrompt(state);
+  if (spec.kind !== 'rank') return state;
+  return finishPrompt(state, rankResult(spec.survey, game, ended), { ...extra, game });
+}
+
+function finishEstimate(state: AppState): AppState {
+  const spec = currentPrompt(state);
+  if (spec.kind !== 'estimate') return state;
+  return finishPrompt(state, estimateResult(spec.estimate, parseEstimate(state.draft)));
+}
 
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
-    case 'select': {
-      const game = selectRank(state.game, action.rank);
-      return game === state.game ? state : { ...state, game };
+    case 'welcomeDone':
+      return state.phase === 'welcome' ? { ...state, phase: 'arrival' } : state;
+
+    case 'arrivalDone':
+      return state.phase === 'arrival' ? { ...state, phase: 'ready' } : state;
+
+    case 'begin':
+      return state.phase === 'ready' ? { ...state, phase: 'intro' } : state;
+
+    case 'introDone': {
+      if (state.phase !== 'intro') return state;
+      const seconds = secondsFor(currentPrompt(state).kind);
+      return { ...state, phase: 'prompt', deadline: action.now + seconds * 1000 };
     }
+
     case 'draft':
       return action.text === state.draft ? state : { ...state, draft: action.text };
+
     case 'submit': {
-      if (state.phase !== 'playing') return state;
-      const r = guess(state.game, state.survey, state.draft, LEXICON);
+      if (state.phase !== 'prompt') return state;
+      const spec = currentPrompt(state);
+      if (spec.kind === 'estimate') {
+        // Probing early needs a number; an empty or garbled field is refused, not scored as 0.
+        if (parseEstimate(state.draft) === null) return { ...state, refused: state.refused + 1 };
+        return finishEstimate(state);
+      }
+      if (!state.game) return state;
+      const r = guessAnywhere(state.game, spec.survey, state.draft, LEXICON);
       if (r.outcome.kind === 'ignored' && r.outcome.reason === 'empty') return state;
       const seq = state.seq + 1;
-      return finish({
+      const next: AppState = {
         ...state,
         game: r.state,
         seq,
         last: { seq, outcome: r.outcome, typed: state.draft },
-        draft: KEEPS_DRAFT.has(r.outcome.kind) ? state.draft : '',
-      });
+        draft: r.outcome.kind === 'ignored' ? state.draft : '',
+      };
+      if (!isFinished(r.state)) return next;
+      return finishRank(next, r.state, r.state.status === 'won' ? 'complete' : 'struck-out');
     }
-    case 'abandon': {
-      const game = abandon(state.game);
-      if (game === state.game) return { ...state, dialog: null };
-      return finish({ ...state, game, dialog: null, draft: '' });
+
+    case 'timeUp': {
+      if (state.phase !== 'prompt') return state;
+      if (currentPrompt(state).kind === 'estimate') return finishEstimate(state);
+      if (!state.game) return state;
+      // The pad freezes as it is: the engine closes the game without touching locks or strikes.
+      return finishRank(state, abandon(state.game), 'time', { draft: '' });
     }
-    case 'arrivalDone':
-      return state.phase === 'arrival' ? { ...state, phase: 'playing' } : state;
+
     case 'endingDone':
-      return state.phase === 'ending' ? { ...state, phase: 'result' } : state;
+      return state.phase === 'ending' ? { ...state, phase: 'score' } : state;
+
+    case 'continue':
+      if (state.phase !== 'score') return state;
+      return state.index + 1 < ROUND_SIZE ? enterPrompt(state, state.index + 1) : { ...state, phase: 'results' };
+
+    case 'playAgain': {
+      if (state.phase !== 'results') return state;
+      const fresh = { ...state, seed: action.seed, prompts: buildRound(action.seed, SURVEYS, ESTIMATES), results: [] };
+      return enterPrompt(fresh, 0);
+    }
+
     case 'openDialog':
       return { ...state, dialog: action.dialog };
     case 'closeDialog':
@@ -124,13 +230,5 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case 'toastDone':
       return state.toast?.seq === action.seq ? { ...state, toast: null } : state;
-    case 'load':
-      return action.state;
   }
-}
-
-/** When the game has just finished: record stats once and start the ending. */
-function finish(state: AppState): AppState {
-  if (!isFinished(state.game) || state.phase !== 'playing') return state;
-  return { ...state, phase: 'ending', stats: recordResult(state.stats, state.game, state.day) };
 }

@@ -19,14 +19,19 @@ import {
   DUPLICATE,
   DURATION,
   EASE,
+  ESTIMATE,
   FRAME,
   HANDOFF,
   LOCK,
   LOSS,
   MISPLACED,
   MISS,
+  PROMPT_IN,
   REDUCED,
+  RESULTS,
+  SCORE,
   SELECT,
+  TIME_UP,
   WIN,
   typeDuration,
   type SequenceName,
@@ -499,8 +504,16 @@ export function playHint(stage: Stage): Promise<void> {
   return done(scope, REDUCED.DUPLICATE);
 }
 
+export interface EndingOptions {
+  /**
+   * Whether a loss sends the saucer away. Inside a round it stays for the
+   * next prompt; the departure is kept for a survey that ends the visit.
+   */
+  readonly depart?: boolean;
+}
+
 /** The closing sequence for a finished survey. Resolves when it is time for the result panel. */
-export function playEnding(stage: Stage, status: Exclude<GameStatus, 'playing'>): Promise<void> {
+export function playEnding(stage: Stage, status: Exclude<GameStatus, 'playing'>, { depart = true }: EndingOptions = {}): Promise<void> {
   const scope = openScope('ending');
   const { pad, scene } = stage;
   const rows = qa(pad, '[data-slot]');
@@ -510,7 +523,7 @@ export function playEnding(stage: Stage, status: Exclude<GameStatus, 'playing'>)
     const name = status === 'won' ? 'WIN' : status === 'lost' ? 'LOSS' : 'ABANDON';
     if (status === 'won') fadeIn(scope, q(pad, '[data-ending-stamp]'), REDUCED.WIN);
     else animate(scope, glass, [{ opacity: 1 }, { opacity: 0.4 }], { duration: REDUCED[name], fill: 'forwards' }, { force: true });
-    if (status === 'lost') scene?.depart();
+    if (status === 'lost' && depart) scene?.depart();
     return done(scope, REDUCED[name]);
   }
   const u = unitOf();
@@ -562,8 +575,12 @@ export function playEnding(stage: Stage, status: Exclude<GameStatus, 'playing'>)
     [...rows].reverse().forEach((el, i) => {
       animate(scope, el, held([{ opacity: 1 }, { opacity: 0.25 }]), { duration: FRAME * 2, delay: LOSS.rowsDark + i * LOSS.rowStagger, fill: 'forwards' });
     });
-    scene?.depart(0);
-    return done(scope, LOSS.handoff);
+    if (depart) {
+      scene?.depart(0);
+      return done(scope, LOSS.handoff);
+    }
+    scene?.react('recoil', LOSS.rowsDark);
+    return done(scope, LOSS.lowerPad + LOSS.rowsDark);
   }
 
   scene?.retrieve(0);
@@ -602,6 +619,132 @@ export function playHandoff(stage: Stage, status: Exclude<GameStatus, 'playing'>
   return scope;
 }
 
+/* ------------------------------------------------------------- the round */
+
+/** Slides in from the right a step at a time, as the slots do on arrival. */
+function slideIn(scope: Scope, el: Element | null, delay: number, u: number): void {
+  const frames = [6, 4, 2, 1, 0].map((k) => ({ transform: `translateX(${k * 8 * u}px)`, opacity: k === 6 ? 0 : 1 }));
+  animate(scope, el, held(frames), { duration: FRAME * 5, delay });
+}
+
+/** A prompt printing onto the pad. Resolves when it is live and the clock should start. */
+export function playPromptIn(stage: Stage): Promise<void> {
+  const scope = openScope('intro');
+  const { pad, scene } = stage;
+  scene?.calm();
+  if (prefersReducedMotion()) {
+    fadeIn(scope, q(pad, '[data-glass]'), REDUCED.PROMPT_IN);
+    return done(scope, REDUCED.PROMPT_IN);
+  }
+  const u = unitOf();
+  const T = PROMPT_IN;
+  typeIn(scope, q(pad, '[data-question] h2'), T.question);
+  holdBack(scope, q(pad, '[data-question] p'), T.body);
+  qa(pad, '[data-slot]').forEach((el, i) => slideIn(scope, el, T.body + i * T.slotStagger, u));
+  const estimate = q(pad, '[data-estimate]');
+  if (estimate) {
+    qa(estimate, ':scope > :not([data-question])').forEach((el, i) => slideIn(scope, el, T.body + i * T.slotStagger, u));
+  }
+  holdBack(scope, q(pad, '[data-dock]'), T.dock);
+  return done(scope, T.done);
+}
+
+/** The clock ran out on a rank prompt: the pad freezes as it is. */
+export function playTimeUp(stage: Stage): Promise<void> {
+  const scope = openScope('ending');
+  const { pad } = stage;
+  const clock = q(document, '[data-clock]');
+  const rows = qa(pad, '[data-slot]');
+  if (prefersReducedMotion()) {
+    animate(scope, q(pad, '[data-glass]'), [{ opacity: 1 }, { opacity: 0.6 }], { duration: REDUCED.TIME_UP, fill: 'forwards' }, { force: true });
+    return done(scope, REDUCED.TIME_UP);
+  }
+  const u = unitOf();
+  const warn = token('--warn');
+  const bright = token('--ink-bright');
+  animate(scope, clock, held([warn, bright, warn, bright, warn].map((color) => ({ color }))), {
+    duration: FRAME * 8,
+    delay: TIME_UP.flash,
+    fill: 'none',
+  });
+  shake(scope, q(pad, '[data-glass]'), TIME_UP.freeze, u);
+  rows.forEach((el) => {
+    const locked = el.querySelector('[data-slot-name]');
+    if (!locked) animate(scope, el, held([{ opacity: 1 }, { opacity: 0.35 }]), { duration: FRAME * 2, delay: TIME_UP.dim, fill: 'forwards' });
+  });
+  stage.scene?.react('glance', TIME_UP.freeze);
+  return done(scope, TIME_UP.done);
+}
+
+/** An estimate locks in: the readout stamps down and the slider's thumb flashes. */
+export function playEstimate(stage: Stage): Promise<void> {
+  const scope = openScope('ending');
+  const { pad } = stage;
+  const readout = q(pad, '[data-estimate-readout]');
+  if (prefersReducedMotion()) {
+    fadeIn(scope, readout, REDUCED.ESTIMATE);
+    return done(scope, REDUCED.ESTIMATE);
+  }
+  const u = unitOf();
+  slam(scope, readout, ESTIMATE.stamp);
+  const phos = token('--phos');
+  const lit = token('--ink-bright');
+  animate(scope, q(pad, '[data-slider-thumb]'), held([lit, phos, lit, phos].map((backgroundColor) => ({ backgroundColor }))), {
+    duration: FRAME * 6,
+    delay: ESTIMATE.lock,
+    fill: 'none',
+  });
+  shake(scope, q(pad, '[data-glass]'), ESTIMATE.stamp + FRAME * 3, u);
+  stage.scene?.react('nod', ESTIMATE.stamp);
+  return done(scope, ESTIMATE.done);
+}
+
+/** A prompt's score card arriving on the glass. */
+export function playScore(stage: Stage): Promise<void> {
+  const scope = openScope('handoff');
+  const card = q(stage.pad, '[data-score]');
+  if (prefersReducedMotion()) {
+    fadeIn(scope, card, REDUCED.SCORE);
+    return done(scope, REDUCED.SCORE);
+  }
+  const u = unitOf();
+  const T = SCORE;
+  animate(scope, card, held([4, 3, 2, 1, 0].map((k) => ({ transform: `translateY(${k * 2 * u}px)`, opacity: k === 4 ? 0 : 1 }))), {
+    duration: FRAME * 5,
+    delay: T.compact,
+  });
+  typeIn(scope, q(stage.pad, '[data-score-points]'), T.points);
+  typeIn(scope, q(stage.pad, '[data-score-total]'), T.total);
+  qa(stage.pad, '[data-score] [data-result-row]').forEach((el, i) => {
+    const at = T.rows + i * T.rowStagger;
+    holdBack(scope, el, at);
+    slam(scope, q(el, 'canvas'), at + FRAME * 2);
+  });
+  const drop = (el: Element | null, at: number) =>
+    animate(scope, el, held([-6, -4, -2, 0].map((k) => ({ transform: `translateY(${k * u}px)`, opacity: k === -6 ? 0 : 1 }))), {
+      duration: FRAME * 4,
+      delay: at,
+    });
+  drop(q(stage.pad, '[data-marker-truth]'), T.rows);
+  drop(q(stage.pad, '[data-marker-yours]'), T.yours);
+  return done(scope, T.done);
+}
+
+/** The round results arriving. */
+export function playResults(stage: Stage): Promise<void> {
+  const scope = openScope('handoff');
+  const results = q(stage.pad, '[data-results]');
+  if (prefersReducedMotion()) {
+    fadeIn(scope, results, REDUCED.RESULTS);
+    return done(scope, REDUCED.RESULTS);
+  }
+  const u = unitOf();
+  qa(stage.pad, '[data-results] [data-result-row]').forEach((el, i) => slideIn(scope, el, RESULTS.rows + i * RESULTS.rowStagger, u));
+  typeIn(scope, q(stage.pad, '[data-results-total]'), RESULTS.total);
+  holdBack(scope, results && q(results, 'ul'), RESULTS.summary);
+  return done(scope, RESULTS.done);
+}
+
 /** Which function stages each timeline. The motion test runs every one with motion reduced. */
 export const SEQUENCES: Readonly<Record<SequenceName, (stage: Stage) => unknown>> = {
   ARRIVAL: (stage) => playArrival(stage, { onDone: () => undefined }),
@@ -614,4 +757,9 @@ export const SEQUENCES: Readonly<Record<SequenceName, (stage: Stage) => unknown>
   LOSS: (stage) => playEnding(stage, 'lost'),
   ABANDON: (stage) => playEnding(stage, 'abandoned'),
   HANDOFF: (stage) => playHandoff(stage, 'won'),
+  PROMPT_IN: (stage) => playPromptIn(stage),
+  TIME_UP: (stage) => playTimeUp(stage),
+  ESTIMATE: (stage) => playEstimate(stage),
+  SCORE: (stage) => playScore(stage),
+  RESULTS: (stage) => playResults(stage),
 };

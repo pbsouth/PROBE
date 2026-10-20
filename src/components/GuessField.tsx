@@ -2,6 +2,7 @@ import { forwardRef } from 'react';
 import type { GuessFieldView } from '../app/selectors';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
+import { PixelIcon } from '../ui/PixelArt';
 import styles from './GuessField.module.css';
 
 export interface GuessFieldProps {
@@ -11,7 +12,7 @@ export interface GuessFieldProps {
   onSubmit: () => void;
 }
 
-/** The input and the key that sends the probe for the selected rank. Enter submits. */
+/** The rank prompt's one search bar and the key that sends the probe. Enter submits. */
 export const GuessField = forwardRef<HTMLInputElement, GuessFieldProps>(function GuessField(
   { view, draft, onDraft, onSubmit },
   ref,
@@ -19,6 +20,7 @@ export const GuessField = forwardRef<HTMLInputElement, GuessFieldProps>(function
   return (
     <form
       className={styles.form}
+      role="search"
       onSubmit={(e) => {
         e.preventDefault();
         if (view.enabled) onSubmit();
@@ -28,16 +30,17 @@ export const GuessField = forwardRef<HTMLInputElement, GuessFieldProps>(function
       <Field
         ref={ref}
         label={view.fieldLabel}
+        icon={<PixelIcon name="search" />}
         value={draft}
         onChange={(e) => onDraft(e.target.value)}
         placeholder={view.placeholder}
         disabled={!view.enabled}
         reason={view.reason ?? undefined}
-        enterKeyHint="go"
+        enterKeyHint="search"
         maxLength={60}
         data-field
       />
-      <Button tone="phos" type="submit" disabled={!view.enabled} aria-label={view.submitName} data-submit>
+      <Button tone="phos" type="submit" disabled={!view.enabled} data-submit>
         {view.submitLabel}
       </Button>
     </form>

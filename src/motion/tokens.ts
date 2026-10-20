@@ -42,6 +42,12 @@ export const DURATION = {
   flicker: 270,
 } as const;
 
+/** The prompt clock in the footer. */
+export const CLOCK = {
+  /** Each second's digits flash bright for two frames as they change. */
+  tick: FRAME * 2,
+} as const;
+
 /** How long things stay before leaving on their own. */
 export const HOLD = {
   /** A confirmation plate ("Result copied") stays long enough to read twice. */
@@ -262,6 +268,70 @@ export const HANDOFF = {
   done: 1100,
 } as const satisfies Timeline;
 
+/** A prompt printing onto the pad. From the start of its intro; the clock starts when it is done. */
+export const PROMPT_IN = {
+  /** The question prints. */
+  question: 0,
+  /** The qualifier, then the slots or the slider, arrive. */
+  body: 300,
+  /** Delay between one slot and the next. */
+  slotStagger: 60,
+  /** The field and key come up in the dock. */
+  dock: 420,
+  /** The prompt is live and the clock runs. */
+  done: 760,
+} as const satisfies Timeline;
+
+/** The clock hits zero on a rank prompt. From the zero. */
+export const TIME_UP = {
+  /** The clock's digits flash in the warning colour. */
+  flash: 0,
+  /** The pad shudders once and freezes. */
+  freeze: 0,
+  /** The rows dim, leaving what was locked. */
+  dim: 160,
+  /** On to the score card. */
+  done: 760,
+} as const satisfies Timeline;
+
+/** An estimate locked in, by the key or by the clock. From that moment. */
+export const ESTIMATE = {
+  /** The readout stamps down on the glass. */
+  stamp: 0,
+  /** The slider's thumb flashes as it locks. */
+  lock: 0,
+  /** On to the score card. */
+  done: 620,
+} as const satisfies Timeline;
+
+/** A score card arriving on the glass. From its first frame. */
+export const SCORE = {
+  /** The card slides up into place. */
+  compact: 0,
+  /** The prompt's points print. */
+  points: 150,
+  /** The round's running total prints beside them. */
+  total: 350,
+  /** Rank: the true five come up one at a time. Estimate: the answer drops onto the scale... */
+  rows: 450,
+  rowStagger: 70,
+  /** ...then the guess drops beside it. */
+  yours: 620,
+  done: 950,
+} as const satisfies Timeline;
+
+/** The round results arriving. From their first frame. */
+export const RESULTS = {
+  /** The seven rows come up in the order they were played. */
+  rows: 0,
+  rowStagger: 70,
+  /** The total prints. */
+  total: 560,
+  /** The best-of lines follow. */
+  summary: 760,
+  done: 900,
+} as const satisfies Timeline;
+
 export const TIMELINES = {
   ARRIVAL,
   SELECT,
@@ -273,6 +343,11 @@ export const TIMELINES = {
   LOSS,
   ABANDON,
   HANDOFF,
+  PROMPT_IN,
+  TIME_UP,
+  ESTIMATE,
+  SCORE,
+  RESULTS,
 } as const;
 
 export type SequenceName = keyof typeof TIMELINES;
@@ -299,6 +374,16 @@ export const REDUCED: Readonly<Record<SequenceName, number>> = {
   ABANDON: 160,
   /** The result panel fades in. */
   HANDOFF: 200,
+  /** The prompt fades in whole. */
+  PROMPT_IN: 160,
+  /** The pad dims. */
+  TIME_UP: 160,
+  /** The readout fades to its locked colour. */
+  ESTIMATE: 160,
+  /** The score card fades in. */
+  SCORE: 200,
+  /** The results fade in. */
+  RESULTS: 200,
 };
 
 /** Beats that are spacings between repeated things rather than moments on the timeline. */

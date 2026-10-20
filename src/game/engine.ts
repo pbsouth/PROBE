@@ -129,6 +129,22 @@ export function guess(state: GameState, survey: Survey, text: string, lexicon: L
   };
 }
 
+/**
+ * The single-search-bar rule: there is no slot to choose. An item on the list
+ * drops straight into its own slot; anything else is a miss. Locks, strikes,
+ * duplicates and spelling all go through `guess` unchanged, so this can never
+ * produce a misplaced outcome. Selection is not used and stays null.
+ */
+export function guessAnywhere(state: GameState, survey: Survey, text: string, lexicon: Lexicon): GuessResult {
+  if (isFinished(state)) return guess(state, survey, text, lexicon);
+  const match = matchGuess(text, survey, lexicon);
+  // Aim the guess at the item's own slot, or at any open slot for a miss.
+  const aim = match.kind === 'item' ? ((match.index + 1) as Rank) : lowestEmptyRank(state.slots);
+  const r = guess({ ...state, selectedRank: aim }, survey, text, lexicon);
+  if (r.outcome.kind === 'ignored') return { state, outcome: r.outcome };
+  return { state: { ...r.state, selectedRank: null }, outcome: r.outcome };
+}
+
 function strike(state: GameState, guessIndex: number, kind: 'miss' | 'misplaced'): GameState {
   const strikes = [...state.strikes, { guess: guessIndex, kind }];
   const lost = strikes.length >= MAX_STRIKES;

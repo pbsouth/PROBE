@@ -26,6 +26,16 @@
   overflow: hidden;
 }
 
+.meta + .lamps {
+  margin-left: 0;
+}
+
+.meta {
+  flex: none;
+  margin-left: auto;
+  color: var(--ok);
+}
+
 .lamps {
   display: flex;
   flex: none;

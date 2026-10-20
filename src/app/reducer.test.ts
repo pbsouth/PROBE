@@ -1,14 +1,23 @@
 import { describe, expect, it } from 'vitest';
+import { ESTIMATES } from '../data/estimates';
 import { SURVEYS } from '../data/surveys';
-import { createGame } from '../game/engine';
-import { EMPTY_STATS } from '../game/stats';
-import type { Survey } from '../game/types';
+import { estimateScore, type PromptSpec } from '../game/round';
+import type { Estimate, Survey } from '../game/types';
 import { initialState, reducer, type Action, type AppState } from './reducer';
 
-const SURVEY = SURVEYS[0] as Survey; // Russia, China, United States, Canada, Brazil
+const LAND = SURVEYS[0] as Survey; // Russia, China, United States, Canada, Brazil
+const RIVERS = SURVEYS[1] as Survey;
+const PIANO = ESTIMATES.find((e) => e.answer === 88) as Estimate;
+const MOON = ESTIMATES.find((e) => e.answer === 384_400) as Estimate;
 
-function start(over: Partial<Parameters<typeof initialState>[0]> = {}): AppState {
-  return initialState({ day: 7, survey: SURVEY, game: createGame(SURVEY), stats: EMPTY_STATS, skipArrival: true, ...over });
+const rank = (survey: Survey): PromptSpec => ({ kind: 'rank', survey });
+const est = (estimate: Estimate): PromptSpec => ({ kind: 'estimate', estimate });
+const LINEUP: PromptSpec[] = [rank(LAND), est(PIANO), rank(RIVERS), est(MOON), est(ESTIMATES[0] as Estimate), rank(SURVEYS[2] as Survey), est(ESTIMATES[1] as Estimate)];
+
+const T0 = 1_000_000;
+
+function start(prompts: PromptSpec[] = LINEUP): AppState {
+  return reducer(initialState({ day: 1, seed: 9, skipArrival: true, prompts }), { type: 'introDone', now: T0 });
 }
 
 const run = (state: AppState, actions: Action[]) => actions.reduce(reducer, state);
@@ -17,89 +26,152 @@ const probe = (text: string): Action[] => [
   { type: 'submit' },
 ];
 
-describe('initialState', () => {
-  it('starts in arrival unless told to skip it', () => {
-    expect(start({ skipArrival: false }).phase).toBe('arrival');
-    expect(start().phase).toBe('playing');
+describe('starting a round', () => {
+  it('draws seven prompts from the seed and opens on the popup', () => {
+    const s = initialState({ day: 3, seed: 1234 });
+    expect(s.prompts).toHaveLength(7);
+    expect(s.phase).toBe('welcome');
+    expect(s.index).toBe(0);
+    expect(s.results).toEqual([]);
+    expect(s.game === null).toBe(s.prompts[0]?.kind === 'estimate');
+    expect(initialState({ day: 3, seed: 1234 }).prompts).toEqual(s.prompts);
   });
 
-  it('opens straight on the result for a finished game', () => {
-    const game = { ...createGame(SURVEY), status: 'lost' as const };
-    expect(start({ game }).phase).toBe('result');
+  it('goes popup, arrival, Begin, intro, then live with the clock set for the kind of prompt', () => {
+    const welcome = initialState({ day: 1, seed: 9, prompts: LINEUP });
+    expect(reducer(welcome, { type: 'begin' })).toBe(welcome); // Begin only once the pad has arrived
+    const arriving = reducer(welcome, { type: 'welcomeDone' });
+    expect(arriving.phase).toBe('arrival');
+    const ready = reducer(arriving, { type: 'arrivalDone' });
+    expect(ready.phase).toBe('ready');
+    expect(ready.deadline).toBeNull();
+    expect(reducer(ready, { type: 'arrivalDone' })).toBe(ready);
+    const intro = reducer(ready, { type: 'begin' });
+    expect(intro.phase).toBe('intro');
+    expect(intro.deadline).toBeNull();
+    const live = reducer(intro, { type: 'introDone', now: T0 });
+    expect(live.phase).toBe('prompt');
+    expect(live.deadline).toBe(T0 + 60_000);
+    expect(reducer(live, { type: 'introDone', now: T0 + 5 })).toBe(live);
   });
 });
 
-describe('submit', () => {
-  it('runs the guess through the engine, clears the field and numbers the outcome', () => {
-    const s = run(start(), probe('Russia'));
-    expect(s.game.slots[0].filled).toBe('Russia');
+describe('a rank prompt', () => {
+  it('locks through the engine and scores 200 a slot when all five lock', () => {
+    const s = run(start(), [...probe('Russia'), ...probe('China'), ...probe('USA'), ...probe('Canada'), ...probe('Brazil')]);
+    expect(s.phase).toBe('ending');
+    expect(s.deadline).toBeNull();
+    expect(s.results[0]).toMatchObject({ kind: 'rank', points: 1000, locked: 5, ended: 'complete' });
+  });
+
+  it('drops an item into its own slot from the one search bar', () => {
+    const s = run(start(), probe('Canada')); // ranks 4th
+    expect(s.game?.slots.map((x) => x.filled)).toEqual([null, null, null, 'Canada', null]);
+    expect(s.game?.strikes).toHaveLength(0);
+    expect(s.last?.outcome).toMatchObject({ kind: 'locked', rank: 4 });
+    expect(s.game?.selectedRank).toBeNull();
+    expect(s.phase).toBe('prompt');
+  });
+
+  it('ends on the third strike, scoring only what locked', () => {
+    const s = run(start(), [...probe('Russia'), ...probe('Peru'), ...probe('Chad'), ...probe('Mali')]);
+    expect(s.results[0]).toMatchObject({ points: 200, locked: 1, ended: 'struck-out' });
+    expect(s.phase).toBe('ending');
+  });
+
+  it('keeps duplicates free and an unclear guess in the field', () => {
+    const dup = run(start(), [...probe('Peru'), ...probe('peru')]);
+    expect(dup.game?.strikes).toHaveLength(1);
+    expect(dup.last?.outcome.kind).toBe('duplicate');
+    const unclear = run(start(), probe('united'));
+    expect(unclear.last?.outcome).toMatchObject({ kind: 'ignored', reason: 'ambiguous' });
+    expect(unclear.draft).toBe('united');
+  });
+
+  it('freezes the pad as it is when time runs out', () => {
+    const before = run(start(), [...probe('Russia'), ...probe('Peru')]);
+    const s = reducer({ ...before, draft: 'half a gue' }, { type: 'timeUp' });
+    expect(s.game?.slots.map((x) => x.filled)).toEqual(['Russia', null, null, null, null]);
+    expect(s.game?.strikes).toHaveLength(1);
+    expect(s.game?.status).toBe('abandoned');
     expect(s.draft).toBe('');
-    expect(s.last).toMatchObject({ seq: 1, typed: 'Russia', outcome: { kind: 'locked' } });
+    expect(s.results[0]).toMatchObject({ points: 200, locked: 1, ended: 'time' });
   });
 
-  it('keeps the text when the guess was ignored, so it can be fixed', () => {
-    const s = run(start(), probe('united'));
-    expect(s.last?.outcome).toMatchObject({ kind: 'ignored', reason: 'ambiguous' });
-    expect(s.draft).toBe('united');
-  });
-
-  it('does nothing for an empty field', () => {
+  it('ignores a submit that does not change anything', () => {
     const s = start();
     expect(run(s, probe('   '))).toEqual({ ...s, draft: '   ' });
   });
+});
 
-  it('does nothing outside the playing phase', () => {
-    const s = start({ skipArrival: false });
-    expect(reducer(s, { type: 'submit' })).toBe(s);
-  });
+describe('an estimate prompt', () => {
+  const atEstimate = () => run(start([est(PIANO), ...LINEUP.slice(1)]), []);
 
-  it('starts the ending and records stats once when the game finishes', () => {
-    const s = run(start(), [...probe('Peru'), ...probe('Chad'), ...probe('Mali')]);
-    expect(s.game.status).toBe('lost');
+  it('takes a typed number early and scores it', () => {
+    const s = run(atEstimate(), probe('88'));
+    expect(s.results[0]).toMatchObject({ kind: 'estimate', guess: 88, points: 1000, ratio: 1 });
     expect(s.phase).toBe('ending');
-    expect(s.stats.played).toBe(1);
-    expect(s.stats.lastDay).toBe(7);
-    expect(reducer(s, { type: 'endingDone' }).phase).toBe('result');
+  });
+
+  it('refuses an early probe that is not a number, without scoring it', () => {
+    const live = atEstimate();
+    const s = run(live, probe('lots'));
+    expect(s.phase).toBe('prompt');
+    expect(s.results).toEqual([]);
+    expect(s.refused).toBe(1);
+  });
+
+  it('submits whatever is in the field when time runs out', () => {
+    const typed = run(atEstimate(), [{ type: 'draft', text: '44' }, { type: 'timeUp' }]);
+    expect(typed.results[0]).toMatchObject({ guess: 44, points: estimateScore(44, 88) });
+    const empty = run(atEstimate(), [{ type: 'timeUp' }]);
+    expect(empty.results[0]).toMatchObject({ guess: null, points: 0 });
+  });
+
+  it('runs a 30-second clock', () => {
+    expect(atEstimate().deadline).toBe(T0 + 30_000);
   });
 });
 
-describe('select', () => {
-  it('moves the selection and returns the same state when nothing changes', () => {
-    const s = start();
-    expect(reducer(s, { type: 'select', rank: 3 }).game.selectedRank).toBe(3);
-    expect(reducer(s, { type: 'select', rank: 1 })).toBe(s);
+describe('the round', () => {
+  it('ignores submit and time up once the prompt has closed, so they cannot race', () => {
+    const closed = run(start(), [{ type: 'timeUp' }]);
+    expect(reducer(closed, { type: 'timeUp' })).toBe(closed);
+    expect(reducer(closed, { type: 'submit' })).toBe(closed);
+    expect(closed.results).toHaveLength(1);
+  });
+
+  it('shows a score card, then moves to the next prompt fresh', () => {
+    const ending = run(start(), [...probe('Peru'), { type: 'timeUp' }]);
+    const card = reducer(ending, { type: 'endingDone' });
+    expect(card.phase).toBe('score');
+    const next = reducer(card, { type: 'continue' });
+    expect(next).toMatchObject({ index: 1, phase: 'intro', game: null, draft: '', last: null, deadline: null });
+    expect(reducer(next, { type: 'continue' })).toBe(next);
+  });
+
+  it('plays seven prompts to the results, then deals a new round', () => {
+    let s = start();
+    for (let i = 0; i < 7; i++) {
+      s = run(s, [{ type: 'timeUp' }, { type: 'endingDone' }, { type: 'continue' }]);
+      if (i < 6) s = reducer(s, { type: 'introDone', now: T0 });
+    }
+    expect(s.phase).toBe('results');
+    expect(s.results).toHaveLength(7);
+    expect(s.results.map((r) => r.kind)).toEqual(LINEUP.map((p) => p.kind));
+
+    const again = reducer(s, { type: 'playAgain', seed: 77 });
+    expect(again).toMatchObject({ phase: 'intro', index: 0, results: [], seed: 77 });
+    expect(again.prompts).toHaveLength(7);
+    expect(again.prompts).not.toEqual(s.prompts);
+    expect(reducer(again, { type: 'playAgain', seed: 78 })).toBe(again);
   });
 });
 
-describe('abandon', () => {
-  it('ends the game, closes the dialog and records the loss', () => {
-    const s = run(start(), [{ type: 'openDialog', dialog: 'abandon' }, { type: 'abandon' }]);
-    expect(s.game.status).toBe('abandoned');
-    expect(s.dialog).toBeNull();
-    expect(s.phase).toBe('ending');
-    expect(s.stats.abandoned).toBe(1);
-  });
-
-  it('only closes the dialog when the game is already over', () => {
-    const over = run(start(), [{ type: 'abandon' }, { type: 'endingDone' }, { type: 'openDialog', dialog: 'abandon' }]);
-    const s = reducer(over, { type: 'abandon' });
-    expect(s.dialog).toBeNull();
-    expect(s.stats).toBe(over.stats);
-  });
-});
-
-describe('phases, dialogs and toasts', () => {
-  it('moves arrival to playing once, and ending to result once', () => {
-    const arriving = start({ skipArrival: false });
-    const playing = reducer(arriving, { type: 'arrivalDone' });
-    expect(playing.phase).toBe('playing');
-    expect(reducer(playing, { type: 'arrivalDone' })).toBe(playing);
-    expect(reducer(playing, { type: 'endingDone' })).toBe(playing);
-  });
-
-  it('opens and closes dialogs', () => {
-    const open = reducer(start(), { type: 'openDialog', dialog: 'stats' });
-    expect(open.dialog).toBe('stats');
+describe('dialogs and toasts', () => {
+  it('opens and closes the how-to', () => {
+    const open = reducer(start(), { type: 'openDialog', dialog: 'howto' });
+    expect(open.dialog).toBe('howto');
     const closed = reducer(open, { type: 'closeDialog' });
     expect(closed.dialog).toBeNull();
     expect(reducer(closed, { type: 'closeDialog' })).toBe(closed);
@@ -112,10 +184,8 @@ describe('phases, dialogs and toasts', () => {
     expect(reducer(b, { type: 'toastDone', seq: b.toast?.seq ?? -1 }).toast).toBeNull();
   });
 
-  it('ignores a draft that did not change, and loads a whole state', () => {
+  it('ignores a draft that did not change', () => {
     const s = start();
     expect(reducer(s, { type: 'draft', text: '' })).toBe(s);
-    const other = start({ day: 99 });
-    expect(reducer(s, { type: 'load', state: other })).toBe(other);
   });
 });

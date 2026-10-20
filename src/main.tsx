@@ -4,10 +4,11 @@ import './styles/tokens.css';
 import './styles/global.css';
 import './motion/keyframes.css';
 import { App } from './App';
-import { DURATION } from './motion/tokens';
+import { CLOCK, DURATION } from './motion/tokens';
 
 // CSS-side loops read their timing from the motion tokens.
 document.documentElement.style.setProperty('--blink-period', `${DURATION.blink}ms`);
+document.documentElement.style.setProperty('--tick-duration', `${CLOCK.tick}ms`);
 
 const mount = document.getElementById('root');
 if (!mount) throw new Error('PROBE: #root is missing from index.html');

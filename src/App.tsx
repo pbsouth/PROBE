@@ -1,53 +1,57 @@
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from 'react';
 import { keyAction } from './app/keys';
-import { initialState, reducer, type AppState } from './app/reducer';
-import { useMotion } from './app/useMotion';
+import { currentPrompt, initialState, reducer, type AppState, type Phase } from './app/reducer';
 import {
+  selectEstimate,
   selectGuessField,
+  selectHeader,
   selectHint,
-  selectResult,
-  selectShareText,
+  selectRoundResults,
+  selectScoreCard,
   selectSlots,
-  selectStatsSummary,
   selectStrikes,
 } from './app/selectors';
-import { SHARE_TOAST, shareResult } from './app/shareResult';
-import { ConfirmDialog } from './components/ConfirmDialog';
-import { Countdown } from './components/Countdown';
+import { useMotion } from './app/useMotion';
+import { usePromptClock } from './app/usePromptClock';
 import { Datapad } from './components/Datapad';
+import { EstimateDock, EstimateGlass } from './components/EstimatePanel';
 import { GuessField } from './components/GuessField';
 import { Header } from './components/Header';
 import { HintLine } from './components/HintLine';
 import { HowToPlay } from './components/HowToPlay';
+import { OpeningDialog, ReadyDock, ReadyGlass } from './components/Opening';
+import { PromptClock } from './components/PromptClock';
 import { QuestionHead } from './components/QuestionHead';
-import { ResultDock, ResultPanel } from './components/ResultPanel';
+import { ResultsDock, RoundResults } from './components/RoundResults';
 import { SceneLayer } from './components/SceneLayer';
+import { ScoreCard, ScoreDock } from './components/ScoreCard';
 import { SlotRow } from './components/SlotRow';
-import { StatsPanel } from './components/StatsPanel';
 import { StrikeLamps } from './components/StrikeLamps';
 import { Toast } from './components/Toast';
-import { SURVEYS } from './data/surveys';
-import { createGame, isFinished } from './game/engine';
-import { dayNumber, todaySlot } from './game/schedule';
-import { EMPTY_STATS } from './game/stats';
-import type { Rank, Survey } from './game/types';
+import { newSeed } from './game/random';
+import { formatNumber, niceNumber, secondsFor, sliderValue, ROUND_SIZE } from './game/round';
+import { dayNumber } from './game/schedule';
 import type { Scene } from './motion/scene';
-import { Stamp } from './ui/Stamp';
-import { Button } from './ui/Button';
 import { Lamp } from './ui/Lamp';
+import { Stamp } from './ui/Stamp';
 import styles from './App.module.css';
 
 function boot(): AppState {
-  const now = new Date();
-  const survey = SURVEYS[todaySlot(now, SURVEYS.length)] as Survey;
-  return initialState({ day: dayNumber(now), survey, game: createGame(survey), stats: EMPTY_STATS });
+  return initialState({ day: dayNumber(new Date()), seed: newSeed() });
 }
 
-const STATUS: Record<AppState['phase'], string> = {
+/** Phases before the round starts: no prompt label, no clock. */
+const OPENING_PHASES: ReadonlySet<Phase> = new Set(['welcome', 'arrival', 'ready']);
+
+const STATUS: Record<Phase, string> = {
+  welcome: 'Awaiting signal',
   arrival: 'Signal incoming',
-  playing: 'Link established',
+  ready: 'Pad in hand',
+  intro: 'Receiving prompt',
+  prompt: 'Link established',
   ending: 'Transmitting',
-  result: 'Survey filed',
+  score: 'Prompt filed',
+  results: 'Round complete',
 };
 
 export function App() {
@@ -60,53 +64,107 @@ export function App() {
 
   useMotion(state, dispatch, { pad: padRef, fx: fxRef, scene: sceneRef });
 
-  // Everything behind an open dialog is inert: unfocusable and unclickable. A layout effect, so the
+  const spec = currentPrompt(state);
+  const isRank = spec.kind === 'rank';
+  const live = state.phase === 'prompt';
+  const seconds = usePromptClock(state.deadline, secondsFor(spec.kind), state.seed * ROUND_SIZE + state.index, () =>
+    dispatch({ type: 'timeUp' }),
+  );
+
+  const opening = OPENING_PHASES.has(state.phase);
+  const blocked = state.dialog !== null || state.phase === 'welcome';
+
+  // Everything behind an open dialog (or the opening popup) is inert. A layout effect, so the
   // app is live again before the closing dialog hands focus back to it.
   useLayoutEffect(() => {
-    if (appRef.current) appRef.current.inert = state.dialog !== null;
-  }, [state.dialog]);
+    if (appRef.current) appRef.current.inert = blocked;
+  }, [blocked]);
 
-  const select = useCallback((rank: Rank) => {
-    dispatch({ type: 'select', rank });
-    inputRef.current?.focus();
-  }, []);
+  // Focus follows the round: Begin, the field when a prompt goes live, the one key on a card.
+  useEffect(() => {
+    const pad = padRef.current;
+    if (!pad || state.dialog) return;
+    if (state.phase === 'ready') pad.querySelector<HTMLElement>('[data-begin]')?.focus();
+    if (state.phase === 'prompt') inputRef.current?.focus();
+    if (state.phase === 'score') pad.querySelector<HTMLElement>('[data-continue]')?.focus();
+    if (state.phase === 'results') pad.querySelector<HTMLElement>('[data-play-again]')?.focus();
+  }, [state.phase, state.index, state.dialog]);
 
-  const keyState = useRef({ draft: state.draft, dialogOpen: state.dialog !== null });
-  keyState.current = { draft: state.draft, dialogOpen: state.dialog !== null };
+  const keyState = useRef({ draft: state.draft, dialogOpen: false });
+  keyState.current = { draft: state.draft, dialogOpen: blocked };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target;
-      const inField = target === inputRef.current;
       const action = keyAction({
         key: e.key,
         modified: e.altKey || e.ctrlKey || e.metaKey,
-        inField,
-        inOtherInput: !inField && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement),
+        inField: e.target === inputRef.current,
         fieldText: keyState.current.draft,
         dialogOpen: keyState.current.dialogOpen,
       });
       if (!action) return;
       e.preventDefault();
-      if (action.type === 'select') select(action.rank);
-      else dispatch({ type: 'draft', text: '' });
+      dispatch({ type: 'draft', text: '' });
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [select]);
-
-  const share = useCallback(async () => {
-    const text = selectShareText(state);
-    if (!text) return;
-    const message = SHARE_TOAST[await shareResult(text)];
-    if (message) dispatch({ type: 'toast', message });
-  }, [state]);
+  }, []);
 
   const onToastDone = useCallback((seq: number) => dispatch({ type: 'toastDone', seq }), []);
   const closeDialog = useCallback(() => dispatch({ type: 'closeDialog' }), []);
+  const onDraft = useCallback((text: string) => dispatch({ type: 'draft', text }), []);
+  const onSubmit = useCallback(() => dispatch({ type: 'submit' }), []);
 
-  const finished = isFinished(state.game);
-  const result = state.phase === 'result' ? selectResult(state) : null;
-  const strikes = selectStrikes(state);
+  const header = selectHeader(state);
+  const estimate = selectEstimate(state);
+  const card = selectScoreCard(state);
+  const hint = selectHint(state);
+  const hintSeq = isRank ? (state.last?.seq ?? 0) : state.refused;
+
+  let glass: ReactNode = null;
+  let dock: ReactNode = null;
+  if (opening) {
+    glass = <ReadyGlass />;
+    dock = <ReadyDock enabled={state.phase === 'ready'} onBegin={() => dispatch({ type: 'begin' })} />;
+  } else if (state.phase === 'results') {
+    glass = <RoundResults view={selectRoundResults(state)} />;
+    dock = <ResultsDock onPlayAgain={() => dispatch({ type: 'playAgain', seed: newSeed() })} />;
+  } else if (state.phase === 'score' && card) {
+    glass = <ScoreCard view={card} />;
+    dock = <ScoreDock last={card.last} onContinue={() => dispatch({ type: 'continue' })} />;
+  } else if (estimate) {
+    glass = (
+      <EstimateGlass
+        view={estimate}
+        onSlide={(t) => onDraft(formatNumber(niceNumber(sliderValue(t, estimate.min, estimate.max))))}
+      />
+    );
+    dock = (
+      <EstimateDock ref={inputRef} view={estimate} draft={state.draft} hint={hint} seq={hintSeq} onDraft={onDraft} onSubmit={onSubmit} />
+    );
+  } else if (spec.kind === 'rank') {
+    glass = (
+      <>
+        <QuestionHead question={spec.survey.question} qualifier={spec.survey.qualifier} />
+        <ol className={styles.slots} aria-label="Survey slots">
+          {selectSlots(state).map((view) => (
+            <SlotRow key={view.rank} view={view} />
+          ))}
+        </ol>
+        {state.phase === 'ending' && state.game?.status === 'won' && (
+          <div className={styles.endingStamp} data-ending-stamp>
+            <Stamp text={'Survey\ncomplete'} tone="ok" size={2} angle={-8} />
+          </div>
+        )}
+      </>
+    );
+    dock = (
+      <>
+        <StrikeLamps view={selectStrikes(state)} />
+        <GuessField ref={inputRef} view={selectGuessField(state)} draft={state.draft} onDraft={onDraft} onSubmit={onSubmit} />
+        <HintLine view={hint} seq={hintSeq} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -115,91 +173,34 @@ export function App() {
         <div className={styles.column}>
           <Header
             day={state.day}
-            canShare={finished}
+            label={
+              opening ? undefined : state.phase === 'results' ? { kind: 'Round', position: `${ROUND_SIZE} / ${ROUND_SIZE}` } : header
+            }
             onHowTo={() => dispatch({ type: 'openDialog', dialog: 'howto' })}
-            onStats={() => dispatch({ type: 'openDialog', dialog: 'stats' })}
-            onShare={share}
           />
 
-          <main className={styles.main}>
+          <main className={state.phase === 'welcome' ? `${styles.main} ${styles.waiting}` : styles.main}>
             <Datapad
               ref={padRef}
-              lamps={finished ? ['dim', 'dim', 'dim'] : ['lit', 'dim', 'lit']}
-              glass={
-                result ? (
-                  <ResultPanel view={result} question={state.survey.question} qualifier={state.survey.qualifier} />
-                ) : (
-                  <>
-                    <QuestionHead question={state.survey.question} qualifier={state.survey.qualifier} />
-                    <ol className={styles.slots} aria-label="Survey slots">
-                      {selectSlots(state).map((view) => (
-                        <SlotRow key={view.rank} view={view} onSelect={select} />
-                      ))}
-                    </ol>
-                    {state.phase === 'ending' && state.game.status === 'won' && (
-                      <div className={styles.endingStamp} data-ending-stamp>
-                        <Stamp text={'Survey\ncomplete'} tone="ok" size={2} angle={-8} />
-                      </div>
-                    )}
-                  </>
-                )
-              }
-              dock={
-                result ? (
-                  <ResultDock stats={selectStatsSummary(state)} onShare={share} />
-                ) : (
-                  <>
-                    <div className={styles.dockTop}>
-                      <StrikeLamps view={strikes} />
-                      <Button
-                        small
-                        disabled={state.phase !== 'playing'}
-                        onClick={() => dispatch({ type: 'openDialog', dialog: 'abandon' })}
-                      >
-                        Abandon
-                      </Button>
-                    </div>
-                    <GuessField
-                      ref={inputRef}
-                      view={selectGuessField(state)}
-                      draft={state.draft}
-                      onDraft={(text) => dispatch({ type: 'draft', text })}
-                      onSubmit={() => dispatch({ type: 'submit' })}
-                    />
-                    <HintLine view={selectHint(state)} seq={state.last?.seq ?? 0} />
-                  </>
-                )
-              }
+              lamps={live ? ['lit', 'dim', 'lit'] : ['dim', 'dim', 'dim']}
+              meta={`${header.total.toLocaleString('en-US')} pts`}
+              glass={glass}
+              dock={dock}
             />
           </main>
 
           <footer className={styles.status}>
-            <Lamp tone="scan" size="sm" state={state.phase === 'playing' ? 'lit' : 'dim'} />
+            <Lamp tone="scan" size="sm" state={live ? 'lit' : 'dim'} />
             <span>{STATUS[state.phase]}</span>
-            <span className={styles.next}>
-              Next <Countdown />
-            </span>
+            {!opening && state.phase !== 'results' && <PromptClock seconds={seconds} live={live} />}
           </footer>
         </div>
       </div>
 
       <div ref={fxRef} className="fx-layer" aria-hidden="true" />
       <Toast toast={state.toast} onDone={onToastDone} />
-
+      {state.phase === 'welcome' && <OpeningDialog onOk={() => dispatch({ type: 'welcomeDone' })} />}
       {state.dialog === 'howto' && <HowToPlay onClose={closeDialog} />}
-      {state.dialog === 'stats' && (
-        <StatsPanel stats={state.stats} today={finished ? state.game : null} onClose={closeDialog} />
-      )}
-      {state.dialog === 'abandon' && (
-        <ConfirmDialog
-          title="Abandon survey?"
-          body="The alien takes the pad back and shows you the answers. It counts as a loss and ends your streak."
-          confirm="Abandon"
-          cancel="Keep probing"
-          onConfirm={() => dispatch({ type: 'abandon' })}
-          onCancel={closeDialog}
-        />
-      )}
     </>
   );
 }

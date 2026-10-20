@@ -1,0 +1,174 @@
+.results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.title {
+  margin-bottom: calc(var(--px) * 5);
+  font-weight: 400;
+  color: var(--ink);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.rows {
+  display: grid;
+  gap: var(--px);
+  margin-bottom: calc(var(--px) * 6);
+}
+
+.item {
+  list-style: none;
+}
+
+/* A row is a key on the glass: it opens to show the detail. */
+.row {
+  composes: box from '../ui/pixel.module.css';
+  display: grid;
+  grid-template-columns: calc(var(--px) * 7) minmax(0, 1fr) auto;
+  grid-template-areas:
+    'num kind points'
+    '. question question';
+  align-items: start;
+  gap: calc(var(--px) * 2) calc(var(--px) * 3);
+  width: 100%;
+  padding: calc(var(--px) * 3);
+  text-align: left;
+  color: var(--ink);
+  letter-spacing: var(--track-ui);
+}
+
+@media (hover: hover) {
+  .row:hover {
+    background: var(--screen-hover);
+  }
+}
+
+.open {
+  background: var(--screen-hi);
+  --tl: var(--screen-raise);
+  --br: var(--screen-lo);
+  --edge: var(--pad-lo);
+}
+
+.row:focus-visible {
+  outline: none;
+  --edge: var(--pad-lo);
+  --ring: var(--phos);
+}
+
+.number {
+  grid-area: num;
+  color: var(--ink-dim);
+}
+
+.kind {
+  grid-area: kind;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+}
+
+.question {
+  grid-area: question;
+  min-width: 0;
+  color: var(--ink-bright);
+}
+
+.points {
+  grid-area: points;
+  color: var(--ok);
+}
+
+.detail {
+  padding: calc(var(--px) * 3) calc(var(--px) * 3) calc(var(--px) * 4) calc(var(--px) * 13);
+  letter-spacing: var(--track-ui);
+}
+
+.pairs {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--ink-dim);
+}
+
+.pairs th {
+  padding-bottom: var(--px);
+  font-weight: 400;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.pairs td {
+  padding: var(--px) calc(var(--px) * 3) var(--px) 0;
+  vertical-align: top;
+}
+
+.pairs td:first-child,
+.pairs th:first-child {
+  width: calc(var(--px) * 8);
+}
+
+.hit td {
+  color: var(--ok);
+}
+
+.facts {
+  display: grid;
+  gap: calc(var(--px) * 2);
+}
+
+.facts div {
+  display: grid;
+  /* wide enough for ANSWER and HOW FAR on one line */
+  grid-template-columns: calc(var(--px) * 46) minmax(0, 1fr);
+}
+
+.facts dt {
+  color: var(--ink-dim);
+  text-transform: uppercase;
+}
+
+.facts dd {
+  color: var(--ink-bright);
+}
+
+.total {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--px) * 4);
+  margin-bottom: calc(var(--px) * 4);
+}
+
+.totalLabel {
+  color: var(--ink);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.totalValue {
+  font-family: var(--font-text);
+  font-size: calc(var(--fs-text) * 2);
+  line-height: calc(var(--lh-text) * 2);
+  color: var(--phos);
+}
+
+.totalMax {
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  color: var(--ink-dim);
+}
+
+.summary {
+  display: grid;
+  gap: calc(var(--px) * 2);
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+}
+
+.summary li {
+  list-style: none;
+}
+
+.dock {
+  display: flex;
+  justify-content: flex-end;
+}

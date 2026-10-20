@@ -1,0 +1,83 @@
+/*
+  A track of sunken glass with a lit run up to the thumb, tick marks under
+  it, and a phosphor key for the thumb. 16 units tall. Bevels and outlines
+  use the shared box-shadow stack.
+*/
+.slider {
+  position: relative;
+  height: calc(var(--px) * 16);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+}
+
+.track {
+  composes: box from './pixel.module.css';
+  position: absolute;
+  top: calc(var(--px) * 5);
+  left: 0;
+  right: 0;
+  height: calc(var(--px) * 6);
+  overflow: hidden;
+  background: var(--screen);
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
+  --edge: var(--pad-lo);
+}
+
+/* The run from the left end to the thumb, lit dim phosphor. */
+.fill {
+  position: absolute;
+  top: var(--px);
+  bottom: var(--px);
+  left: var(--px);
+  background: var(--phos-soft);
+}
+
+.mark {
+  position: absolute;
+  top: calc(var(--px) * 13);
+  left: var(--x);
+  width: var(--px);
+  height: calc(var(--px) * 2);
+  background: var(--ink-faint);
+}
+
+.thumb {
+  composes: box from './pixel.module.css';
+  position: absolute;
+  top: calc(var(--px) * 2);
+  left: 0;
+  width: calc(var(--px) * 6);
+  height: calc(var(--px) * 12);
+  background: var(--phos);
+  --tl: var(--phos-hi);
+  --br: var(--phos-lo);
+  --edge: var(--pad-edge);
+}
+
+.slider:focus-visible .thumb {
+  --ring: var(--phos);
+}
+
+@media (hover: hover) {
+  .slider:not(.disabled):hover .thumb {
+    background: var(--phos-hover);
+  }
+}
+
+.disabled {
+  cursor: default;
+}
+
+.disabled .thumb {
+  background: var(--pad-hi);
+  --tl: var(--pad-hi-3);
+  --br: var(--pad-lo);
+}
+
+.disabled .fill {
+  background: var(--ink-faint);
+}

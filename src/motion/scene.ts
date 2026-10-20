@@ -544,6 +544,28 @@ export class Scene {
     this.wake();
   }
 
+  /** Before the landing: an empty night, waiting for the saucer. */
+  prepareArrival(): void {
+    this.tweens = [];
+    this.starFade = 0;
+    this.planetRise = 1;
+    this.saucer.visible = false;
+    this.alien.visible = false;
+    this.rim = 'off';
+    this.dirty = true;
+    this.wake();
+  }
+
+  /** Between prompts: lights back to their steady chase, stars back to normal, beam off. */
+  calm(): void {
+    this.rim = this.saucer.visible ? 'chase' : 'off';
+    this.starBoost = 0;
+    this.beam = null;
+    this.reaction = null;
+    this.dirty = true;
+    this.wake();
+  }
+
   /** The landing. Offsets from ARRIVAL; `delay` shifts the whole thing. */
   arrive(delay = 0): void {
     if (this.reduced) {

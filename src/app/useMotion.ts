@@ -1,26 +1,32 @@
 /**
- * Turns state changes into staged motion. React renders the new state
+ * Turns round state changes into staged motion. React renders the new state
  * immediately; this hook then plays the matching sequence over it, in a
  * layout effect so the first painted frame is already the sequence's first.
+ *
+ * On a rank prompt a misplaced guess plays exactly as a miss: the shake and
+ * a dead lamp, never the flag beam or the arrow.
  */
 import { useEffect, useLayoutEffect, useRef, type Dispatch, type MutableRefObject, type RefObject } from 'react';
 import { remainingStrikes } from '../game/engine';
-import type { GameStatus, Rank } from '../game/types';
+import { MAX_STRIKES, type Rank } from '../game/types';
 import { useReducedMotion } from '../motion/reducedMotion';
 import type { Scene } from '../motion/scene';
 import {
   playArrival,
   playEnding,
-  playHandoff,
+  playEstimate,
   playHint,
   playLock,
   playMiss,
-  playMisplaced,
   playNudge,
+  playPromptIn,
+  playResults,
+  playScore,
   playSelect,
+  playTimeUp,
   type Stage,
 } from '../motion/sequences';
-import type { Action, AppState } from './reducer';
+import { currentPrompt, type Action, type AppState } from './reducer';
 
 export interface MotionRefs {
   readonly pad: RefObject<HTMLElement | null>;
@@ -37,24 +43,35 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
     refs.scene.current?.setReduced(reduced);
   }, [reduced, refs.scene]);
 
-  // First frame: play the arrival, or put the world straight into today's state.
+  // First frame: an empty night behind the opening popup, or the world in its resting state.
   useLayoutEffect(() => {
     const s = stage();
     s?.scene?.setReduced(reduced);
-    s?.scene?.setLamps(remainingStrikes(state.game));
-    if (!s || state.phase !== 'arrival') {
-      s?.scene?.settle(state.game.status === 'lost');
+    s?.scene?.setLamps(MAX_STRIKES);
+    if (state.phase === 'welcome') s?.scene?.prepareArrival();
+    else s?.scene?.settle();
+    // Mount only.
+  }, []);
+
+  // The saucer lands once the popup is closed.
+  useLayoutEffect(() => {
+    if (state.phase !== 'arrival') return;
+    const s = stage();
+    if (!s) {
+      dispatch({ type: 'arrivalDone' });
       return;
     }
     const scope = playArrival(s, { onDone: () => dispatch({ type: 'arrivalDone' }) });
     return () => {
-      scope.cancelAll();
-      s.scene?.settle();
+      // Interrupted (not finished): leave the world landed rather than half-way.
+      if (!scope.finished) {
+        scope.cancelAll();
+        s.scene?.settle();
+      }
     };
-    // Mount only: the arrival happens once per load.
-  }, []);
+  }, [state.phase === 'arrival']);
 
-  // Each judged guess.
+  // Each judged rank guess.
   const seen = useRef(state.last?.seq ?? 0);
   const guessDone = useRef<Promise<void>>(Promise.resolve());
   const lockAdvanced = useRef(false);
@@ -63,19 +80,16 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
     if (!last || last.seq === seen.current) return;
     seen.current = last.seq;
     const s = stage();
-    if (!s) return;
+    if (!s || !state.game) return;
     const o = last.outcome;
-    const lamp = state.game.strikes.length - 1;
     switch (o.kind) {
       case 'locked':
         lockAdvanced.current = true;
         guessDone.current = playLock(s, { rank: o.rank, typed: last.typed, name: o.text, next: state.game.selectedRank });
         break;
       case 'miss':
-        guessDone.current = playMiss(s, { typed: last.typed, lamp });
-        break;
       case 'misplaced':
-        guessDone.current = playMisplaced(s, { typed: last.typed, lamp, rank: o.rank, direction: o.direction });
+        guessDone.current = playMiss(s, { typed: last.typed, lamp: state.game.strikes.length - 1 });
         break;
       case 'duplicate':
         guessDone.current = playNudge(s, 'duplicate');
@@ -86,42 +100,74 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
     }
   }, [state.last]);
 
+  // An early estimate probe that was not a number.
+  const refused = useRef(state.refused);
+  useLayoutEffect(() => {
+    if (state.refused === refused.current) return;
+    refused.current = state.refused;
+    const s = stage();
+    if (s && state.refused > 0) void playHint(s);
+  }, [state.refused]);
+
   // The player choosing a slot (a lock moving the selection on is staged by the lock itself).
-  const prevRank = useRef<Rank | null>(state.game.selectedRank);
+  const prevRank = useRef<Rank | null>(state.game?.selectedRank ?? null);
   useLayoutEffect(() => {
     const prev = prevRank.current;
-    const rank = state.game.selectedRank;
+    const rank = state.game?.selectedRank ?? null;
     prevRank.current = rank;
     const advanced = lockAdvanced.current;
     lockAdvanced.current = false;
-    if (rank === null || rank === prev || advanced || state.phase !== 'playing') return;
+    if (rank === null || rank === prev || advanced || state.phase !== 'prompt') return;
     const s = stage();
     if (s) playSelect(s, rank, prev);
-  }, [state.game.selectedRank]);
+  }, [state.game?.selectedRank]);
 
-  // The ending, after the last guess's own beat; then the hand-off to the result panel.
-  const prevPhase = useRef(state.phase);
+  // The round's phases.
   useLayoutEffect(() => {
-    const from = prevPhase.current;
-    prevPhase.current = state.phase;
-    const status = state.game.status as Exclude<GameStatus, 'playing'>;
     const s = stage();
-    if (state.phase === 'ending') {
+    let live = true;
+
+    if (state.phase === 'intro') {
+      if (state.game) s?.scene?.setLamps(remainingStrikes(state.game));
       if (!s) {
+        dispatch({ type: 'introDone', now: Date.now() });
+        return;
+      }
+      void playPromptIn(s).then(() => {
+        if (live) dispatch({ type: 'introDone', now: Date.now() });
+      });
+    }
+
+    if (state.phase === 'ending') {
+      const result = state.results[state.index];
+      if (!s || !result) {
         dispatch({ type: 'endingDone' });
         return;
       }
-      let live = true;
+      const run = (): Promise<void> => {
+        if (result.kind === 'estimate') return playEstimate(s);
+        if (result.ended === 'time') return playTimeUp(s);
+        return playEnding(s, result.ended === 'complete' ? 'won' : 'lost', { depart: false });
+      };
       void guessDone.current
-        .then(() => (live ? playEnding(s, status) : undefined))
+        .then(() => (live ? run() : undefined))
         .then(() => {
           if (live) dispatch({ type: 'endingDone' });
         });
-      return () => {
-        live = false;
-      };
     }
-    if (state.phase === 'result' && from === 'ending' && s) playHandoff(s, status);
-    return undefined;
-  }, [state.phase]);
+
+    if (state.phase === 'score' && s) void playScore(s);
+    if (state.phase === 'results' && s) void playResults(s);
+
+    return () => {
+      live = false;
+    };
+    // Keyed on the phase and the prompt: the same phase on the next prompt is a new beat.
+  }, [state.phase, state.index]);
+
+  // Keep the saucer's lamps true to the pad's on a new rank prompt.
+  useEffect(() => {
+    const kind = currentPrompt(state).kind;
+    if (kind === 'rank' && state.phase === 'intro') refs.scene.current?.setLamps(MAX_STRIKES);
+  }, [state.index, state.phase]);
 }

@@ -124,3 +124,25 @@ export interface GameState {
   readonly selectedRank: Rank | null;
   readonly status: GameStatus;
 }
+
+/** A one-number question: how big, how far, how many. */
+export interface Estimate {
+  readonly id: number;
+  /** Under 72 characters, plain ASCII. */
+  readonly question: string;
+  /** The exact measure: mean, maximum, which year. */
+  readonly qualifier?: string;
+  /** What the answer is counted in, shown under the question: "million km³". */
+  readonly unit: string;
+  /** Positive, in `unit`. */
+  readonly answer: number;
+  /**
+   * The slider's ends, in `unit`, on a log scale. Authored so the answer sits
+   * well away from the middle (and from either end): the range must never
+   * give the answer away.
+   */
+  readonly min: number;
+  readonly max: number;
+  readonly source: string;
+  readonly asOf: string;
+}

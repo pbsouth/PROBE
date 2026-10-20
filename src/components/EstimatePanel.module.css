@@ -1,0 +1,42 @@
+.estimate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.unit {
+  margin-top: calc(var(--px) * -3);
+  margin-bottom: calc(var(--px) * 6);
+  color: var(--ink);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+/* The pad's display of the number being chosen. */
+.readout {
+  min-height: var(--lh-text);
+  margin-bottom: calc(var(--px) * 4);
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  color: var(--phos);
+  text-align: right;
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: calc(var(--px) * 2);
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+}
+
+.form {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+.form > :first-child {
+  flex: 1;
+  min-width: 0;
+}

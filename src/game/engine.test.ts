@@ -6,6 +6,7 @@ import {
   createGame,
   filledCount,
   guess,
+  guessAnywhere,
   isFinished,
   lowestEmptyRank,
   remainingStrikes,
@@ -260,5 +261,58 @@ describe('invariants', () => {
 
   it('refuses a survey that is not the game’s', () => {
     expect(() => guess(createGame(SURVEY), SURVEYS[1] as Survey, 'Nile', LEXICON)).toThrow(/is not game/);
+  });
+});
+
+describe('guessAnywhere: one search bar, no slots to pick', () => {
+  const anywhere = (script: string[], from: GameState = { ...createGame(SURVEY), selectedRank: null }) => {
+    let state = from;
+    const outcomes = [];
+    for (const text of script) {
+      const r = guessAnywhere(state, SURVEY, text, LEXICON);
+      state = r.state;
+      outcomes.push(r.outcome);
+    }
+    return { state, outcomes };
+  };
+
+  it('drops each item into its own slot, in any order', () => {
+    const { state, outcomes } = anywhere(['Canada', 'Russia', 'brazl', 'USA', 'China']);
+    expect(outcomes.map((o) => (o.kind === 'locked' ? o.rank : o.kind))).toEqual([4, 1, 5, 3, 2]);
+    expect(state.slots.map((s) => s.filled)).toEqual(['Russia', 'China', 'United States', 'Canada', 'Brazil']);
+    expect(state.status).toBe('won');
+    expect(state.strikes).toEqual([]);
+  });
+
+  it('never has a misplaced outcome, and keeps selection null', () => {
+    const { state, outcomes } = anywhere(['Canada', 'Peru']);
+    expect(outcomes.map((o) => o.kind)).toEqual(['locked', 'miss']);
+    expect(state.selectedRank).toBeNull();
+  });
+
+  it('charges a strike only for a miss, and ends on the third', () => {
+    const { state, outcomes } = anywhere(['Peru', 'Russia', 'Chad', 'Mali']);
+    expect(outcomes.map((o) => o.kind)).toEqual(['miss', 'locked', 'miss', 'miss']);
+    expect(state.status).toBe('lost');
+    expect(state.slots[0].filled).toBe('Russia');
+  });
+
+  it('keeps repeats free, across spellings, locked or missed', () => {
+    const { state, outcomes } = anywhere(['Russia', 'Russian Federation', 'UK', 'Great Britain']);
+    expect(outcomes.map((o) => o.kind)).toEqual(['locked', 'duplicate', 'miss', 'duplicate']);
+    expect(state.strikes).toHaveLength(1);
+  });
+
+  it('ignores empty and unclear guesses without touching the state', () => {
+    const start = { ...createGame(SURVEY), selectedRank: null };
+    expect(guessAnywhere(start, SURVEY, '   ', LEXICON)).toEqual({ state: start, outcome: { kind: 'ignored', reason: 'empty' } });
+    const unclear = guessAnywhere(start, SURVEY, 'united', LEXICON);
+    expect(unclear.state).toBe(start);
+    expect(unclear.outcome).toMatchObject({ kind: 'ignored', reason: 'ambiguous' });
+  });
+
+  it('ignores everything once the game is over', () => {
+    const { state } = anywhere(['Peru', 'Chad', 'Mali']);
+    expect(guessAnywhere(state, SURVEY, 'Russia', LEXICON)).toEqual({ state, outcome: { kind: 'ignored', reason: 'finished' } });
   });
 });

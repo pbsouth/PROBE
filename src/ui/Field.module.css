@@ -63,6 +63,17 @@
   pointer-events: none;
 }
 
+.icon {
+  display: flex;
+  flex: none;
+  margin-right: calc(var(--px) * 4);
+  color: var(--ink-dim);
+}
+
+.field:focus-within .icon {
+  color: var(--phos);
+}
+
 .disabled {
   cursor: default;
   background: var(--pad-lo);
@@ -80,6 +91,11 @@
   /* explicit, not centred: centring a 9-unit line in 18 units would land on a half unit */
   top: calc(var(--px) * 4);
   left: calc(var(--px) * 4);
+}
+
+/* After an icon, the reason starts where the text would. */
+.icon ~ .reason {
+  left: calc(var(--px) * 15);
   right: calc(var(--px) * 4);
   overflow: hidden;
   color: var(--ink-dim);

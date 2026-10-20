@@ -1,0 +1,113 @@
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { cx } from './cx';
+import styles from './Slider.module.css';
+
+export interface SliderProps {
+  /** Position along the track, 0-1. */
+  value: number;
+  onChange: (value: number) => void;
+  /** Accessible name. */
+  label: string;
+  /** What the position means, read out by screen readers ("714 million km3"). */
+  valueText: string;
+  disabled?: boolean;
+  /** Positions (0-1) for small tick marks under the track, e.g. each power of ten. */
+  marks?: readonly number[];
+  /** Distinct positions the track snaps to. Arrow keys move one, Page keys ten. */
+  steps?: number;
+  className?: string;
+}
+
+/** Thumb width in units; the track's travel is its width less this. */
+const THUMB = 6;
+
+/**
+ * A pixel slider. Not a native range input, so the thumb lands on whole
+ * units at every position and the parts are drawn like the rest of the pad.
+ * It is a focusable ARIA slider with the usual keys.
+ */
+export function Slider({ value, onChange, label, valueText, disabled = false, marks = [], steps = 200, className }: SliderProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ width: 0, unit: 2 });
+  const dragging = useRef(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const unit = parseFloat(getComputedStyle(el).getPropertyValue('--px')) || 2;
+      setBox({ width: el.clientWidth, unit });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const quantise = useCallback((t: number) => Math.round(Math.min(1, Math.max(0, t)) * steps) / steps, [steps]);
+  const travel = Math.max(0, box.width - THUMB * box.unit);
+  const snap = (px: number) => Math.round(px / box.unit) * box.unit;
+  const left = snap(value * travel);
+
+  const fromPointer = (e: PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left - (THUMB * box.unit) / 2;
+    onChange(quantise(travel ? x / travel : 0));
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    const step = 1 / steps;
+    const moves: Record<string, number> = {
+      ArrowRight: value + step,
+      ArrowUp: value + step,
+      ArrowLeft: value - step,
+      ArrowDown: value - step,
+      PageUp: value + step * 10,
+      PageDown: value - step * 10,
+      Home: 0,
+      End: 1,
+    };
+    const next = moves[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    onChange(quantise(next));
+  };
+
+  return (
+    <div
+      ref={ref}
+      className={cx(styles.slider, disabled && styles.disabled, className)}
+      role="slider"
+      tabIndex={disabled ? -1 : 0}
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={steps}
+      aria-valuenow={Math.round(value * steps)}
+      aria-valuetext={valueText}
+      aria-disabled={disabled || undefined}
+      onKeyDown={onKeyDown}
+      onPointerDown={(e) => {
+        if (disabled) return;
+        dragging.current = true;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.focus();
+        fromPointer(e);
+      }}
+      onPointerMove={(e) => {
+        if (dragging.current) fromPointer(e);
+      }}
+      onPointerUp={() => (dragging.current = false)}
+      onPointerCancel={() => (dragging.current = false)}
+      data-slider
+    >
+      <span className={styles.track}>
+        <span className={styles.fill} style={{ width: `${left + (THUMB * box.unit) / 2}px` }} />
+      </span>
+      {marks.map((m) => (
+        <span key={m} className={styles.mark} style={{ '--x': `${snap(m * travel) + snap((THUMB * box.unit) / 2)}px` } as CSSProperties} />
+      ))}
+      <span className={styles.thumb} style={{ transform: `translateX(${left}px)` }} data-slider-thumb />
+    </div>
+  );
+}

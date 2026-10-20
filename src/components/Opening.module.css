@@ -1,0 +1,14 @@
+.ready {
+  display: grid;
+}
+
+.hint {
+  color: var(--ink-dim);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.dock {
+  display: flex;
+  justify-content: flex-end;
+}

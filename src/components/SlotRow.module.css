@@ -17,32 +17,7 @@
   width: 100%;
   min-height: calc(var(--px) * 18);
   padding: calc(var(--px) * 2) calc(var(--px) * 3) var(--px);
-  text-align: left;
   color: var(--ink);
-}
-
-.row[aria-disabled] {
-  cursor: default;
-}
-
-@media (hover: hover) {
-  .row:not([aria-disabled]):not(.selected):hover {
-    background: var(--screen-hover);
-  }
-}
-
-/* The slot the next guess is for: lifted off the glass. */
-.selected {
-  background: var(--screen-hi);
-  --tl: var(--screen-raise);
-  --br: var(--screen-lo);
-  --edge: var(--pad-lo);
-}
-
-.row:focus-visible {
-  outline: none;
-  --edge: var(--pad-lo);
-  --ring: var(--phos);
 }
 
 /* Leaves room for the stamp, which overhangs the row slightly as a real one would. */
@@ -65,13 +40,6 @@
 
 .rare .cell {
   color: var(--rare);
-}
-
-.selected .cell {
-  background: var(--phos);
-  color: var(--phos-ink);
-  --tl: var(--phos-hi);
-  --br: var(--phos-lo);
 }
 
 .locked .cell {
@@ -124,14 +92,6 @@
   font-size: var(--fs-text);
   line-height: var(--lh-text);
   color: var(--ink-bright);
-}
-
-/* Block caret where the answer will go. */
-.caret {
-  width: calc(var(--px) * 2);
-  height: calc(var(--px) * 10);
-  margin-top: calc(var(--px) * 2);
-  background: var(--phos);
 }
 
 .stamp {

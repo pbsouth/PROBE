@@ -6,7 +6,7 @@ import { SEQUENCES, type Stage } from './sequences';
 import { REDUCED, SPACING_BEATS, TIMELINES, type SequenceName } from './tokens';
 
 const NAMES = Object.keys(TIMELINES) as SequenceName[];
-const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'handoff'];
+const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'handoff', 'intro'];
 
 /** A datapad with every hook the sequences look for. */
 function stage(): Stage {

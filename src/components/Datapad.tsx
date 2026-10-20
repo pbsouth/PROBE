@@ -10,14 +10,21 @@ export interface DatapadProps {
   glass: ReactNode;
   /** Controls set into the casing below the glass. */
   dock: ReactNode;
+  /** Printed on the strip before the lamps: the round's running total. */
+  meta?: ReactNode;
 }
 
 /** The survey device the alien hands over: casing, strip, glass and dock. */
-export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ lamps, glass, dock }, ref) {
+export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ lamps, glass, dock, meta }, ref) {
   return (
     <Panel ref={ref} as="section" tone="casing" className={styles.pad} aria-label="Survey datapad" data-pad>
       <div className={styles.strip}>
         <span className={styles.title}>Earth survey</span>
+        {meta && (
+          <span className={styles.meta} data-pad-meta>
+            {meta}
+          </span>
+        )}
         <span className={styles.lamps} data-pad-lamps>
           {lamps.map((state, i) => (
             <Lamp key={i} tone="scan" size="sm" state={state} />

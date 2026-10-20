@@ -1,118 +1,129 @@
 import { describe, expect, it } from 'vitest';
+import { ESTIMATES } from '../data/estimates';
 import { SURVEYS } from '../data/surveys';
-import { createGame } from '../game/engine';
-import { EMPTY_STATS } from '../game/stats';
-import type { GuessOutcome, Survey } from '../game/types';
+import { estimateScore, type PromptSpec } from '../game/round';
+import type { Estimate, Survey } from '../game/types';
 import { initialState, reducer, type Action, type AppState } from './reducer';
 import {
-  hintFor,
+  selectEstimate,
   selectGuessField,
+  selectHeader,
   selectHint,
-  selectResult,
-  selectShareText,
+  selectRoundResults,
+  selectScoreCard,
   selectSlots,
-  selectStatsSummary,
   selectStrikes,
 } from './selectors';
 
-const SURVEY = SURVEYS[0] as Survey;
-const start = (): AppState =>
-  initialState({ day: 3, survey: SURVEY, game: createGame(SURVEY), stats: EMPTY_STATS, skipArrival: true });
+const LAND = SURVEYS[0] as Survey;
+const PIANO = ESTIMATES.find((e) => e.answer === 88) as Estimate; // slider 1 to 1,000
+const rank = (survey: Survey): PromptSpec => ({ kind: 'rank', survey });
+const est = (estimate: Estimate): PromptSpec => ({ kind: 'estimate', estimate });
+const others = SURVEYS.slice(1, 4).map(rank); // with the first and three estimates: seven
+const moreEst = ESTIMATES.filter((e) => e !== PIANO).slice(0, 3).map(est);
+
 const run = (state: AppState, actions: Action[]) => actions.reduce(reducer, state);
 const probe = (text: string): Action[] => [
   { type: 'draft', text },
   { type: 'submit' },
 ];
+const start = (first: PromptSpec) =>
+  reducer(initialState({ day: 1, seed: 1, skipArrival: true, prompts: [first, ...others, ...moreEst] }), { type: 'introDone', now: 0 });
 
-describe('selectSlots', () => {
-  it('describes each slot for sight and for screen readers', () => {
-    const s = run(start(), probe('Russia'));
-    const [one, two, three] = selectSlots(s);
-    expect(one).toMatchObject({ locked: true, rare: true, name: 'Russia', selectable: false, label: 'Rank 1, verified: Russia' });
-    expect(two).toMatchObject({ selected: true, selectable: true, label: 'Rank 2, empty, selected' });
-    expect(three).toMatchObject({ selected: false, rare: false, label: 'Rank 3, empty' });
-  });
-
-  it('makes nothing selectable outside play', () => {
-    const s = initialState({ day: 3, survey: SURVEY, game: createGame(SURVEY), stats: EMPTY_STATS });
-    expect(selectSlots(s).some((v) => v.selectable)).toBe(false);
+describe('header', () => {
+  it('names the kind of prompt, its place in the round, and the points banked', () => {
+    expect(selectHeader(start(rank(LAND)))).toEqual({ kind: 'Rank', position: '1 / 7', total: 0 });
+    const next = run(start(est(PIANO)), [...probe('88'), { type: 'endingDone' }, { type: 'continue' }]);
+    expect(selectHeader(next)).toEqual({ kind: 'Rank', position: '2 / 7', total: 1000 });
   });
 });
 
-describe('selectStrikes', () => {
-  it('kills lamps left to right as strikes are spent', () => {
-    const s = run(start(), probe('Peru'));
+describe('rank prompt views', () => {
+  it('describes slots, strikes and the search bar', () => {
+    const s = run(start(rank(LAND)), [...probe('Canada'), ...probe('Peru')]);
+    const slots = selectSlots(s);
+    expect(slots[3]).toMatchObject({ locked: true, name: 'Canada', label: 'Rank 4, verified: Canada' });
+    expect(slots[0]).toMatchObject({ locked: false, rare: true, label: 'Rank 1, empty' });
     expect(selectStrikes(s)).toEqual({ lamps: ['dead', 'lit', 'lit'], left: 2, label: '2 of 3 strikes left' });
-  });
-});
-
-describe('hints', () => {
-  it.each<[GuessOutcome | null, string]>([
-    [null, 'Pick a slot, then probe.'],
-    [{ kind: 'locked', rank: 2, text: 'China' }, 'Verified. China is #2.'],
-    [{ kind: 'misplaced', rank: 2, actualRank: 1, direction: 'higher', text: 'Russia' }, 'On the list. Ranks higher.'],
-    [{ kind: 'misplaced', rank: 2, actualRank: 4, direction: 'lower', text: 'Canada' }, 'On the list. Ranks lower.'],
-    [{ kind: 'miss', rank: 2, text: 'Peru' }, 'Not on the list.'],
-    [{ kind: 'duplicate', rank: 2, text: 'Peru' }, 'Already probed.'],
-    [{ kind: 'ignored', reason: 'ambiguous' }, 'Signal unclear. Be more specific.'],
-    [{ kind: 'ignored', reason: 'no-rank' }, 'Pick a slot first.'],
-    [{ kind: 'ignored', reason: 'finished' }, 'Survey closed.'],
-  ])('%j says %j', (outcome, text) => {
-    expect(hintFor(outcome).text).toBe(text);
-  });
-
-  it('reads the latest guess', () => {
-    expect(selectHint(run(start(), probe('Peru'))).tone).toBe('warn');
-  });
-});
-
-describe('selectGuessField', () => {
-  it('labels the field and key with the selected rank', () => {
-    expect(selectGuessField(start())).toMatchObject({
+    expect(selectGuessField(s)).toEqual({
       enabled: true,
-      submitLabel: 'Probe #1',
-      submitName: 'Probe rank 1',
-      fieldLabel: 'Guess for rank 1',
+      submitLabel: 'Probe',
+      fieldLabel: 'Search the top five',
+      placeholder: 'Search the top five',
       reason: null,
     });
+    expect(selectHint(s)).toEqual({ text: 'Strike.', tone: 'warn' });
   });
 
-  it('explains why it is shut', () => {
-    const noRank = { ...start(), game: { ...createGame(SURVEY), selectedRank: null } };
-    expect(selectGuessField(noRank)).toMatchObject({ enabled: false, reason: 'Pick a slot first', submitLabel: 'Probe' });
-    const over = run(start(), [{ type: 'abandon' }]);
-    expect(selectGuessField(over).reason).toBe('Survey closed');
+  it('shuts the field before and after the live part', () => {
+    const intro = initialState({ day: 1, seed: 1, skipArrival: true, prompts: [rank(LAND), ...others, ...moreEst] });
+    expect(selectGuessField(intro).reason).toBe('Stand by');
+    expect(selectGuessField(initialState({ day: 1, seed: 1, prompts: [rank(LAND), ...others, ...moreEst] })).reason).toBe('Stand by');
+    expect(selectGuessField(run(start(rank(LAND)), [{ type: 'timeUp' }])).reason).toBe('Survey closed');
+  });
+
+  it('has no slots on an estimate prompt', () => {
+    expect(selectSlots(start(est(PIANO)))).toEqual([]);
+    expect(selectStrikes(start(est(PIANO))).left).toBe(3);
   });
 });
 
-describe('selectResult', () => {
-  it('is null while playing', () => {
-    expect(selectResult(start())).toBeNull();
+describe('estimate prompt view', () => {
+  it('puts the thumb mid-scale until there is a number, then follows it on a log scale', () => {
+    const s = start(est(PIANO));
+    expect(selectEstimate(s)).toMatchObject({ unit: 'keys', value: null, position: 0.5, minLabel: '1', maxLabel: '1,000', enabled: true });
+    expect(selectEstimate(reducer(s, { type: 'draft', text: '100' }))?.position).toBeCloseTo(2 / 3);
+    expect(selectEstimate(start(rank(LAND)))).toBeNull();
   });
 
-  it('lists the true top five, marking what the player found', () => {
-    const s = run(start(), [...probe('Russia'), ...probe('Peru'), ...probe('Chad'), ...probe('Mali')]);
-    const r = selectResult(s);
-    expect(r?.status).toBe('lost');
-    expect(r?.stamp).toBe('Survey\nterminated');
-    expect(r?.rows.map((row) => [row.name, row.found])).toEqual([
+  it('says when an early probe was not a number', () => {
+    expect(selectHint(run(start(est(PIANO)), probe('lots')))).toEqual({ text: 'Digits only.', tone: 'warn' });
+  });
+});
+
+describe('score cards', () => {
+  it('shows a rank prompt: points, slots locked, the true five, the round so far', () => {
+    const s = run(start(rank(LAND)), [...probe('Russia'), { type: 'draft', text: '' }, { type: 'timeUp' }, { type: 'endingDone' }]);
+    const card = selectScoreCard(s);
+    expect(card).toMatchObject({ kind: 'rank', points: 200, max: 1000, locked: '1 / 5', ending: 'Time up', total: 200, totalMax: 7000, position: '1 / 7', last: false });
+    expect(card?.kind === 'rank' && card.rows.map((r) => [r.name, r.found])).toEqual([
       ['Russia', true],
       ['China', false],
       ['United States', false],
       ['Canada', false],
       ['Brazil', false],
     ]);
-    expect(r?.unit).toBe('km²');
-    expect(r?.summary).toBe('1 of 5 verified, 3 of 3 strikes used');
-    expect(r?.source).toBe('CIA World Factbook, land area, 2024');
+  });
+
+  it('shows an estimate: the guess, the truth, how far off, and both on the scale', () => {
+    const s = run(start(est(PIANO)), [...probe('44'), { type: 'endingDone' }]);
+    const card = selectScoreCard(s);
+    expect(card).toMatchObject({ kind: 'estimate', guess: '44', answer: '88', unit: 'keys', closeness: '2.0x off', points: estimateScore(44, 88) });
+    if (card?.kind !== 'estimate') throw new Error('expected an estimate card');
+    expect(card.guessPosition).toBeLessThan(card.answerPosition);
+  });
+
+  it('is absent while a prompt is live', () => {
+    expect(selectScoreCard(start(rank(LAND)))).toBeNull();
   });
 });
 
-describe('summary and share', () => {
-  it('summarises stats and only offers share text once the game is over', () => {
-    const s = start();
-    expect(selectStatsSummary(s)).toEqual({ played: 0, winRate: 0, currentStreak: 0, bestStreak: 0 });
-    expect(selectShareText(s)).toBeNull();
-    expect(selectShareText(run(s, [{ type: 'abandon' }]))).toMatch(/^PROBE #3\nBiggest countries\n/);
+describe('round results', () => {
+  it('lists every prompt in play order with its detail, the total and the bests', () => {
+    let s = start(est(PIANO));
+    s = run(s, [...probe('88'), { type: 'endingDone' }, { type: 'continue' }, { type: 'introDone', now: 0 }]);
+    s = run(s, [...probe('Nile'), ...probe('Amazon'), { type: 'timeUp' }, { type: 'endingDone' }, { type: 'continue' }]);
+    for (let i = 2; i < 7; i++) s = run(s, [{ type: 'introDone', now: 0 }, { type: 'timeUp' }, { type: 'endingDone' }, { type: 'continue' }]);
+    expect(s.phase).toBe('results');
+    const view = selectRoundResults(s);
+    expect(view.rows).toHaveLength(7);
+    expect(view.rows[0]).toMatchObject({ kind: 'Estimate', points: 1000, detail: { kind: 'estimate', guess: '88', truth: '88', closeness: 'Exact' } });
+    expect(view.rows[1]).toMatchObject({ kind: 'Rank', points: 400 });
+    expect(view.rows[1]?.detail.kind === 'rank' && view.rows[1].detail.pairs[0]).toEqual({ rank: 1, yours: 'Nile', truth: 'Nile' });
+    expect(view.total).toBe(1400);
+    expect(view.max).toBe(7000);
+    expect(view.summary[0]).toBe('7 / 7');
+    expect(view.summary.join('\n')).toMatch(/Best estimate: .* Exact/);
+    expect(view.summary.join('\n')).toMatch(/Best rank: Longest rivers 2 \/ 5/);
   });
 });

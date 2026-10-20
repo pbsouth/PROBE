@@ -17,6 +17,22 @@
   letter-spacing: var(--track-ui);
 }
 
+/* RANK or ESTIMATE over the prompt's place in the round. */
+.label {
+  display: grid;
+  gap: var(--px);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.kind {
+  color: var(--phos);
+}
+
+.position {
+  color: var(--ink-dim);
+}
+
 .actions {
   display: flex;
   gap: calc(var(--px) * 4);
