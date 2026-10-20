@@ -63,6 +63,7 @@
 
 .status {
   display: flex;
+  min-height: var(--lh-ui);
   align-items: center;
   gap: calc(var(--px) * 3);
   padding: 0 calc(var(--px) * 2);

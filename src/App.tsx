@@ -43,10 +43,7 @@ function boot(): AppState {
 /** Phases before the round starts: no prompt label, no clock. */
 const OPENING_PHASES: ReadonlySet<Phase> = new Set(['welcome', 'arrival', 'ready']);
 
-const STATUS: Record<Phase, string> = {
-  welcome: 'Awaiting signal',
-  arrival: 'Signal incoming',
-  ready: 'Pad in hand',
+const STATUS: Partial<Record<Phase, string>> = {
   intro: 'Receiving prompt',
   prompt: 'Link established',
   ending: 'Transmitting',
@@ -200,8 +197,12 @@ export function App() {
           </main>
 
           <footer className={styles.status}>
-            <Lamp tone="scan" size="sm" state={live ? 'lit' : 'dim'} />
-            <span>{STATUS[state.phase]}</span>
+            {!opening && (
+              <>
+                <Lamp tone="scan" size="sm" state={live ? 'lit' : 'dim'} />
+                <span>{STATUS[state.phase]}</span>
+              </>
+            )}
             {live && <PromptClock seconds={seconds} live />}
           </footer>
         </div>

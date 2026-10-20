@@ -57,7 +57,7 @@ export const KIND_LABEL = { rank: 'Rank', estimate: 'Estimate' } as const;
 /** The opening: a popup on every load, then a Begin key on the pad once it has arrived. */
 export const OPENING = {
   title: 'Begin daily probe',
-  body: 'A visiting alien has a survey about Earth: seven prompts, each against the clock. Watch it land.',
+  body: 'visiting alien has a survey about Earth',
   ok: 'OK',
   readyTitle: 'Daily probe',
   readyLine: '7 prompts: 3 rank, 4 estimate',
