@@ -43,6 +43,7 @@ function stage(): Stage {
 function completionStage() {
   const scene = {
     complete: vi.fn(),
+    settleFarewell: vi.fn(),
     settleCompletion: vi.fn(),
     finish: vi.fn(),
   };
@@ -132,15 +133,31 @@ describe('round completion', () => {
     expect(s.sceneSpies.settleCompletion).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the completed world without travel in reduced motion', async () => {
+  it('holds a still farewell without travel before reduced-motion scores', async () => {
     setReducedMotionOverride(true);
     const s = completionStage();
     const result = playCompletion(s);
-    expect(s.sceneSpies.settleCompletion).toHaveBeenCalledTimes(1);
+    expect(s.sceneSpies.settleFarewell).toHaveBeenCalledTimes(1);
+    expect(s.sceneSpies.settleCompletion).not.toHaveBeenCalled();
     expect(s.sceneSpies.complete).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(REDUCED.COMPLETION);
+    expect(keyframes.every((frames) => frames.every((frame) => Object.keys(frame).every((key) => key === 'opacity')))).toBe(true);
+    await vi.advanceTimersByTimeAsync(REDUCED.COMPLETION - 1);
+    expect(s.sceneSpies.settleCompletion).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     await expect(result).resolves.toBeUndefined();
+    expect(s.sceneSpies.settleCompletion).toHaveBeenCalledTimes(1);
     expect(s.fx.children).toHaveLength(0);
+  });
+
+  it('can skip the still farewell without leaving its bubble or a hidden score', async () => {
+    setReducedMotionOverride(true);
+    const s = completionStage();
+    const result = playCompletion(s);
+    finishAll('completion');
+    await expect(result).resolves.toBeUndefined();
+    expect(s.sceneSpies.finish).toHaveBeenCalledTimes(1);
+    expect(s.sceneSpies.settleCompletion).toHaveBeenCalledTimes(1);
+    expect(runs.find((run) => run.element === s.pad)?.cancel).toHaveBeenCalledTimes(1);
   });
 
   it('can be skipped without leaving the final score hidden', async () => {
@@ -196,11 +213,11 @@ describe('score reveal', () => {
 });
 
 describe('reduced motion', () => {
-  it('gives every timeline a reduced variant of 120-200 ms', () => {
+  it('keeps reduced fades short and leaves time to read the still farewell', () => {
     expect(Object.keys(REDUCED).sort()).toEqual([...NAMES].sort());
-    for (const ms of Object.values(REDUCED)) {
+    for (const [name, ms] of Object.entries(REDUCED)) {
       expect(ms).toBeGreaterThanOrEqual(120);
-      expect(ms).toBeLessThanOrEqual(200);
+      expect(ms).toBeLessThanOrEqual(name === 'COMPLETION' ? 1400 : 200);
     }
   });
 

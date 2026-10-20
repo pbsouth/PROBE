@@ -33,6 +33,7 @@ import { newSeed } from './game/random';
 import { formatNumber, niceNumber, secondsFor, sliderValue, ROUND_SIZE } from './game/round';
 import { dayNumber } from './game/schedule';
 import type { Scene } from './motion/scene';
+import { Button } from './ui/Button';
 import { Lamp } from './ui/Lamp';
 import styles from './App.module.css';
 
@@ -167,7 +168,12 @@ export function App() {
       <>
         <StrikeLamps view={selectStrikes(state)} />
         <GuessField ref={inputRef} view={selectGuessField(state)} draft={state.draft} onDraft={onDraft} onSubmit={onSubmit} />
-        <HintLine view={hint} seq={hintSeq} />
+        <div className={styles.rankFooter}>
+          <HintLine view={hint} seq={hintSeq} />
+          <Button small disabled={!live} aria-label="Skip rank prompt" onClick={() => dispatch({ type: 'skipRank', now: Date.now() })} data-rank-skip>
+            Skip
+          </Button>
+        </div>
       </>
     );
   }

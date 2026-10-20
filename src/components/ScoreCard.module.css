@@ -179,61 +179,7 @@
   color: var(--rare);
 }
 
-/* Estimate: the same log scale as the slider, with the answer and the guess marked on it. */
-.scale {
-  --inner: calc(100% - var(--px) * 2);
-  position: relative;
-  height: calc(var(--px) * 16);
-}
-
-.scaleTrack {
-  composes: box from '../ui/pixel.module.css';
-  position: absolute;
-  top: calc(var(--px) * 5);
-  left: 0;
-  right: 0;
-  height: calc(var(--px) * 6);
-  background: var(--screen);
-  --tl: var(--screen-lo);
-  --br: var(--screen-hi);
-  --edge: var(--pad-lo);
-}
-
-.scaleMark {
-  position: absolute;
-  top: calc(var(--px) * 13);
-  left: round(down, var(--t) * var(--inner), var(--px));
-  width: var(--px);
-  height: calc(var(--px) * 2);
-  background: var(--ink-faint);
-}
-
-.marker {
-  composes: box from '../ui/pixel.module.css';
-  position: absolute;
-  top: calc(var(--px) * 2);
-  left: round(down, var(--t) * var(--inner), var(--px));
-  width: calc(var(--px) * 2);
-  height: calc(var(--px) * 12);
-  --edge: var(--pad-edge);
-}
-
-.truth {
-  background: var(--ok);
-}
-
-.yours {
-  background: var(--phos);
-}
-
-.ends {
-  display: flex;
-  justify-content: space-between;
-  margin: calc(var(--px) * 2) 0 calc(var(--px) * 6);
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
-}
-
+/* Estimate results stay numeric: the guess, the answer and how far apart. */
 .facts {
   display: grid;
   gap: calc(var(--px) * 4);
@@ -241,7 +187,7 @@
 
 .facts div {
   display: grid;
-  grid-template-columns: calc(var(--px) * 38) minmax(0, 1fr);
+  grid-template-columns: calc(var(--px) * 45) minmax(0, 1fr);
   align-items: baseline;
   gap: calc(var(--px) * 3);
   padding-bottom: calc(var(--px) * 3);
@@ -259,6 +205,7 @@
   color: var(--ink-dim);
   letter-spacing: var(--track-ui);
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .facts dd {
@@ -273,13 +220,6 @@
   color: var(--ok);
 }
 
-.key {
-  composes: box from '../ui/pixel.module.css';
-  width: calc(var(--px) * 2);
-  height: calc(var(--px) * 6);
-  --edge: var(--pad-edge);
-}
-
 .unitText {
   font-family: var(--font-ui);
   font-size: var(--fs-ui);
@@ -291,11 +231,4 @@
 .dock {
   display: flex;
   justify-content: flex-end;
-}
-
-@supports not (width: round(down, 7px, 2px)) {
-  .scaleMark,
-  .marker {
-    left: calc(var(--t) * var(--inner));
-  }
 }

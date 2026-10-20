@@ -174,13 +174,14 @@
 .facts div {
   display: grid;
   /* wide enough for ANSWER and HOW FAR on one line */
-  grid-template-columns: calc(var(--px) * 38) minmax(0, 1fr);
+  grid-template-columns: calc(var(--px) * 45) minmax(0, 1fr);
   gap: calc(var(--px) * 3);
 }
 
 .facts dt {
   color: var(--ink-dim);
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .facts dd {

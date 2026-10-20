@@ -180,6 +180,17 @@ interface Flyby {
 const ARROW_UP: Sprite = ['..#..', '.###.', '#####', '..#..', '..#..'];
 const ARROW_DOWN: Sprite = [...ARROW_UP].reverse();
 
+/** A small, hand-drawn comic caption on the same grid as the cast. */
+const THANKS: Sprite = [
+  ['#####', '#...#', '.###.', '#...#', '#...#', '.####', '#'],
+  ['..#..', '#...#', '#...#', '##..#', '#..#.', '#....', '#'],
+  ['..#..', '#...#', '#...#', '#.#.#', '#.#..', '#....', '#'],
+  ['..#..', '#####', '#####', '#..##', '##...', '.###.', '#'],
+  ['..#..', '#...#', '#...#', '#...#', '#.#..', '....#', '#'],
+  ['..#..', '#...#', '#...#', '#...#', '#..#.', '....#', '.'],
+  ['..#..', '#...#', '#...#', '#...#', '#...#', '####.', '#'],
+].map((row) => row.join('.'));
+
 /* ------------------------------------------------------------------ scene */
 
 export type Reaction = 'nod' | 'recoil' | 'shrug' | 'tilt' | 'glance' | 'celebrate';
@@ -237,6 +248,7 @@ export class Scene {
 
   /* The final departure shares the world's pixel grid and sleeping animation loop. */
   private completion = false;
+  private farewell = 0;
   private boarding = 0;
   private engine = 0;
   private flight = 0;
@@ -735,6 +747,7 @@ export class Scene {
   settle(): void {
     this.tweens = [];
     this.completion = false;
+    this.farewell = 0;
     this.boarding = 0;
     this.engine = 0;
     this.flight = 0;
@@ -798,8 +811,17 @@ export class Scene {
     this.wake();
   }
 
+  /** Reduced motion keeps the visitor still while its farewell is read. */
+  settleFarewell(): void {
+    this.settle();
+    this.completion = true;
+    this.farewell = 1;
+    this.wake();
+  }
+
   private applyCompletion(): void {
     this.completion = true;
+    this.farewell = 0;
     this.boarding = 1;
     this.engine = 0;
     this.flight = 1;
@@ -984,9 +1006,13 @@ export class Scene {
     const T = COMPLETION;
     this.react('celebrate', delay + T.celebrate);
     this.at(delay, T.board, (p) => (this.endingCamera = smooth(p)));
-    this.at(delay + T.lowerPad, T.walkBack - T.lowerPad, (p) => {
+    this.at(delay + T.lowerPad, T.thanks - T.lowerPad, () => {
       this.reaction = null;
-      this.alien.frame = p < 0.5 ? 'hold' : 'idleA';
+      this.alien.frame = 'idleA';
+    });
+    this.at(delay + T.thanks, FRAME * 3, (p) => (this.farewell = smooth(p)));
+    this.at(delay + T.farewellDone, T.walkBack - T.farewellDone, (p) => (this.farewell = 1 - smooth(p)));
+    this.at(delay + T.walkBack, 1, () => {
       this.alien.flip = this.saucer.x + HATCH_X > this.alien.homeX + ALIEN_W / 2;
     });
     this.at(delay + T.walkBack, T.board - T.walkBack, (p) => {
@@ -1048,6 +1074,7 @@ export class Scene {
       if (this.boarding > 0) this.drawAlien(now);
       this.drawSaucer(now);
       if (this.boarding === 0) this.drawAlien(now);
+      this.drawFarewell();
     }
     this.drawParticles(now);
     this.drawBeam(now);
@@ -1416,6 +1443,37 @@ export class Scene {
     const hop = a.walking && Math.floor(now / 120) % 2 ? -1 : 0;
     const boardDip = Math.round(smooth(this.boarding) * 9);
     this.blit(this.b32, ALIEN[frame], a.x, a.y + hop + boardDip, this.sprite, flip, this.boarding > 0 ? this.groundY : Infinity);
+  }
+
+  /** A clean comic balloon: high-contrast letters, clipped corners and a tail toward the speaker. */
+  private drawFarewell(): void {
+    if (this.farewell <= 0 || !this.alien.visible) return;
+    const view = this.cameraView();
+    const w = (THANKS[0]?.length ?? 0) + 10;
+    const h = THANKS.length + 8;
+    const headX = this.alien.x + Math.floor(ALIEN_W / 2);
+    // Clamp to the camera's crop, rather than the full canvas, on narrow screens.
+    const x = Math.round(Math.max(view.x + 3, Math.min(view.x + view.w - w - 3, headX - w / 2)));
+    const y = Math.round(Math.max(view.y + 3, this.alien.y - h - 7 + Math.round((1 - this.farewell) * 2)));
+    const edge = this.col('void-0');
+    const paper = this.col('ink-bright');
+    const shadow = this.col('ink-dim');
+    for (let row = 0; row < h; row++) {
+      const inset = row === 0 || row === h - 1 ? 3 : row === 1 || row === h - 2 ? 1 : 0;
+      for (let col = inset; col < w - inset; col++) {
+        this.set(this.b32, x + col + 2, y + row + 2, edge);
+        const outline = row === 0 || row === h - 1 || col === inset || col === w - inset - 1;
+        this.set(this.b32, x + col, y + row, outline ? edge : row === h - 2 ? shadow : paper);
+      }
+    }
+    const tailX = Math.max(x + 5, Math.min(x + w - 8, headX - 3));
+    for (let row = 0; row < 4; row++) {
+      const width = 7 - row * 2;
+      for (let col = 0; col < width; col++) {
+        this.set(this.b32, tailX + row + col, y + h - 1 + row, col === 0 || col === width - 1 || row === 3 ? edge : paper);
+      }
+    }
+    this.blit(this.b32, THANKS, x + 5, y + 4, { '#': edge }, false);
   }
 
   private drawParticles(now: number): void {

@@ -95,12 +95,23 @@ describe('score cards', () => {
     ]);
   });
 
-  it('shows an estimate: the guess, the truth, how far off, and both on the scale', () => {
+  it('labels an early skip clearly and reveals the remaining answers with earned points', () => {
+    const s = run(start(rank(LAND)), [...probe('Russia'), { type: 'skipRank', now: 5000 }, { type: 'endingDone' }]);
+    const card = selectScoreCard(s);
+    expect(card).toMatchObject({ kind: 'rank', points: 200, locked: '1 / 5', ending: 'Skipped', total: 200 });
+    expect(card?.kind === 'rank' && card.rows.filter((row) => row.found).map((row) => row.name)).toEqual(['Russia']);
+    expect(selectGuessField(s).enabled).toBe(false);
+  });
+
+  it('shows an estimate with its guess, answer and magnitude of error', () => {
     const s = run(start(est(PIANO)), [...probe('44'), { type: 'endingDone' }]);
     const card = selectScoreCard(s);
-    expect(card).toMatchObject({ kind: 'estimate', guess: '44', answer: '88', unit: 'keys', closeness: '2.0x off', points: estimateScore(44, 88) });
-    if (card?.kind !== 'estimate') throw new Error('expected an estimate card');
-    expect(card.guessPosition).toBeLessThan(card.answerPosition);
+    expect(card).toMatchObject({ kind: 'estimate', guess: '44', hasGuess: true, answer: '88', unit: 'keys', closeness: '2.0x off', points: estimateScore(44, 88) });
+  });
+
+  it('distinguishes a missing estimate from a numeric guess', () => {
+    const card = selectScoreCard(run(start(est(PIANO)), [{ type: 'timeUp' }, { type: 'endingDone' }]));
+    expect(card).toMatchObject({ kind: 'estimate', guess: 'No estimate', hasGuess: false, answer: '88', closeness: 'No estimate' });
   });
 
   it('is absent while a prompt is live', () => {

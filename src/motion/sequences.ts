@@ -561,11 +561,12 @@ function settleCompletion(scope: Scope, scene: Scene | null): void {
 export function playCompletion(stage: Stage): Promise<void> {
   const scope = openScope('completion');
   const { pad, scene } = stage;
-  const glass = q(pad, '[data-glass]');
 
   if (prefersReducedMotion()) {
-    scene?.settleCompletion();
-    fadeIn(scope, glass, REDUCED.COMPLETION);
+    scene?.settleFarewell();
+    const handle = animate(scope, pad, [{ opacity: 1 }, { opacity: 0 }], { duration: REDUCED.PROMPT_OUT, fill: 'forwards' }, { force: true });
+    onEnd(scope, () => handle.animation?.cancel());
+    settleCompletion(scope, scene);
     return done(scope, REDUCED.COMPLETION);
   }
   scene?.complete();
@@ -737,13 +738,6 @@ export function playScore(stage: Stage): Promise<void> {
     holdBack(scope, el, at);
     slam(scope, q(el, 'canvas'), at + FRAME * 2);
   });
-  const drop = (el: Element | null, at: number) =>
-    animate(scope, el, held([-6, -4, -2, 0].map((k) => ({ transform: `translateY(${k * u}px)`, opacity: k === -6 ? 0 : 1 }))), {
-      duration: FRAME * 4,
-      delay: at,
-    });
-  drop(q(stage.pad, '[data-marker-truth]'), T.rows);
-  drop(q(stage.pad, '[data-marker-yours]'), T.yours);
   return done(scope, T.done);
 }
 

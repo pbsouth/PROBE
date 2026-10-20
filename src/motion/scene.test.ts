@@ -27,6 +27,7 @@ function makeScene() {
 function completionState(scene: Scene) {
   return scene as unknown as {
     completion: boolean;
+    farewell: number;
     boarding: number;
     engine: number;
     flight: number;
@@ -43,6 +44,7 @@ function completionState(scene: Scene) {
 function expectCompletion(scene: Scene) {
   const world = completionState(scene);
   expect(world.completion).toBe(true);
+  expect(world.farewell).toBe(0);
   expect(world.tweens).toHaveLength(0);
   expect(world.alien.walking).toBe(false);
   expect(world.saucer.hatch).toBe(0);
@@ -109,6 +111,24 @@ describe('scene rendering', () => {
 });
 
 describe('completion world', () => {
+  it('holds a readable farewell before the alien starts boarding', async () => {
+    const { scene } = makeScene();
+    scene.complete();
+    const world = completionState(scene);
+    await vi.advanceTimersByTimeAsync(COMPLETION.thanks - 1);
+    expect(world.farewell).toBe(0);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(world.farewell).toBe(1);
+    expect(world.alien.visible).toBe(true);
+    expect(world.alien.walking).toBe(false);
+    await vi.advanceTimersByTimeAsync(COMPLETION.farewellDone - COMPLETION.thanks - 200);
+    expect(world.farewell).toBe(1);
+    expect(world.alien.walking).toBe(false);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(world.farewell).toBe(0);
+    expect(world.alien.walking).toBe(true);
+  });
+
   it('finishes the departure before the final score handoff', async () => {
     const { scene } = makeScene();
     scene.complete();
@@ -126,14 +146,24 @@ describe('completion world', () => {
     expect(world.beam).toBeNull();
   });
 
+  it('clears an already-visible farewell when the departure is skipped', async () => {
+    const { scene } = makeScene();
+    scene.complete();
+    await vi.advanceTimersByTimeAsync(COMPLETION.thanks + 200);
+    expect(completionState(scene).farewell).toBe(1);
+    scene.finish();
+    expectCompletion(scene);
+  });
+
   it('restores the visitor for replay, with no delayed departure returning', async () => {
     const { scene } = makeScene();
     scene.complete();
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(COMPLETION.thanks + 200);
     scene.calm();
     const checkResting = () => {
       const world = completionState(scene);
       expect(world.completion).toBe(false);
+      expect(world.farewell).toBe(0);
       expect([world.boarding, world.engine, world.flight, world.endingCamera]).toEqual([0, 0, 0, 0]);
       expect(world.saucer.visible).toBe(true);
       expect(world.saucer.hatch).toBe(1);
@@ -161,6 +191,29 @@ describe('completion world', () => {
     expect(back.drawImage).toHaveBeenCalledTimes(uploads);
     expect(front.drawImage).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps the reduced farewell readable and still until the handoff or Skip', async () => {
+    const { scene, back } = makeScene();
+    scene.setReduced(true);
+    scene.settleFarewell();
+    await vi.advanceTimersByTimeAsync(100);
+    const world = completionState(scene);
+    expect(world.farewell).toBe(1);
+    expect(world.alien.visible).toBe(true);
+    expect(world.saucer.visible).toBe(true);
+    expect([world.boarding, world.engine, world.flight, world.endingCamera]).toEqual([0, 0, 0, 0]);
+    expect(vi.getTimerCount()).toBe(0);
+    const uploads = back.drawImage.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1400);
+    expect(back.drawImage).toHaveBeenCalledTimes(uploads);
+    scene.finish();
+    expectCompletion(scene);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(vi.getTimerCount()).toBe(0);
+    scene.calm();
+    expect(world.farewell).toBe(0);
+    expect(world.alien.visible).toBe(true);
   });
 
   it('respects a reduced-motion change during the cinematic', async () => {

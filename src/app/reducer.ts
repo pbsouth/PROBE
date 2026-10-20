@@ -81,6 +81,7 @@ export type Action =
   | { readonly type: 'introDone'; readonly now: number }
   | { readonly type: 'draft'; readonly text: string }
   | { readonly type: 'submit' }
+  | { readonly type: 'skipRank'; readonly now: number }
   | { readonly type: 'timeUp' }
   | { readonly type: 'endingDone' }
   | { readonly type: 'finishDone' }
@@ -199,6 +200,13 @@ export function reducer(state: AppState, action: Action): AppState {
       };
       if (!isFinished(r.state)) return next;
       return finishRank(next, r.state, r.state.status === 'won' ? 'complete' : 'struck-out');
+    }
+
+    case 'skipRank': {
+      if (state.phase !== 'prompt' || currentPrompt(state).kind !== 'rank' || !state.game) return state;
+      // A delayed clock callback must not turn an expired prompt into an early skip.
+      const ended = state.deadline !== null && action.now >= state.deadline ? 'time' : 'skipped';
+      return finishRank(state, abandon(state.game), ended, { draft: '' });
     }
 
     case 'timeUp': {

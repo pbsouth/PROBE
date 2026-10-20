@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import type { ScoreCardView } from '../app/selectors';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
@@ -76,36 +75,16 @@ function RankDetail({ view }: { view: Extract<ScoreCardView, { kind: 'rank' }> }
 function EstimateDetail({ view }: { view: Extract<ScoreCardView, { kind: 'estimate' }> }) {
   return (
     <>
-      <div className={styles.scale} aria-hidden="true" data-estimate-scale>
-        <span className={styles.scaleTrack} />
-        {view.marks.map((m) => (
-          <span key={m} className={styles.scaleMark} style={{ '--t': m } as CSSProperties} />
-        ))}
-        <span className={cx(styles.marker, styles.truth)} style={{ '--t': view.answerPosition } as CSSProperties} data-marker-truth />
-        {view.guessPosition !== null && (
-          <span className={cx(styles.marker, styles.yours)} style={{ '--t': view.guessPosition } as CSSProperties} data-marker-yours />
-        )}
-      </div>
-      <p className={styles.ends} aria-hidden="true">
-        <span>{view.minLabel}</span>
-        <span>{view.maxLabel}</span>
-      </p>
       <dl className={styles.facts}>
         <div>
-          <dt>
-            <span className={cx(styles.key, styles.yours)} aria-hidden="true" />
-            You
-          </dt>
+          <dt>You</dt>
           <dd data-estimate-guess>
             {view.guess}
-            {view.guessPosition !== null && <span className={styles.unitText}> {view.unit}</span>}
+            {view.hasGuess && <span className={styles.unitText}> {view.unit}</span>}
           </dd>
         </div>
         <div>
-          <dt>
-            <span className={cx(styles.key, styles.truth)} aria-hidden="true" />
-            Answer
-          </dt>
+          <dt>Answer</dt>
           <dd data-estimate-answer>
             {view.answer}
             <span className={styles.unitText}> {view.unit}</span>

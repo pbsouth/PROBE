@@ -225,16 +225,19 @@ export const COMPLETION = {
   celebrate: 0,
   /** The instrument lowers before the surveyor walks back to the ship. */
   lowerPad: 260,
-  walkBack: 500,
-  board: 1150,
-  hatchClose: 1350,
+  /** A comic farewell gets its own quiet beat after the glass has cleared. */
+  thanks: 660,
+  farewellDone: 1700,
+  walkBack: 1800,
+  board: 2450,
+  hatchClose: 2650,
   /** The running lights gather and the engine comes to life. */
-  powerUp: 1600,
-  liftOff: 2220,
+  powerUp: 2900,
+  liftOff: 3520,
   /** The ship contracts into a final point of light. */
-  gone: 3780,
+  gone: 5080,
   /** A breath of empty sky before the score appears. */
-  handoff: 4050,
+  handoff: 5350,
 } as const satisfies Timeline;
 
 /** A prompt is filed without judging the round as a win or a loss. */
@@ -314,11 +317,9 @@ export const SCORE = {
   points: 150,
   /** The round's running total prints beside them. */
   total: 350,
-  /** Rank: the true five come up one at a time. Estimate: the answer drops onto the scale... */
+  /** The rank prompt's true five come up one at a time. */
   rows: 450,
   rowStagger: 70,
-  /** ...then the guess drops beside it. */
-  yours: 620,
   done: 950,
 } as const satisfies Timeline;
 
@@ -356,7 +357,8 @@ export type SequenceName = keyof typeof TIMELINES;
 
 /**
  * Each sequence's reduced-motion variant: the same news, as a plain fade of
- * the element that carries it. All between 120 and 200 ms.
+ * the element that carries it. Fades take 120–200 ms; the still farewell
+ * stays visible long enough to read before the score handoff.
  */
 export const REDUCED: Readonly<Record<SequenceName, number>> = {
   /** The pad simply fades into your hands. */
@@ -369,8 +371,8 @@ export const REDUCED: Readonly<Record<SequenceName, number>> = {
   MISS: 160,
   MISPLACED: 160,
   DUPLICATE: 160,
-  /** A quiet departure tableau, followed by the final round score. */
-  COMPLETION: 200,
+  /** A still thank-you, followed by the final round score. */
+  COMPLETION: 1400,
   PROMPT_OUT: 160,
   ABANDON: 160,
   /** The result panel fades in. */

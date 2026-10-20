@@ -70,6 +70,7 @@ export const RANK_ENDING: Readonly<Record<RankEnding, string>> = {
   complete: 'All five verified',
   'struck-out': 'Three strikes',
   time: 'Time up',
+  skipped: 'Skipped',
 };
 
 export const HOW_TO = {
@@ -77,7 +78,7 @@ export const HOW_TO = {
   rules: [
     'Rank prompts: name the top five. Type a guess and probe. 60 seconds.',
     'Anything in the top five drops into its own slot. Anything else is a strike. Three strikes ends the prompt.',
-    'Spelling is forgiving. Repeating yourself is free.',
+    'Spelling is forgiving. Repeats are free. Skip keeps your points.',
     'Estimate prompts: drag the slider or type a number, then probe. 30 seconds. The closer, the more you score.',
     'Every prompt is worth up to 1000 points. A round is out of 7000.',
   ],

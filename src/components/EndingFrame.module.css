@@ -32,5 +32,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .frame { display: none; }
+  .frame::before,
+  .frame::after { display: none; }
 }

@@ -52,6 +52,17 @@
   gap: var(--px);
 }
 
+.rankFooter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(var(--px) * 4);
+}
+
+.rankFooter > button {
+  min-height: calc(var(--px) * 22);
+}
+
 .column > header,
 .status { transition: opacity var(--motion-enter) linear; }
 

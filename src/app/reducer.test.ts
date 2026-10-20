@@ -98,6 +98,42 @@ describe('a rank prompt', () => {
     expect(s.results[0]).toMatchObject({ points: 200, locked: 1, ended: 'time' });
   });
 
+  it('skips early with earned points, without submitting the draft or spending a strike', () => {
+    const before = run(start(), [...probe('Russia'), ...probe('Canada'), ...probe('Peru'), { type: 'draft', text: 'Brazil' }]);
+    const skipped = reducer(before, { type: 'skipRank', now: T0 + 5000 });
+    expect(skipped).toMatchObject({ phase: 'ending', draft: '', deadline: null });
+    expect(skipped.results[0]).toMatchObject({ kind: 'rank', points: 400, locked: 2, ended: 'skipped' });
+    expect(skipped.game?.slots).toBe(before.game?.slots);
+    expect(skipped.game?.strikes).toBe(before.game?.strikes);
+    expect(skipped.game?.history).toBe(before.game?.history);
+    expect(skipped.game?.status).toBe('abandoned');
+    const next = run(skipped, [{ type: 'endingDone' }, { type: 'continue' }]);
+    expect(next).toMatchObject({ index: 1, phase: 'intro', draft: '', deadline: null, game: null });
+    expect(next.results).toBe(skipped.results);
+  });
+
+  it('can skip an empty rank prompt for zero points', () => {
+    const skipped = reducer(start(), { type: 'skipRank', now: T0 });
+    expect(skipped.results[0]).toMatchObject({ points: 0, locked: 0, ended: 'skipped', slots: [null, null, null, null, null] });
+    expect(skipped.game?.strikes).toHaveLength(0);
+  });
+
+  it('treats a skip at or after the deadline as time up', () => {
+    const before = run(start(), probe('Russia'));
+    for (const now of [T0 + 60_000, T0 + 61_000]) {
+      const expired = reducer(before, { type: 'skipRank', now });
+      expect(expired.results[0]).toMatchObject({ points: 200, locked: 1, ended: 'time' });
+      expect(expired.deadline).toBeNull();
+    }
+  });
+
+  it('only permits skipping a live rank prompt', () => {
+    const intro = initialState({ day: 1, seed: 9, skipArrival: true, prompts: LINEUP });
+    const estimate = start([est(PIANO), ...LINEUP.slice(1)]);
+    expect(reducer(intro, { type: 'skipRank', now: T0 })).toBe(intro);
+    expect(reducer(estimate, { type: 'skipRank', now: T0 })).toBe(estimate);
+  });
+
   it('ignores a submit that does not change anything', () => {
     const s = start();
     expect(run(s, probe('   '))).toEqual({ ...s, draft: '   ' });
@@ -139,6 +175,21 @@ describe('the round', () => {
     expect(reducer(closed, { type: 'timeUp' })).toBe(closed);
     expect(reducer(closed, { type: 'submit' })).toBe(closed);
     expect(closed.results).toHaveLength(1);
+  });
+
+  it('records one result when skipping races with submit, timeout or a second skip', () => {
+    const before = run(start(), [...probe('Russia'), { type: 'draft', text: 'China' }]);
+    const skipped = reducer(before, { type: 'skipRank', now: T0 + 10_000 });
+    expect(reducer(skipped, { type: 'submit' })).toBe(skipped);
+    expect(reducer(skipped, { type: 'timeUp' })).toBe(skipped);
+    expect(reducer(skipped, { type: 'skipRank', now: T0 + 10_001 })).toBe(skipped);
+    expect(skipped.results).toHaveLength(1);
+    expect(skipped.results[0]?.points).toBe(200);
+
+    const expired = reducer(before, { type: 'timeUp' });
+    expect(reducer(expired, { type: 'skipRank', now: T0 + 60_000 })).toBe(expired);
+    const complete = run(start(), [...probe('Russia'), ...probe('China'), ...probe('USA'), ...probe('Canada'), ...probe('Brazil')]);
+    expect(reducer(complete, { type: 'skipRank', now: T0 + 10_000 })).toBe(complete);
   });
 
   it('shows a score card, then moves to the next prompt fresh', () => {

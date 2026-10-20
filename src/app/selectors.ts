@@ -205,11 +205,7 @@ export type ScoreCardView =
       readonly answer: string;
       readonly unit: string;
       readonly closeness: string;
-      readonly guessPosition: number | null;
-      readonly answerPosition: number;
-      readonly marks: readonly number[];
-      readonly minLabel: string;
-      readonly maxLabel: string;
+      readonly hasGuess: boolean;
     });
 
 function rankRows(spec: PromptSpec, result: PromptResult): RankRow[] {
@@ -255,11 +251,7 @@ export function selectScoreCard(state: AppState): ScoreCardView | null {
       answer: formatNumber(e.answer),
       unit: e.unit,
       closeness: closeness(result.guess, e.answer),
-      guessPosition: sliderPosition(result.guess, e.min, e.max),
-      answerPosition: sliderPosition(e.answer, e.min, e.max) ?? 0.5,
-      marks: decades(e.min, e.max),
-      minLabel: formatNumber(e.min),
-      maxLabel: formatNumber(e.max),
+      hasGuess: result.guess !== null,
     };
   }
   return null;

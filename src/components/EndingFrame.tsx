@@ -5,6 +5,7 @@ import styles from './EndingFrame.module.css';
 export function EndingFrame({ onSkip }: { onSkip: () => void }) {
   return (
     <div className={styles.frame}>
+      <p className="visually-hidden" role="status">Alien: Thanks!</p>
       <Button
         small
         className={styles.skip}

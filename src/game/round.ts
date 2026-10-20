@@ -29,7 +29,7 @@ export type PromptSpec =
 export type PromptKind = PromptSpec['kind'];
 
 /** How a rank prompt came to an end. */
-export type RankEnding = 'complete' | 'struck-out' | 'time';
+export type RankEnding = 'complete' | 'struck-out' | 'time' | 'skipped';
 
 export type PromptResult =
   | {
