@@ -3,8 +3,13 @@ import { NEXT_DAY } from '../app/copy';
 import type { ResultsRow, RoundResultsView } from '../app/selectors';
 import { formatCountdown, msUntilMidnight } from '../game/schedule';
 import { Button } from '../ui/Button';
+import buttonStyles from '../ui/Button.module.css';
 import { cx } from '../ui/cx';
 import styles from './RoundResults.module.css';
+
+// Stripe collects tips; PROBE sends the Junglekeepers donations manually.
+const TIP_PAYMENT_LINK = 'https://buy.stripe.com/3cI00i60l7kl4NsfIp0RG02';
+const TEST_CHECKOUT = new URL(TIP_PAYMENT_LINK).pathname.startsWith('/test_');
 
 /** The whole round, in the order played: each prompt's points, opening to its detail; then the total. */
 export function RoundResults({ view, distribution }: { view: RoundResultsView; distribution?: ReactNode }) {
@@ -36,6 +41,28 @@ export function RoundResults({ view, distribution }: { view: RoundResultsView; d
           <Row key={row.index} row={row} open={open === row.index} onToggle={() => setOpen(open === row.index ? null : row.index)} />
         ))}
       </ol>
+      <section className={styles.support} aria-labelledby="tip-title">
+        <h3 id="tip-title" className={styles.supportTitle}>Enjoyed today's probe?</h3>
+        <p id="tip-disclosure" className={styles.supportCopy}>
+          Support PROBE with a tip. We donate 50% of every tip to Junglekeepers to help save the Amazon.{' '}
+          <a className={styles.learnMoreLink} href="https://junglekeepers.org/" target="_blank" rel="noopener noreferrer">
+            Learn more here<span className="visually-hidden"> about Junglekeepers (opens in a new tab)</span>
+          </a>.
+        </p>
+        <a
+          className={cx(buttonStyles.button, buttonStyles.pad, buttonStyles.small, styles.tipLink)}
+          href={TIP_PAYMENT_LINK}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-describedby={TEST_CHECKOUT ? 'tip-disclosure tip-test' : 'tip-disclosure'}
+          data-tip-link
+        >
+          <span className={buttonStyles.content}>
+            Tip PROBE<span className="visually-hidden"> (opens in a new tab)</span>
+          </span>
+        </a>
+        {TEST_CHECKOUT && <p id="tip-test" className={styles.testNote}>Test checkout. No real payment.</p>}
+      </section>
     </div>
   );
 }
