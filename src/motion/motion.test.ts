@@ -2,17 +2,29 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setReducedMotionOverride } from './reducedMotion';
 import { after, finishAll, onEnd, openScope, Scope } from './registry';
-import { playCompletion, playLock, playMiss, playPromptOut, playResults, playScore, SEQUENCES, type Stage } from './sequences';
-import { COMPLETION, DURATION, FRAME, LOCK, PROMPT_OUT, REDUCED, RESULTS, SCORE, SPACING_BEATS, TIMELINES, type SequenceName } from './tokens';
+import {
+  playCompletion,
+  playEstimate,
+  playLock,
+  playMiss,
+  playPromptOut,
+  playResize,
+  playResults,
+  playScore,
+  playTimeUp,
+  SEQUENCES,
+  type Stage,
+} from './sequences';
+import { COMPLETION, DURATION, ESTIMATE, FRAME, LOCK, PROMPT_OUT, REDUCED, RESULTS, SCORE, SPACING_BEATS, TIME_UP, TIMELINES, type SequenceName } from './tokens';
 
 const NAMES = Object.keys(TIMELINES) as SequenceName[];
-const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'completion', 'handoff', 'intro'];
+const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'completion', 'handoff', 'intro', 'casing'];
 
 /** A datapad with every hook the sequences look for. */
 function stage(): Stage {
   document.body.innerHTML = `
     <section data-pad>
-      <div data-glass>
+      <div data-glass><div data-screen>
         <hgroup data-question><h2>Biggest countries</h2><p>by land area</p></hgroup>
         ${[1, 2, 3, 4, 5]
           .map(
@@ -25,7 +37,7 @@ function stage(): Stage {
         <div data-result><canvas data-outcome-stamp></canvas>
           <div data-result-row="1"><span data-result-value>16,377,742</span><canvas></canvas></div>
         </div>
-      </div>
+      </div></div>
       <div data-dock>
         <span data-lamp="0"></span><span data-lamp="1"></span><span data-lamp="2"></span>
         <label><input data-field /></label><button data-submit>Probe #1</button>
@@ -237,6 +249,78 @@ describe('round completion', () => {
   });
 });
 
+
+describe('filing a prompt', () => {
+  it.each([
+    { name: 'answered rank', play: playPromptOut, at: PROMPT_OUT.dim, end: PROMPT_OUT.done },
+    { name: 'timed-out rank', play: playTimeUp, at: TIME_UP.fileOut, end: TIME_UP.done },
+    { name: 'locked estimate', play: playEstimate, at: ESTIMATE.fileOut, end: ESTIMATE.done },
+  ])('$name: the screen powers down and stays down until the score replaces it', ({ play, at, end }) => {
+    const s = stage();
+    void play(s);
+    const screen = s.pad.querySelector('[data-screen]');
+    const out = runs.filter((run) => run.element === screen);
+    expect(out).toHaveLength(1);
+    expect(out[0]?.options).toMatchObject({ delay: at, fill: 'forwards' });
+    expect(Number(out[0]?.options.delay) + Number(out[0]?.options.duration)).toBe(end);
+    const frames = keyframes[runs.indexOf(out[0]!)]!;
+    expect(frames[0]?.clipPath).toBe('inset(0 0 0px 0)');
+    expect(frames.at(-1)?.clipPath).toBe('inset(0 0 100% 0)');
+  });
+
+  it.each([playPromptOut, playTimeUp, playEstimate])('%o never leaves a fill on the glass, which outlives the prompt', (play) => {
+    for (const reduced of [false, true]) {
+      setReducedMotionOverride(reduced);
+      runs = [];
+      const s = stage();
+      void play(s);
+      const glass = s.pad.querySelector('[data-glass]');
+      expect(runs.filter((run) => run.element === glass && run.options.fill !== 'none')).toHaveLength(0);
+    }
+  });
+});
+
+describe('casing resize', () => {
+  function pad(height: number) {
+    const s = stage();
+    Object.defineProperty(s.pad, 'offsetHeight', { configurable: true, get: () => height });
+    return s.pad;
+  }
+
+  it('grows to the new screen in whole units, then lets the layout own the height again', async () => {
+    const el = pad(300);
+    playResize(el, 100);
+    const run = runs.find((r) => r.element === el);
+    expect(run?.options).toMatchObject({ duration: DURATION.resize, fill: 'none' });
+    const heights = keyframes[runs.indexOf(run!)]!.map((f) => parseFloat(String(f.height)));
+    expect(heights[0]).toBe(100);
+    expect(heights.at(-1)).toBe(300);
+    for (let i = 1; i < heights.length; i++) expect(heights[i]!).toBeGreaterThanOrEqual(heights[i - 1]!);
+    for (const h of heights) expect(h % 2).toBe(0);
+    expect(el.hasAttribute('data-resizing')).toBe(true);
+    finishAll('casing');
+    expect(el.hasAttribute('data-resizing')).toBe(false);
+  });
+
+  it('leaves an unchanged casing, and reduced motion, alone', () => {
+    playResize(pad(200), 200);
+    setReducedMotionOverride(true);
+    playResize(pad(300), 100);
+    expect(runs).toHaveLength(0);
+  });
+});
+
+describe('strike feedback', () => {
+  it('rings the field in the warning colour as the guess is refused', () => {
+    const s = stage();
+    void playMiss(s, { typed: 'Peru', lamp: 0 });
+    const field = s.pad.querySelector('[data-field]')!.parentElement;
+    const ring = runs.find((run) => run.element === field);
+    expect(ring?.options.delay).toBe(0);
+    expect(keyframes[runs.indexOf(ring!)]!.map((f) => (f as Record<string, unknown>)['--ring'])).toHaveLength(4);
+  });
+});
+
 describe('score reveal', () => {
   it.each([
     { name: 'prompt score', play: playScore, timeline: SCORE },
@@ -257,6 +341,50 @@ describe('score reveal', () => {
     expect(Number(fill?.options.delay) + Number(fill?.options.duration)).toBeLessThanOrEqual(timeline.done);
     await vi.advanceTimersByTimeAsync(timeline.done);
     await expect(result).resolves.toBeUndefined();
+  });
+});
+
+describe('score count', () => {
+  it('rolls the points up to exactly what was rendered, and restores it however it ends', async () => {
+    const s = stage();
+    s.pad.innerHTML = `
+      <div data-score>
+        <p data-score-points><span data-score-amount>+1,000</span> / 1,000</p>
+        <span data-score-progress data-score-from="0.25" style="transform: scaleX(0.4)"></span>
+      </div>`;
+    const amount = s.pad.querySelector<HTMLElement>('[data-score-amount]')!;
+    const result = playScore(s);
+    expect(amount.textContent).toBe('+0');
+    const seen: number[] = [];
+    for (let t = 0; t < SCORE.points + DURATION.count + FRAME; t += FRAME) {
+      await vi.advanceTimersByTimeAsync(FRAME);
+      seen.push(Number(amount.textContent!.replace(/\D/g, '')));
+    }
+    expect(amount.textContent).toBe('+1,000');
+    expect(seen.some((v) => v > 0 && v < 1000)).toBe(true);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeGreaterThanOrEqual(seen[i - 1]!);
+    expect(amount.style.minWidth).toBe('');
+    await vi.advanceTimersByTimeAsync(SCORE.done);
+    await result;
+
+    void playScore(s);
+    expect(amount.textContent).toBe('+0');
+    finishAll('handoff');
+    expect(amount.textContent).toBe('+1,000');
+  });
+
+  it('fills the round bar from its total before this prompt', () => {
+    const s = stage();
+    s.pad.innerHTML = `
+      <div data-score>
+        <p data-score-points><span data-score-amount>+100</span></p>
+        <span data-score-progress data-score-from="0.25" style="transform: scaleX(0.4)"></span>
+      </div>`;
+    void playScore(s);
+    const progress = s.pad.querySelector('[data-score-progress]');
+    const frames = keyframes[runs.findIndex((run) => run.element === progress)]!;
+    expect(frames[0]?.transform).toBe('scaleX(0.25)');
+    expect(frames.at(-1)?.transform).toBe('scaleX(0.4)');
   });
 });
 

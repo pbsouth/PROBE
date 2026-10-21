@@ -91,11 +91,13 @@
 
 /* Pressed: the bevel swaps sides and the content drops one unit down and right. */
 .button:active:not(:disabled),
+.button[data-pressed]:not(:disabled),
 :global([data-force='pressed']) .button {
   --tl: var(--shade);
   --br: var(--lit);
 }
 .button:active:not(:disabled) .content,
+.button[data-pressed]:not(:disabled) .content,
 :global([data-force='pressed']) .button .content {
   transform: translate(var(--px), var(--px));
 }

@@ -1,7 +1,7 @@
 import { forwardRef, useState } from 'react';
 import type { EstimateView, HintView } from '../app/selectors';
 import { formatNumber, niceNumber, sliderValue } from '../game/round';
-import { Button } from '../ui/Button';
+import { Button, pressKey } from '../ui/Button';
 import { Field } from '../ui/Field';
 import { Slider } from '../ui/Slider';
 import { HintLine } from './HintLine';
@@ -69,7 +69,9 @@ export const EstimateDock = forwardRef<HTMLInputElement, EstimateDockProps>(func
         className={styles.form}
         onSubmit={(e) => {
           e.preventDefault();
-          if (view.enabled) onSubmit();
+          if (!view.enabled) return;
+          pressKey(e.currentTarget.querySelector<HTMLElement>('[data-submit]'));
+          onSubmit();
         }}
         data-guess
       >

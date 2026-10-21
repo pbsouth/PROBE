@@ -11,6 +11,8 @@ export interface ModalProps {
   children: ReactNode;
   /** Keys under the glass. Mark the one to focus first with data-autofocus. */
   actions?: ReactNode;
+  /** Open with the page: the veil is already down on the first frame, so the world never shows through first. */
+  veiled?: boolean;
 }
 
 const FOCUSABLE =
@@ -21,7 +23,7 @@ const FOCUSABLE =
  * open, and returns to where it was on close. Escape and the backdrop close
  * it. The app behind is made inert by the caller.
  */
-export function Modal({ title, onClose, children, actions }: ModalProps) {
+export function Modal({ title, onClose, children, actions, veiled = false }: ModalProps) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose);
@@ -65,7 +67,7 @@ export function Modal({ title, onClose, children, actions }: ModalProps) {
 
   return createPortal(
     <div
-      className={styles.backdrop}
+      className={veiled ? `${styles.backdrop} ${styles.veiled}` : styles.backdrop}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

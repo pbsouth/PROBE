@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type CSSProperties } from 'react';
 import type { Toast as ToastState } from '../app/reducer';
 import { HOLD } from '../motion/tokens';
 import { Panel } from '../ui/Panel';
@@ -20,7 +20,7 @@ export function Toast({ toast, onDone }: ToastProps) {
   return (
     <div className={styles.region} role="status" aria-live="polite">
       {toast && (
-        <Panel key={toast.seq} tone="raised" className={styles.toast} data-toast>
+        <Panel key={toast.seq} tone="raised" className={styles.toast} style={{ '--hold': `${HOLD.toast}ms` } as CSSProperties} data-toast>
           {toast.message}
         </Panel>
       )}

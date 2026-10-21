@@ -1,6 +1,6 @@
 import { forwardRef } from 'react';
 import type { GuessFieldView } from '../app/selectors';
-import { Button } from '../ui/Button';
+import { Button, pressKey } from '../ui/Button';
 import { Field } from '../ui/Field';
 import { PixelIcon } from '../ui/PixelArt';
 import styles from './GuessField.module.css';
@@ -23,7 +23,9 @@ export const GuessField = forwardRef<HTMLInputElement, GuessFieldProps>(function
       role="search"
       onSubmit={(e) => {
         e.preventDefault();
-        if (view.enabled) onSubmit();
+        if (!view.enabled) return;
+        pressKey(e.currentTarget.querySelector<HTMLElement>('[data-submit]'));
+        onSubmit();
       }}
       data-guess
     >

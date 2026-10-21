@@ -60,24 +60,30 @@
   color: var(--ink-dim);
 }
 
+/* Reserves the chart's height before it is measured, so nothing below it moves. */
+.plot {
+  min-width: 0;
+  height: calc(var(--px) * 85);
+}
+
+/* Drawn in pixel units (one user unit is one --px): sizes below are in units. */
 .chart {
-  width: 100%;
-  height: auto;
+  display: block;
   overflow: visible;
   shape-rendering: crispEdges;
   font-family: var(--font-ui);
-  letter-spacing: 0;
+  font-size: 8px;
+  letter-spacing: 1px;
 }
 
 .guide {
   stroke: var(--screen-hi);
   stroke-width: 1;
-  stroke-dasharray: 2 5;
+  stroke-dasharray: 1 2;
 }
 
 .axis {
-  stroke: var(--ink-faint);
-  stroke-width: 2;
+  fill: var(--ink-faint);
 }
 
 .bar {
@@ -94,22 +100,19 @@
 
 .you {
   fill: var(--phos);
-  font-size: 20px;
 }
 
 .marker {
   stroke: var(--phos);
   stroke-width: 1;
-  stroke-dasharray: 3 3;
+  stroke-dasharray: 2 2;
 }
 
 .tick {
   fill: var(--ink-dim);
-  font-size: 20px;
 }
 
 .root[data-animate] .bars {
-  transform-origin: 0 132px;
   animation: grow 528ms steps(12, end) both;
 }
 

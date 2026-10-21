@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { ScoreDistribution } from '../components/ScoreDistribution';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
 import { Lamp, type LampState, type LampTone } from '../ui/Lamp';
@@ -20,6 +21,9 @@ const SWATCHES = [
   'ink-bright', 'ink', 'ink-dim', 'ink-faint',
   'phos', 'phos-soft', 'scan', 'scan-soft', 'warn', 'warn-soft', 'ok', 'ok-soft', 'rare', 'rare-soft',
 ];
+
+/** A review fixture for the chart's drawing only; the game shows recorded rounds. */
+const SAMPLE_COUNTS = { 400: 2, 1250: 5, 1900: 9, 2350: 14, 2800: 21, 3300: 17, 3700: 12, 4100: 8, 4650: 4, 5200: 2, 6900: 1 };
 
 /** Dev-only review sheet: every primitive, in every state, at every unit. */
 export function Kit() {
@@ -150,6 +154,14 @@ export function Kit() {
             <Sample label="outcome x2" wide>
               <Stamp text={"Survey\nabandoned"} tone="ink" angle={-7} size={2} />
             </Sample>
+          </Group>
+
+          <Group title="Score chart">
+            {[2800, 6900, 400].map((mine) => (
+              <Sample key={mine} label={`you ${mine}`} wide>
+                <ScoreDistribution scores={{ status: 'ready', counts: SAMPLE_COUNTS }} mine={mine} animate={false} />
+              </Sample>
+            ))}
           </Group>
 
           <Group title="Pixel text">

@@ -26,7 +26,11 @@ export function ScoreCard({ view }: { view: ScoreCardView }) {
           aria-valuemax={view.totalMax}
           aria-valuenow={view.total}
         >
-          <span data-score-progress style={{ transform: `scaleX(${view.total / view.totalMax})` }} />
+          <span
+            data-score-progress
+            data-score-from={(view.total - view.points) / view.totalMax}
+            style={{ transform: `scaleX(${view.total / view.totalMax})` }}
+          />
         </div>
       </div>
       <QuestionHead question={view.question} />

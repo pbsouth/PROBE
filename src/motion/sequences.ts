@@ -106,6 +106,35 @@ function shake(scope: Scope, el: Element | null, delay: number, u: number): void
   );
 }
 
+/** The field's ring blinks twice in `color`: the probe was heard, and this is what it cost. */
+function ringPulse(scope: Scope, field: Element | null, color: string, delay: number, duration: number): void {
+  animate(
+    scope,
+    field,
+    held([{ '--ring': color }, { '--ring': 'transparent' }, { '--ring': color }, { '--ring': 'transparent' }] as Keyframe[]),
+    { duration, delay, fill: 'none' },
+  );
+}
+
+/**
+ * The answered screen wipes off the glass from the bottom up, a few rows a
+ * frame, and stays dark until the next screen replaces it. Only the screen
+ * goes: the glass and casing it sits in stay lit for whatever comes next.
+ */
+function fileOut(scope: Scope, stage: Stage, delay: number): void {
+  const screen = q(stage.pad, '[data-screen]');
+  if (prefersReducedMotion()) {
+    animate(scope, screen, [{ opacity: 1 }, { opacity: 0 }], { duration: REDUCED.PROMPT_OUT, delay, fill: 'forwards' }, { force: true });
+    return;
+  }
+  const u = unitOf();
+  const height = screen?.clientHeight ?? 0;
+  const n = frameCount(DURATION.fileOut);
+  const frames = Array.from({ length: n + 1 }, (_, i) => ({ clipPath: `inset(0 0 ${Math.round((height * i) / n / u) * u}px 0)` }));
+  frames[n] = { clipPath: 'inset(0 0 100% 0)' };
+  animate(scope, screen, held(frames), { duration: DURATION.fileOut, delay, fill: 'forwards' });
+}
+
 /** A lamp that was lit flickers and goes dark on the beat. */
 function lampDies(scope: Scope, lamp: Element | null, delay: number): void {
   const lit = token('--phos');
@@ -431,6 +460,8 @@ export function playMiss(stage: Stage, { typed, lamp }: StrikeInput): Promise<vo
   const u = unitOf();
   const T = MISS;
   const cells = liftLetters(stage, scope, typed, u);
+  // The refusal shows where the player is looking, before the letters even fall.
+  ringPulse(scope, q(stage.pad, '[data-field]')?.parentElement ?? null, token('--warn'), T.shake, DURATION.shake);
   const dock = q(stage.pad, '[data-dock]')?.getBoundingClientRect();
   const floor = dock ? dock.bottom : window.innerHeight;
   cells.forEach((c, i) => {
@@ -526,13 +557,7 @@ export function playNudge(stage: Stage, kind: 'duplicate' | 'ambiguous'): Promis
     fadeIn(scope, hint, REDUCED.DUPLICATE);
     return done(scope, REDUCED.DUPLICATE);
   }
-  const color = token(kind === 'duplicate' ? '--ink-dim' : '--scan');
-  animate(
-    scope,
-    field,
-    held([{ '--ring': color }, { '--ring': 'transparent' }, { '--ring': color }, { '--ring': 'transparent' }] as Keyframe[]),
-    { duration: DUPLICATE.done - FRAME * 2, delay: DUPLICATE.pulse, fill: 'none' },
-  );
+  ringPulse(scope, field, token(kind === 'duplicate' ? '--ink-dim' : '--scan'), DUPLICATE.pulse, DUPLICATE.done - FRAME * 2);
   if (kind === 'duplicate') stage.scene?.react('tilt', DUPLICATE.pulse);
   typeIn(scope, hint, DUPLICATE.pulse);
   return done(scope, DUPLICATE.done);
@@ -589,9 +614,8 @@ export function playCompletion(stage: Stage): Promise<void> {
 /** Each individual prompt simply files its answer and hands over to its card. */
 export function playPromptOut(stage: Stage): Promise<void> {
   const scope = openScope('ending');
-  const duration = prefersReducedMotion() ? REDUCED.PROMPT_OUT : PROMPT_OUT.done;
-  fadeIn(scope, q(stage.pad, '[data-glass]'), duration);
-  return done(scope, duration);
+  fileOut(scope, stage, PROMPT_OUT.dim);
+  return done(scope, prefersReducedMotion() ? REDUCED.PROMPT_OUT : PROMPT_OUT.done);
 }
 
 /** The result panel arriving on the glass. */
@@ -621,6 +645,29 @@ export function playHandoff(stage: Stage, status: Exclude<GameStatus, 'playing'>
   if (status === 'won') holdBack(scope, outcome, T.compact);
   else slam(scope, outcome, T.rows + 5 * stagger + FRAME * 2);
   return scope;
+}
+
+/**
+ * A new screen is on the glass: the casing grows or shrinks to it from
+ * `from` (its last height, CSS px), a few units a frame, rather than jumping.
+ */
+export function playResize(pad: HTMLElement, from: number): void {
+  // Any resize still running ends first, so the target below is the casing's real height.
+  const scope = openScope('casing');
+  const to = pad.offsetHeight;
+  const u = unitOf();
+  if (prefersReducedMotion() || Math.abs(to - from) < u) return;
+  const n = frameCount(DURATION.resize);
+  const frames = Array.from({ length: n + 1 }, (_, i) => {
+    const t = 1 - (1 - i / n) ** 2;
+    return { height: `${Math.round((from + (to - from) * t) / u) * u}px` };
+  });
+  frames[n] = { height: `${to}px` };
+  // The glass may be briefly shorter than its screen: no scrollbar for a frame or two.
+  pad.dataset.resizing = '';
+  onEnd(scope, () => delete pad.dataset.resizing);
+  const handle = animate(scope, pad, held(frames), { duration: DURATION.resize, fill: 'none' });
+  void handle.finished.then(() => scope.finishAll());
 }
 
 /* ------------------------------------------------------------- the round */
@@ -660,7 +707,8 @@ export function playTimeUp(stage: Stage): Promise<void> {
   const clock = q(document, '[data-clock]');
   const rows = qa(pad, '[data-slot]');
   if (prefersReducedMotion()) {
-    animate(scope, q(pad, '[data-glass]'), [{ opacity: 1 }, { opacity: 0.6 }], { duration: REDUCED.TIME_UP, fill: 'forwards' }, { force: true });
+    // The screen, not the glass: the glass outlives this prompt and must not stay dimmed under the score.
+    animate(scope, q(pad, '[data-screen]'), [{ opacity: 1 }, { opacity: 0.6 }], { duration: REDUCED.TIME_UP, fill: 'forwards' }, { force: true });
     return done(scope, REDUCED.TIME_UP);
   }
   const u = unitOf();
@@ -677,6 +725,7 @@ export function playTimeUp(stage: Stage): Promise<void> {
     if (!locked) animate(scope, el, held([{ opacity: 1 }, { opacity: 0.35 }]), { duration: FRAME * 2, delay: TIME_UP.dim, fill: 'forwards' });
   });
   stage.scene?.react('glance', TIME_UP.freeze);
+  fileOut(scope, stage, TIME_UP.fileOut);
   return done(scope, TIME_UP.done);
 }
 
@@ -700,13 +749,47 @@ export function playEstimate(stage: Stage): Promise<void> {
   });
   shake(scope, q(pad, '[data-glass]'), ESTIMATE.stamp + FRAME * 3, u);
   stage.scene?.react('nod', ESTIMATE.stamp);
+  fileOut(scope, stage, ESTIMATE.fileOut);
   return done(scope, ESTIMATE.done);
+}
+
+/**
+ * Rolls a printed number up to the value React rendered, a frame at a time,
+ * slowing into the last few. Only the digits' text node changes, its box is
+ * held at the final width so nothing beside it shuffles, and the end (or a
+ * fast-forward) always restores exactly the rendered text.
+ */
+function countUp(scope: Scope, el: HTMLElement | null, delay: number): void {
+  const digits = el && [...el.childNodes].reverse().find((n): n is Text => n instanceof Text && /\d/.test(n.data));
+  if (!el || !digits) return;
+  const final = digits.data;
+  const figure = /\d[\d,]*/;
+  const value = Number(final.match(figure)?.[0].replace(/,/g, ''));
+  if (!Number.isSafeInteger(value) || value <= 0) return;
+  const { minWidth, textAlign } = el.style;
+  el.style.minWidth = `${el.getBoundingClientRect().width}px`;
+  el.style.textAlign = 'right';
+  const n = frameCount(DURATION.count);
+  const print = (i: number) => {
+    digits.data = final.replace(figure, Math.round(value * (1 - (1 - i / n) ** 3)).toLocaleString('en-US'));
+  };
+  const land = () => {
+    digits.data = final;
+    el.style.minWidth = minWidth;
+    el.style.textAlign = textAlign;
+  };
+  // Hidden until its beat, so it can start from zero now.
+  print(0);
+  for (let i = 1; i < n; i++) after(scope, delay + i * FRAME, () => print(i));
+  after(scope, delay + n * FRAME, land);
+  onEnd(scope, land);
 }
 
 /** A prompt's score card arriving on the glass. */
 function revealScore(scope: Scope, root: ParentNode, at: number): void {
   const amount = q(root, '[data-score-amount]');
   const u = unitOf();
+  countUp(scope, amount, at);
   animate(scope, amount, held([
     { transform: `translateY(${u * 5}px)`, opacity: 0 },
     { transform: `translateY(${-u * 2}px)`, opacity: 1 },
@@ -719,12 +802,18 @@ function revealScore(scope: Scope, root: ParentNode, at: number): void {
     easing: 'steps(4, end)',
     fill: 'none',
   });
+  // The bar grows from what the round had before this score, its lit end on a whole unit every frame.
   const progress = q(root, '[data-score-progress]');
-  animate(scope, progress, [{ transform: 'scaleX(0)' }, { transform: progress?.style.transform || 'scaleX(1)' }], {
-    duration: DURATION.scoreFill,
-    delay: at + DURATION.slam,
-    easing: EASE.out,
+  const to = Number(progress?.style.transform.match(/scaleX\(([\d.]+)\)/)?.[1] ?? 1);
+  const from = Math.min(to, Number(progress?.dataset.scoreFrom ?? 0) || 0);
+  const width = progress?.parentElement?.clientWidth ?? 0;
+  const n = frameCount(DURATION.scoreFill);
+  const fill: Keyframe[] = Array.from({ length: n + 1 }, (_, i) => {
+    const s = from + (to - from) * (1 - (1 - i / n) ** 2);
+    return { transform: `scaleX(${width ? Math.round((s * width) / u) * u / width : s})` };
   });
+  fill[n] = { transform: `scaleX(${to})` };
+  animate(scope, progress, held(fill), { duration: DURATION.scoreFill, delay: at + DURATION.slam });
 }
 
 /** The score appears only once the ending has given the world its last beat. */

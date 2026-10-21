@@ -925,6 +925,11 @@ export class Scene {
       return;
     }
     const A = ARRIVAL;
+    // The landing has the sky to itself. Anything due while the opening popup
+    // was up would otherwise fire the moment the stars are back, mid-descent.
+    const landed = performance.now() + delay + A.done;
+    this.nextMeteor = Math.max(this.nextMeteor, landed + AMBIENT.meteorGap / 2);
+    this.nextFlyby = Math.max(this.nextFlyby, landed + AMBIENT.flybyFirst);
     this.starFade = 0;
     this.planetRise = 1;
     this.saucer.visible = true;

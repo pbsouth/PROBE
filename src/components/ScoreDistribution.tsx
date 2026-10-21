@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { ScoresState } from '../app/useRoundScores';
 import { histogram, standing, totalRounds, type Counts } from '../game/distribution';
 import { ROUND_MAX } from '../game/round';
@@ -13,63 +13,125 @@ export interface ScoreDistributionProps {
   animate?: boolean;
 }
 
-const WIDTH = 320;
-const LEFT = 10;
-const RIGHT = WIDTH - LEFT;
-const TOP = 36;
-const BASE = 132;
-const HEIGHT = 156;
+/*
+  The chart is drawn on the pixel grid: one viewBox unit is one --px, so
+  bars, rules and the 8-unit Tiny5 labels land on whole units at any width.
+  Heights are fixed in units; the width is however many whole units fit.
+*/
+const TOP = 16;
+const BASE = 72;
+const HEIGHT = 85;
+/** Baselines: the "You" label above the bars and the scale under them (Tiny5 ascent is 7). */
+const LABEL_Y = 7;
+const TICK_Y = BASE + 11;
 const MAX_SCORE = ROUND_MAX;
+const BINS = 14;
 const number = (value: number) => value.toLocaleString('en-US');
-const xOf = (score: number) => LEFT + (score / MAX_SCORE) * (RIGHT - LEFT);
+
+/** Whole units across the chart's box, and the unit itself in CSS px. Null until measured. */
+function useGrid(ref: RefObject<HTMLElement | null>): { cols: number; unit: number } | null {
+  const [grid, setGrid] = useState<{ cols: number; unit: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const unit = parseFloat(getComputedStyle(el).getPropertyValue('--px')) || 2;
+      const cols = Math.floor(el.clientWidth / unit);
+      setGrid((prev) => (prev?.cols === cols && prev.unit === unit ? prev : { cols, unit }));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return grid;
+}
+
+let measurer: CanvasRenderingContext2D | null | undefined;
+
+/** A label's width in units: Tiny5 at 8 units has whole-unit advances, plus one unit of tracking between letters. */
+function labelWidth(text: string): number {
+  measurer ??= document.createElement('canvas').getContext('2d');
+  const chars = [...text].length;
+  if (!measurer) return chars * 6;
+  measurer.font = "8px 'Tiny5'";
+  return Math.round(measurer.measureText(text).width) + Math.max(0, chars - 1);
+}
+
+/** Left edge for a label centred on `x`, kept inside the chart. */
+function centred(text: string, x: number, cols: number): number {
+  const w = labelWidth(text);
+  return Math.max(0, Math.min(cols - w, Math.round(x - w / 2)));
+}
 
 /** Actual recorded rounds, never a simulated or fitted population. */
 function Histogram({ counts, mine }: { counts: Counts | null; mine: number | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  const grid = useGrid(box);
+  return (
+    <div ref={box} className={styles.plot}>
+      {grid && grid.cols > BINS * 3 && <Plot cols={grid.cols} unit={grid.unit} counts={counts} mine={mine} />}
+    </div>
+  );
+}
+
+function Plot({ cols, unit, counts, mine }: { cols: number; unit: number; counts: Counts | null; mine: number | null }) {
   const bins = counts ? histogram(counts) : [];
   const max = Math.max(1, ...bins.map((bin) => bin.count));
-  const step = (RIGHT - LEFT) / 14;
+  const left = 0;
+  const right = cols;
+  const edge = (i: number) => left + Math.round((i * (right - left)) / BINS);
+  const xOf = (score: number) => Math.min(right - 1, left + Math.round((score / MAX_SCORE) * (right - left - 1)));
   const youX = mine === null ? null : xOf(mine);
-  const anchor = youX === null || youX > WIDTH - 72 ? 'end' : youX < 72 ? 'start' : 'middle';
+  const youLabel = mine === null ? '' : `You · ${number(mine)}`;
+  const guideY = Math.round((TOP + BASE) / 2);
 
   return (
-    <svg className={styles.chart} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} aria-hidden="true">
-      <path className={styles.guide} d={`M${LEFT} ${TOP + 48}H${RIGHT}`} />
-      <g className={styles.bars}>
+    <svg
+      className={styles.chart}
+      width={cols * unit}
+      height={HEIGHT * unit}
+      viewBox={`0 0 ${cols} ${HEIGHT}`}
+      aria-hidden="true"
+    >
+      <path className={styles.guide} d={`M${left} ${guideY + 0.5}H${right}`} />
+      <g className={styles.bars} style={{ transformOrigin: `0 ${BASE}px` }}>
         {bins.map((bin, i) => {
           if (bin.count === 0) return null;
           const height = Math.max(2, Math.round((bin.count / max) * (BASE - TOP)));
+          const x = edge(i) + 1;
+          const width = edge(i + 1) - edge(i) - 2;
           const isYou = mine !== null && mine >= bin.from && mine <= bin.to;
+          // Inset half a unit, so the one-unit outline covers whole units rather than straddling them.
           return (
             <rect
               key={bin.from}
               className={isYou ? styles.yourBar : styles.bar}
-              x={Math.round(LEFT + i * step + 2)}
-              y={BASE - height}
-              width={Math.round(step) - 4}
-              height={height}
+              x={x + 0.5}
+              y={BASE - height + 0.5}
+              width={width - 1}
+              height={height - 1}
             />
           );
         })}
       </g>
-      <path className={styles.axis} d={`M${LEFT} ${BASE + 1}H${RIGHT}`} />
+      <rect className={styles.axis} x={left} y={BASE} width={right - left} height={1} />
       {youX !== null && (
         <g className={styles.you}>
-          <path className={styles.marker} d={`M${youX} ${TOP - 9}V${BASE + 4}`} />
-          <rect x={youX - 2} y={TOP - 10} width={4} height={4} />
-          <text x={youX} y={TOP - 18} textAnchor={anchor}>You · {number(mine!)}</text>
+          <path className={styles.marker} d={`M${youX + 0.5} ${TOP - 3}V${BASE + 3}`} />
+          <rect x={youX - 1} y={TOP - 6} width={3} height={3} />
+          <text x={centred(youLabel, youX + 0.5, cols)} y={LABEL_Y}>{youLabel}</text>
         </g>
       )}
-      {[0, 3500, MAX_SCORE].map((score) => (
-        <text
-          key={score}
-          className={styles.tick}
-          x={xOf(score)}
-          y={HEIGHT - 3}
-          textAnchor={score === 0 ? 'start' : score === MAX_SCORE ? 'end' : 'middle'}
-        >
-          {number(score)}
-        </text>
-      ))}
+      {[0, MAX_SCORE / 2, MAX_SCORE].map((score) => {
+        const label = number(score);
+        const x = score === 0 ? left : score === MAX_SCORE ? right - labelWidth(label) : centred(label, (left + right) / 2, cols);
+        return (
+          <text key={score} className={styles.tick} x={x} y={TICK_Y}>
+            {label}
+          </text>
+        );
+      })}
     </svg>
   );
 }

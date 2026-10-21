@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CanvasUnavailableError, Scene } from './scene';
 import { MINI_ENGINE, MINI_H, MINI_RIM, MINI_RIM_Y, MINI_W, SAUCER_MINI } from './sprites';
-import { AMBIENT, COMPLETION } from './tokens';
+import { AMBIENT, ARRIVAL, COMPLETION } from './tokens';
 
 const contexts = new Map<HTMLCanvasElement, ReturnType<typeof context>>();
 const scenes: Scene[] = [];
@@ -338,6 +338,22 @@ describe('the night sky', () => {
       expect(m.dur).toBeLessThanOrEqual(AMBIENT.meteor + AMBIENT.meteorSpread);
     }
     expect(new Set(seen.map((m) => m.dir)).size).toBe(2);
+  });
+
+  it('leaves the landing alone, even when the opening popup was up long enough for one to be due', async () => {
+    const { scene } = makeScene();
+    const world = scene as unknown as SkyState;
+    scene.prepareArrival();
+    await vi.advanceTimersByTimeAsync(60_000);
+    scene.arrive();
+    let busy = false;
+    for (let t = 0; t < ARRIVAL.done; t += 100) {
+      await vi.advanceTimersByTimeAsync(100);
+      busy ||= Boolean(world.meteor || world.flyby);
+    }
+    expect(busy).toBe(false);
+    const after = await watchSky(scene, 30_000);
+    expect(after.seen.length).toBeGreaterThan(0);
   });
 
   it('shows none with reduced motion', async () => {

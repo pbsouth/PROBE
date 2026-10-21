@@ -8,6 +8,10 @@
   animation: veilIn var(--motion-enter, 198ms) linear both;
 }
 
+.veiled {
+  animation: none;
+}
+
 .dialog {
   --dw: round(down, min(var(--col-max), 100%), var(--px));
   display: grid;

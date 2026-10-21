@@ -51,6 +51,12 @@ export const DURATION = {
   cinemaRecede: FRAME * 12,
   /** The score's light fills after its digits land. */
   scoreFill: FRAME * 14,
+  /** A score's digits roll up to its value, slowing into the last few. */
+  count: FRAME * 12,
+  /** The casing grows or shrinks to fit the next screen. */
+  resize: FRAME * 5,
+  /** The outgoing screen powers down before the next one prints. */
+  fileOut: FRAME * 5,
 } as const;
 
 /** The prompt clock in the footer. */
@@ -244,8 +250,9 @@ export const COMPLETION = {
 
 /** A prompt is filed without judging the round as a win or a loss. */
 export const PROMPT_OUT = {
+  /** The answered form powers down off the glass. */
   dim: 0,
-  done: UI_MOTION.enter,
+  done: DURATION.fileOut,
 } as const satisfies Timeline;
 
 /** Gave up. Shorter than a loss: nobody needs to watch a saucer leave. From the confirm. */
@@ -297,6 +304,8 @@ export const TIME_UP = {
   freeze: 0,
   /** The rows dim, leaving what was locked. */
   dim: 160,
+  /** The frozen form powers down off the glass. */
+  fileOut: 760 - DURATION.fileOut,
   /** On to the score card. */
   done: 760,
 } as const satisfies Timeline;
@@ -307,6 +316,8 @@ export const ESTIMATE = {
   stamp: 0,
   /** The slider's thumb flashes as it locks. */
   lock: 0,
+  /** The locked readout powers down off the glass. */
+  fileOut: 620 - DURATION.fileOut,
   /** On to the score card. */
   done: 620,
 } as const satisfies Timeline;

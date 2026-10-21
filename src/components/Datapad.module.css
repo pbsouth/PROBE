@@ -63,6 +63,11 @@
   scrollbar-gutter: stable;
 }
 
+/* Set by motion while the casing grows to a new screen. The gutter stays, so nothing reflows. */
+.pad[data-resizing] .scroll {
+  overflow-y: hidden;
+}
+
 .dock {
   display: grid;
   gap: calc(var(--px) * 4);
