@@ -35,7 +35,7 @@ import { SlotRow } from './components/SlotRow';
 import { StrikeLamps } from './components/StrikeLamps';
 import { StatsPanel } from './components/StatsPanel';
 import { Toast } from './components/Toast';
-import { dailyPrompts, dateSeed } from './data/daily';
+import { dailyPrompts, dateSeed, lineupKey } from './data/daily';
 import { newRoundId } from './game/random';
 import { formatNumber, roundTotal, secondsFor, ROUND_SIZE } from './game/round';
 import { dateFromKey, dateKey, dayNumber, isDateKey } from './game/schedule';
@@ -55,12 +55,15 @@ function previewDate(): string | null {
 /** Today's round: the date's seven prompts, resumed from today's save when there is one. */
 function boot(date: string): AppState {
   const now = new Date();
-  const saved = loadDay(date);
+  const prompts = dailyPrompts(date);
+  // A save made for different prompts (the day's lineup changed since) starts over as a new round.
+  const found = loadDay(date);
+  const saved = found?.lineup === lineupKey(prompts) ? found : null;
   return initialState({
     day: dayNumber(dateFromKey(date)),
     seed: dateSeed(date),
     roundId: saved?.roundId ?? newRoundId(),
-    prompts: dailyPrompts(date),
+    prompts,
     saved,
     now: now.getTime(),
   });
@@ -89,8 +92,8 @@ export function App() {
   // Every finished prompt, and the live one's guesses and clock, survive a reload.
   useEffect(() => {
     const { results, live } = savedProgress(state);
-    saveDay({ date: today, roundId: state.roundId, results, live });
-  }, [today, state.roundId, state.results, state.phase, state.deadline, state.draft, state.game]);
+    saveDay({ date: today, lineup: lineupKey(state.prompts), roundId: state.roundId, results, live });
+  }, [today, state.prompts, state.roundId, state.results, state.phase, state.deadline, state.draft, state.game]);
 
   // Midnight: a round not yet begun is swapped for the new day's straight away;
   // one in play is finished first, and its results then offer the new round.

@@ -18,7 +18,7 @@ import { SURVEYS } from './surveys';
 
 export const DAILY: Schedule = SCHEDULE;
 
-/** The first day the scheduler wrote. Days before it were picked by hand, before themes existed. */
+/** Mix rules hold from this day on. Most days before it were picked by hand, before themes existed. */
 export const FIRST_SCHEDULED = '2026-10-31';
 
 /** The survey or estimate a ref ("r12", "e40") names. Throws on one that does not exist. */
@@ -45,6 +45,11 @@ export function candidates(): Candidate[] {
 
 /** A stable seed for a date key, the same on every device. */
 export const dateSeed = stringSeed;
+
+/** A lineup as refs ("e17 r6 ..."): what a save checks it still belongs to. */
+export function lineupKey(prompts: readonly PromptSpec[]): string {
+  return prompts.map((p) => (p.kind === 'rank' ? `r${p.survey.id}` : `e${p.estimate.id}`)).join(' ');
+}
 
 /** The seven prompts for a local date ("YYYY-MM-DD"). */
 export function dailyPrompts(date: string): PromptSpec[] {

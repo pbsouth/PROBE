@@ -161,6 +161,8 @@ export interface SavedLive {
 /** Today's round so far: a reload resumes it, and a finished round stays finished until midnight. */
 export interface SavedDay {
   readonly date: string;
+  /** The day's prompts when it was saved ("r12 e40 ..."). A save for a different lineup starts over. */
+  readonly lineup: string;
   readonly roundId: string;
   /** Each finished prompt's result, checked against the day's prompts when restored. */
   readonly results: readonly unknown[];
@@ -182,9 +184,11 @@ function validatedLive(value: unknown): SavedLive | null {
 
 function validatedDay(value: unknown): SavedDay | null {
   if (!object(value) || !isDateKey(value.date) || !safeId(value.roundId) || !Array.isArray(value.results)) return null;
+  const { lineup } = value;
+  if (typeof lineup !== 'string' || lineup.length > MAX_TEXT * 4 || !/^[re0-9 ]*$/.test(lineup)) return null;
   const live = value.live === null ? null : validatedLive(value.live);
   if (value.live !== null && !live) return null;
-  return { date: value.date, roundId: value.roundId, results: value.results, live };
+  return { date: value.date, lineup, roundId: value.roundId, results: value.results, live };
 }
 
 /** Saves for the most recent dates are kept, so an old tab or a preview never wipes today's. */

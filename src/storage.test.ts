@@ -184,7 +184,7 @@ describe('storage failure recovery', () => {
 });
 
 describe("today's progress", () => {
-  const day = { date: DAY, roundId: 'round-1', results: [{ kind: 'estimate', estimateId: 3, points: 10, guess: 5, answer: 9, ratio: 1.8 }], live: { guesses: ['Russia', 'Peru'], draft: '', deadline: 123 } };
+  const day = { date: DAY, lineup: 'e3 r1 e2 r2 e4 r3 e5', roundId: 'round-1', results: [{ kind: 'estimate', estimateId: 3, points: 10, guess: 5, answer: 9, ratio: 1.8 }], live: { guesses: ['Russia', 'Peru'], draft: '', deadline: 123 } };
 
   it('round-trips and is only ever read back on its own date', () => {
     const { storage, values } = disk();
@@ -213,6 +213,8 @@ describe("today's progress", () => {
   it.each([
     ['a bad date', { ...day, date: '2026-02-30' }],
     ['an unsafe round id', { ...day, roundId: '../x' }],
+    ['no lineup (saved before lineups were kept)', { ...day, lineup: undefined }],
+    ['a lineup that is not prompt refs', { ...day, lineup: '<script>' }],
     ['results that are not a list', { ...day, results: 'all of them' }],
     ['a live prompt without a deadline', { ...day, live: { guesses: [], draft: '' } }],
     ['guesses that are not text', { ...day, live: { ...day.live, guesses: [7] } }],

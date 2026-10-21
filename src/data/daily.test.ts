@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ESTIMATE_PROMPTS, RANK_PROMPTS, ROUND_SIZE, type PromptSpec } from '../game/round';
 import { addDays, dateKey, isDateKey, LAUNCH } from '../game/schedule';
 import { mixProblems } from '../game/scheduler';
-import { candidates, DAILY, dailyPrompts, dateSeed, FIRST_SCHEDULED, resolvePrompt } from './daily';
+import { candidates, DAILY, dailyPrompts, dateSeed, FIRST_SCHEDULED, lineupKey, resolvePrompt } from './daily';
 
 const idOf = (p: PromptSpec) => (p.kind === 'rank' ? `rank:${p.survey.id}` : `estimate:${p.estimate.id}`);
 
@@ -60,6 +60,13 @@ describe('an unwritten day', () => {
     expect(dateSeed('2026-10-20')).toBe(dateSeed('2026-10-20'));
     expect(dateSeed('2026-10-20')).not.toBe(dateSeed('2026-10-21'));
     expect(Number.isInteger(dateSeed('2026-10-20'))).toBe(true);
+  });
+});
+
+describe('lineupKey', () => {
+  it('names a written day by its refs, and tells days apart', () => {
+    for (const [date, refs] of Object.entries(DAILY)) expect(lineupKey(dailyPrompts(date))).toBe(refs.join(' '));
+    expect(lineupKey(dailyPrompts('2031-02-14'))).not.toBe(lineupKey(dailyPrompts('2031-02-15')));
   });
 });
 
