@@ -42,6 +42,19 @@
   padding: var(--px);
 }
 
+/*
+  ...but not on the floor: a stretch of ground under it lifts it toward the
+  middle of the screen. Taller screens get more lift; a short one (where the
+  pad would cover the landing site) gets none. The lift gives way first when
+  a tall card needs the room.
+*/
+.main::after {
+  content: '';
+  flex: 0 100 clamp(0px, (100vh - 640px) / 2, calc(var(--px) * 56));
+  flex-basis: clamp(0px, (100dvh - 640px) / 2, calc(var(--px) * 56));
+  min-height: 0;
+}
+
 /* Before the saucer has landed there is no pad to show. */
 .waiting {
   visibility: hidden;
@@ -96,5 +109,10 @@
 }
 
 :global(html[data-keyboard]) .column > header {
+  display: none;
+}
+
+/* The field sits right on the keyboard. */
+:global(html[data-keyboard]) .main::after {
   display: none;
 }
