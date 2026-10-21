@@ -73,5 +73,5 @@ export function syncPendingRounds(): Promise<StoredRound[]> {
 /** Preview/dev sessions must never populate the real distribution. */
 export function canSubmitScores(): boolean {
   return import.meta.env.PROD && typeof location !== 'undefined'
-    && ['probe-ee546.web.app', 'probe-ee546.firebaseapp.com'].includes(location.hostname);
+    && ['probedaily.com', 'probe-ee546.web.app', 'probe-ee546.firebaseapp.com'].includes(location.hostname);
 }

@@ -4,7 +4,6 @@ import type { ResultsRow, RoundResultsView } from '../app/selectors';
 import { formatCountdown, msUntilMidnight } from '../game/schedule';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
-import { TipSupport } from './TipSupport';
 import styles from './RoundResults.module.css';
 
 /** The whole round, in the order played: each prompt's points, opening to its detail; then the total. */
@@ -37,7 +36,6 @@ export function RoundResults({ view, distribution }: { view: RoundResultsView; d
           <Row key={row.index} row={row} open={open === row.index} onToggle={() => setOpen(open === row.index ? null : row.index)} />
         ))}
       </ol>
-      <TipSupport />
     </div>
   );
 }

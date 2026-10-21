@@ -12,7 +12,7 @@ PROBE is one seven-prompt round a day: everyone on the same local date plays the
 - A Firestore batch atomically creates `roundReceipts/{id}` (`uid`, `date`, `score`) and increments `s{score}` in `distributions/{date}`. Receipts are immutable and readable only by their owner. Rules reject extra writes, invalid scores or dates, increments on another date's distribution, and increments without a new matching receipt.
 - A failed response is retried with the same ID. Only a matching server receipt can acknowledge an already-committed request; permission or network errors remain pending.
 - Stats opening, reconnecting, and a completed round retry the outbox. Blocked browser storage falls back to memory for the current session.
-- Development and local production previews only read shared counts. Submissions are enabled on the two existing Firebase production hostnames in `canSubmitScores()`.
+- Development and local production previews only read shared counts. Submissions are enabled on the production hostnames in `canSubmitScores()`: `probedaily.com` and the two Firebase hostnames. A new domain must be added there, or its players' rounds stay queued and never rank.
 
 The aggregate starts empty; no historical scores or sample population are invented. Both the header Statistics dialog and final results use the same chart. Private receipts validate submission format and deduplicate writes; scores remain reported by the game client.
 

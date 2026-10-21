@@ -250,13 +250,13 @@ describe('syncPendingRounds', () => {
 });
 
 describe('canSubmitScores', () => {
-  it.each(['probe-ee546.web.app', 'probe-ee546.firebaseapp.com'])('permits production results on %s', (hostname) => {
+  it.each(['probedaily.com', 'probe-ee546.web.app', 'probe-ee546.firebaseapp.com'])('permits production results on %s', (hostname) => {
     vi.stubEnv('PROD', true);
     vi.stubGlobal('location', { hostname });
     expect(canSubmitScores()).toBe(true);
   });
 
-  it.each(['localhost', '127.0.0.1', 'preview.web.app', 'probe-ee546.web.app.example.com'])('never adds preview/test scores from %s', (hostname) => {
+  it.each(['localhost', '127.0.0.1', 'preview.web.app', 'probe-ee546.web.app.example.com', 'probedaily.com.example.com'])('never adds preview/test scores from %s', (hostname) => {
     vi.stubEnv('PROD', true);
     vi.stubGlobal('location', { hostname });
     expect(canSubmitScores()).toBe(false);

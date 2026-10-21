@@ -8,7 +8,7 @@ import styles from './TipSupport.module.css';
 const TIP_PAYMENT_LINK = 'https://buy.stripe.com/6oU00icoJbAB4NsdAh0RG03';
 const TEST_CHECKOUT = new URL(TIP_PAYMENT_LINK).pathname.startsWith('/test_');
 
-/** Shared by the round results and the header's support dialog. */
+/** The header's support dialog; the round results no longer carry it. */
 export function TipSupport({ inDialog = false }: { inDialog?: boolean }) {
   const id = useId();
   const titleId = `${id}-title`;
