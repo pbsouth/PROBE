@@ -93,7 +93,7 @@ export function ScoreDistribution({ scores, mine, onRetry, animate = true }: Sco
       : rounds === 0
         ? 'No completed rounds yet.'
         : place?.beat === null
-          ? 'First round recorded.'
+          ? ''
           : mine === null
             ? 'Finish a round to see your place.'
             : place
@@ -104,7 +104,7 @@ export function ScoreDistribution({ scores, mine, onRetry, animate = true }: Sco
     <section
       className={styles.root}
       aria-label="Score distribution"
-      aria-describedby={id}
+      aria-describedby={message ? id : undefined}
       aria-busy={scores.status === 'loading'}
       data-loading={scores.status === 'loading' ? '' : undefined}
       data-animate={animate ? '' : undefined}
@@ -117,10 +117,12 @@ export function ScoreDistribution({ scores, mine, onRetry, animate = true }: Sco
           </div>
         ))}
       </dl>
-      <div className={styles.status}>
-        <p id={id} className={styles.caption} role="status">{message}</p>
-        {scores.status === 'error' && onRetry && <Button small onClick={onRetry}>Retry</Button>}
-      </div>
+      {message && (
+        <div className={styles.status}>
+          <p id={id} className={styles.caption} role="status">{message}</p>
+          {scores.status === 'error' && onRetry && <Button small onClick={onRetry}>Retry</Button>}
+        </div>
+      )}
       <Histogram counts={counts} mine={mine} />
       <p className="visually-hidden">
         {mine !== null && `Your score: ${number(mine)} out of ${number(MAX_SCORE)}. `}
