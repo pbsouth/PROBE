@@ -13,6 +13,7 @@
 
 .wordmark {
   display: flex;
+  flex: none;
   color: var(--phos);
   --shadow: var(--phos-soft);
 }
@@ -20,6 +21,7 @@
 .day {
   color: var(--ink-dim);
   letter-spacing: var(--track-ui);
+  white-space: nowrap;
 }
 
 /* RANK or ESTIMATE over the prompt's place in the round. */
@@ -40,8 +42,23 @@
 
 .actions {
   display: flex;
+  flex: none;
   gap: calc(var(--px) * 4);
   margin-left: auto;
+}
+
+/* Keep the full-size menu keys beside the wordmark on the narrowest phones. */
+@media (max-width: 359px) {
+  .bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: calc(var(--px) * 4);
+    row-gap: calc(var(--px) * 2);
+  }
+
+  .wordmark { grid-column: 1; grid-row: 1; }
+  .day { grid-column: 1; grid-row: 2; }
+  .actions { grid-column: 2; grid-row: 1 / span 2; }
 }
 
 .mission {

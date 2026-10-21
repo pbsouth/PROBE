@@ -35,6 +35,7 @@ import { SlotRow } from './components/SlotRow';
 import { StrikeLamps } from './components/StrikeLamps';
 import { StatsPanel } from './components/StatsPanel';
 import { Toast } from './components/Toast';
+import { TipDialog } from './components/TipSupport';
 import { dailyPrompts, dateSeed, lineupKey } from './data/daily';
 import { newRoundId } from './game/random';
 import { formatNumber, roundTotal, secondsFor, ROUND_SIZE } from './game/round';
@@ -236,6 +237,7 @@ export function App() {
             progress={opening ? undefined : { current: state.index + 1, total: ROUND_SIZE, complete: state.phase === 'results' || cinematic }}
             onHowTo={() => dispatch({ type: 'openDialog', dialog: 'howto' })}
             onStats={cinematic ? undefined : () => dispatch({ type: 'openDialog', dialog: 'stats' })}
+            onTip={cinematic ? undefined : () => dispatch({ type: 'openDialog', dialog: 'tip' })}
           />
 
           <main className={state.phase === 'welcome' ? `${styles.main} ${styles.waiting}` : styles.main}>
@@ -261,6 +263,7 @@ export function App() {
       {state.phase === 'welcome' && <OpeningDialog resuming={resuming} onOk={() => dispatch({ type: 'welcomeDone' })} />}
       {state.dialog === 'howto' && <HowToPlay onClose={closeDialog} />}
       {state.dialog === 'stats' && <StatsPanel scores={shared.scores} mine={shared.mine} onClose={closeDialog} onRetry={shared.retry} />}
+      {state.dialog === 'tip' && <TipDialog onClose={closeDialog} />}
     </>
   );
 }

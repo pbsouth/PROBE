@@ -11,10 +11,11 @@ export interface HeaderProps {
   onHowTo: () => void;
   /** Keys shown only when given. */
   onStats?: () => void;
+  onTip?: () => void;
   onShare?: () => void;
 }
 
-export function Header({ day, label, progress, onHowTo, onStats, onShare }: HeaderProps) {
+export function Header({ day, label, progress, onHowTo, onStats, onTip, onShare }: HeaderProps) {
   return (
     <header className={styles.header}>
       <div className={styles.bar}>
@@ -36,6 +37,11 @@ export function Header({ day, label, progress, onHowTo, onStats, onShare }: Head
           {onStats && (
             <Button icon aria-label="Statistics" onClick={onStats}>
               <PixelIcon name="stats" />
+            </Button>
+          )}
+          {onTip && (
+            <Button icon aria-label="Support PROBE" aria-haspopup="dialog" onClick={onTip}>
+              <PixelIcon name="heart" />
             </Button>
           )}
         </nav>

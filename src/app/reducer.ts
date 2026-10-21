@@ -42,7 +42,7 @@ import type { SavedLive } from '../storage';
 
 export type Phase = 'welcome' | 'arrival' | 'ready' | 'intro' | 'prompt' | 'ending' | 'score' | 'finish' | 'results';
 
-export type Dialog = 'howto' | 'stats';
+export type Dialog = 'howto' | 'stats' | 'tip';
 
 /** The latest judged rank guess, numbered so the UI can react to each one exactly once. */
 export interface LastGuess {

@@ -1,10 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { Dialog } from '../app/reducer';
 import type { ResultsRow, RoundResultsView } from '../app/selectors';
 import { Datapad } from '../components/Datapad';
 import { Header } from '../components/Header';
 import { HowToPlay } from '../components/HowToPlay';
 import { RoundResults } from '../components/RoundResults';
 import { SceneLayer } from '../components/SceneLayer';
+import { StatsPanel } from '../components/StatsPanel';
+import { TipDialog } from '../components/TipSupport';
 import { dailyPrompts } from '../data/daily';
 import { closeness, estimateScore, formatNumber, ROUND_MAX, ROUND_SIZE } from '../game/round';
 import type { Rank } from '../game/types';
@@ -34,7 +37,7 @@ const view: RoundResultsView = { rows, total: rows.reduce((sum, row) => sum + ro
 
 /** An isolated local preview of the production results and Stripe tip link. */
 export function TippingPreview() {
-  const [help, setHelp] = useState(false);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
   const appRef = useRef<HTMLDivElement>(null);
   const padRef = useRef<HTMLElement>(null);
   const sceneRef = useRef<Scene | null>(null);
@@ -49,8 +52,8 @@ export function TippingPreview() {
   }, []);
 
   useLayoutEffect(() => {
-    if (appRef.current) appRef.current.inert = help;
-  }, [help]);
+    if (appRef.current) appRef.current.inert = dialog !== null;
+  }, [dialog]);
 
   return (
     <>
@@ -58,7 +61,8 @@ export function TippingPreview() {
         <SceneLayer seed={1} sceneRef={sceneRef} padRef={padRef} />
         <div className={styles.column}>
           <Header day={1} label={{ kind: 'Round', position: `${ROUND_SIZE} / ${ROUND_SIZE}` }}
-            progress={{ current: ROUND_SIZE, total: ROUND_SIZE, complete: true }} onHowTo={() => setHelp(true)} />
+            progress={{ current: ROUND_SIZE, total: ROUND_SIZE, complete: true }}
+            onHowTo={() => setDialog('howto')} onStats={() => setDialog('stats')} onTip={() => setDialog('tip')} />
           <main className={styles.main}>
             <Datapad ref={padRef} lamps={['dim', 'dim', 'dim']} screenKey="tipping-preview"
               glass={<RoundResults view={view} />}
@@ -69,7 +73,9 @@ export function TippingPreview() {
           </footer>
         </div>
       </div>
-      {help && <HowToPlay onClose={() => setHelp(false)} />}
+      {dialog === 'howto' && <HowToPlay onClose={() => setDialog(null)} />}
+      {dialog === 'stats' && <StatsPanel scores={{ status: 'ready', counts: {} }} mine={null} onClose={() => setDialog(null)} />}
+      {dialog === 'tip' && <TipDialog onClose={() => setDialog(null)} />}
     </>
   );
 }

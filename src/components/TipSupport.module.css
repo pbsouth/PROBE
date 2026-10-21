@@ -1,0 +1,55 @@
+.support {
+  display: grid;
+  justify-items: start;
+  gap: calc(var(--px) * 4);
+  padding-block: calc(var(--px) * 6) calc(var(--px) * 2);
+  border-top: var(--px) solid var(--ink-faint);
+}
+
+.supportTitle {
+  color: var(--ink-bright);
+  font-size: var(--fs-ui);
+  font-weight: 400;
+  line-height: var(--lh-ui);
+}
+
+.supportCopy {
+  color: var(--ink);
+  line-height: calc(var(--px) * 11);
+}
+
+.learnMoreLink {
+  color: var(--phos);
+  text-decoration: underline;
+  text-decoration-thickness: var(--px);
+  text-underline-offset: var(--px);
+}
+
+@media (hover: hover) {
+  .learnMoreLink:hover {
+    color: var(--phos-hover);
+  }
+}
+
+.tipLink {
+  min-height: calc(var(--px) * 22);
+  text-decoration: none;
+}
+
+.testNote {
+  color: var(--ink-dim);
+  line-height: calc(var(--px) * 11);
+}
+
+.inDialog {
+  padding-block: calc(var(--px) * 2);
+  border-top: 0;
+  gap: calc(var(--px) * 6);
+}
+
+.inDialog .supportTitle {
+  color: var(--phos);
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text-loose);
+}
