@@ -5,7 +5,7 @@ import { Modal } from './Modal';
 import styles from './TipSupport.module.css';
 
 // Stripe collects tips; PROBE sends the Junglekeepers donations manually.
-const TIP_PAYMENT_LINK = 'https://buy.stripe.com/3cI00i60l7kl4NsfIp0RG02';
+const TIP_PAYMENT_LINK = 'https://buy.stripe.com/6oU00icoJbAB4NsdAh0RG03';
 const TEST_CHECKOUT = new URL(TIP_PAYMENT_LINK).pathname.startsWith('/test_');
 
 /** Shared by the round results and the header's support dialog. */

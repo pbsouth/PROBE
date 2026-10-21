@@ -1,5 +1,6 @@
 import { Button } from '../ui/Button';
 import { PixelIcon, PixelText } from '../ui/PixelArt';
+import type { IconName } from '../ui/icons';
 import styles from './Header.module.css';
 
 export interface HeaderProps {
@@ -12,10 +13,11 @@ export interface HeaderProps {
   /** Keys shown only when given. */
   onStats?: () => void;
   onTip?: () => void;
+  tipIcon?: IconName;
   onShare?: () => void;
 }
 
-export function Header({ day, label, progress, onHowTo, onStats, onTip, onShare }: HeaderProps) {
+export function Header({ day, label, progress, onHowTo, onStats, onTip, tipIcon = 'gift', onShare }: HeaderProps) {
   return (
     <header className={styles.header}>
       <div className={styles.bar}>
@@ -41,7 +43,7 @@ export function Header({ day, label, progress, onHowTo, onStats, onTip, onShare 
           )}
           {onTip && (
             <Button icon aria-label="Support PROBE" aria-haspopup="dialog" onClick={onTip}>
-              <PixelIcon name="heart" />
+              <PixelIcon name={tipIcon} className={styles.tipIcon} />
             </Button>
           )}
         </nav>

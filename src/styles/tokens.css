@@ -21,6 +21,7 @@
   warn-*     Strikes, and anything that costs the player.
   ok-*       A locked, verified slot.
   rare-*     Rank 1 only. Used nowhere else, so it stays special.
+  tip-*      Warm yellow for the support gift icon.
 
   Every lit colour has a -soft variant (the unlit or dim state) and, where it
   glows, a -glow variant: a flat translucent band drawn around the lit thing.
@@ -85,6 +86,9 @@
   --rare-soft: #7a5918;
   --rare-glow: rgb(255 196 61 / 0.25);
   --rare-hi: #ffe6a8;
+
+  --tip: #ffe39a;
+  --tip-hover: #fff1c2;
 
   /*
     TYPE

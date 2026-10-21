@@ -47,6 +47,16 @@
   margin-left: auto;
 }
 
+.tipIcon {
+  color: var(--tip);
+}
+
+@media (hover: hover) {
+  .actions button:hover .tipIcon {
+    color: var(--tip-hover);
+  }
+}
+
 /* Keep the full-size menu keys beside the wordmark on the narrowest phones. */
 @media (max-width: 359px) {
   .bar {

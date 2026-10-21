@@ -34,6 +34,14 @@ if (import.meta.env.DEV && location.pathname.replace(/\/+$/, '') === '/dev/kit')
       </StrictMode>,
     ),
   );
+} else if (import.meta.env.DEV && location.pathname.replace(/\/+$/, '') === '/dev/tip-icons') {
+  void import('./dev/TipIcons').then(({ TipIcons }) =>
+    root.render(
+      <StrictMode>
+        <TipIcons />
+      </StrictMode>,
+    ),
+  );
 } else {
   root.render(
     <StrictMode>
