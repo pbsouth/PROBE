@@ -23,19 +23,23 @@ export function TipSupport({ inDialog = false }: { inDialog?: boolean }) {
           Learn more here<span className="visually-hidden"> about Junglekeepers (opens in a new tab)</span>
         </a>.
       </p>
-      <a
-        className={cx(buttonStyles.button, inDialog ? buttonStyles.phos : buttonStyles.pad, buttonStyles.small, styles.tipLink)}
-        href={TIP_PAYMENT_LINK}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-describedby={TEST_CHECKOUT ? `${disclosureId} ${testId}` : disclosureId}
-        data-tip-link
-      >
-        <span className={buttonStyles.content}>
-          Tip PROBE<span className="visually-hidden"> (opens in a new tab)</span>
-        </span>
-      </a>
-      {TEST_CHECKOUT && <p id={testId} className={styles.testNote}>Test checkout. No real payment.</p>}
+      {inDialog && (
+        <>
+          <a
+            className={cx(buttonStyles.button, buttonStyles.phos, buttonStyles.small, styles.tipLink)}
+            href={TIP_PAYMENT_LINK}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-describedby={TEST_CHECKOUT ? `${disclosureId} ${testId}` : disclosureId}
+            data-tip-link
+          >
+            <span className={buttonStyles.content}>
+              Tip PROBE<span className="visually-hidden"> (opens in a new tab)</span>
+            </span>
+          </a>
+          {TEST_CHECKOUT && <p id={testId} className={styles.testNote}>Test checkout. No real payment.</p>}
+        </>
+      )}
     </section>
   );
 }
