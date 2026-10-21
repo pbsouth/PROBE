@@ -9,7 +9,7 @@
  * Re-trying a misplaced item in a different slot is a new guess: that is the
  * point of the higher/lower hint.
  */
-import { guessKey, matchGuess, type Lexicon } from './match';
+import { guessKey, matchGuess, type Lexicon, type MatchResult } from './match';
 import {
   MAX_STRIKES,
   RANKS,
@@ -74,7 +74,11 @@ export function guess(state: GameState, survey: Survey, text: string, lexicon: L
   const rank = state.selectedRank;
   if (rank === null) return { state, outcome: { kind: 'ignored', reason: 'no-rank' } };
 
-  const match = matchGuess(text, survey, lexicon);
+  return applyMatch(state, rank, text, matchGuess(text, survey, lexicon));
+}
+
+/** Applies one resolved spelling without running the matcher again. */
+function applyMatch(state: GameState, rank: Rank, text: string, match: MatchResult): GuessResult {
   if (match.kind === 'empty') return { state, outcome: { kind: 'ignored', reason: 'empty' } };
   if (match.kind === 'ambiguous') {
     return { state, outcome: { kind: 'ignored', reason: 'ambiguous', candidates: match.names } };
@@ -132,15 +136,16 @@ export function guess(state: GameState, survey: Survey, text: string, lexicon: L
 /**
  * The single-search-bar rule: there is no slot to choose. An item on the list
  * drops straight into its own slot; anything else is a miss. Locks, strikes,
- * duplicates and spelling all go through `guess` unchanged, so this can never
+ * duplicates and spelling use the same rules as `guess`, so this can never
  * produce a misplaced outcome. Selection is not used and stays null.
  */
 export function guessAnywhere(state: GameState, survey: Survey, text: string, lexicon: Lexicon): GuessResult {
-  if (isFinished(state)) return guess(state, survey, text, lexicon);
+  if (survey.id !== state.surveyId || isFinished(state)) return guess(state, survey, text, lexicon);
   const match = matchGuess(text, survey, lexicon);
   // Aim the guess at the item's own slot, or at any open slot for a miss.
   const aim = match.kind === 'item' ? ((match.index + 1) as Rank) : lowestEmptyRank(state.slots);
-  const r = guess({ ...state, selectedRank: aim }, survey, text, lexicon);
+  if (aim === null) return { state, outcome: { kind: 'ignored', reason: 'no-rank' } };
+  const r = applyMatch({ ...state, selectedRank: aim }, aim, text, match);
   if (r.outcome.kind === 'ignored') return { state, outcome: r.outcome };
   return { state: { ...r.state, selectedRank: null }, outcome: r.outcome };
 }

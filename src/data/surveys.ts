@@ -1,5 +1,5 @@
 /**
- * The survey lineup, in the order the days serve them. Ids are permanent:
+ * The rank prompt catalog; data/daily.ts selects each day's lineup. Ids are permanent:
  * saved games and stats refer to them, so never renumber or reuse one.
  * Each survey states its measure in the qualifier and cites a source a
  * reviewer can check. Common spellings of an item usually live in the

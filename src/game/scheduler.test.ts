@@ -83,6 +83,20 @@ describe('extendSchedule', () => {
     expect(() => extendSchedule({ schedule: {}, pool: pool(2), days: 1 })).toThrow(/start date/);
   });
 
+  it('refuses a range that reaches a written day after its start', () => {
+    const written = { '2026-11-01': ['r0', 'r1', 'r2', 'e0', 'e1', 'e2', 'e3'] };
+    expect(() => extendSchedule({ schedule: written, pool: pool(4), days: 2, from: '2026-10-31' })).toThrow(/2026-11-01 is already scheduled/);
+    expect(written['2026-11-01']).toEqual(['r0', 'r1', 'r2', 'e0', 'e1', 'e2', 'e3']);
+  });
+
+  it.each([0, -1, 1.5, NaN, Infinity])('refuses an invalid day count: %s', (days) => {
+    expect(() => extendSchedule({ schedule: start, pool: pool(2), days })).toThrow(/days must be/);
+  });
+
+  it.each(['', '2026-02-29', '2026-13-01', '2026-1-01', 'tomorrow'])('refuses an invalid start date: %s', (from) => {
+    expect(() => extendSchedule({ schedule: {}, pool: pool(2), days: 1, from })).toThrow(/valid date/);
+  });
+
   it('says how much is left when the pool runs dry', () => {
     expect(() => extendSchedule({ schedule: start, pool: pool(3), days: 4 })).toThrow(/no good mix left for 2026-11-03 \(0 rank prompts and 0 estimates unplayed\)/);
   });

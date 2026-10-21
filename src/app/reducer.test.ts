@@ -3,6 +3,7 @@ import { ESTIMATES } from '../data/estimates';
 import { SURVEYS } from '../data/surveys';
 import { estimateScore, type PromptSpec } from '../game/round';
 import type { Estimate, Survey } from '../game/types';
+import { loadDay, saveDay, type StoragePort } from '../storage';
 import { currentPrompt, initialState, reducer, restoreResults, savedProgress, type Action, type AppState } from './reducer';
 
 const LAND = SURVEYS[0] as Survey; // Russia, China, United States, Canada, Brazil
@@ -329,6 +330,43 @@ describe('saving and resuming the day', () => {
     expect(restoreResults(LINEUP, [saved.results[0], { ...saved.results[1], guess: -4 }])).toEqual([s.results[0]]);
     expect(restoreResults(LINEUP, [{ ...saved.results[0], slots: ['Peru', null, null, null, null] }])).toEqual([]);
     expect(restoreResults(LINEUP, [null, 'junk'])).toEqual([]);
+  });
+
+  it('does not apply a later live prompt to a damaged result in the saved prefix', () => {
+    const first = run(start(), [...probe('Russia'), { type: 'timeUp' }]);
+    const saved = {
+      results: [null],
+      live: { guesses: [], draft: '88', deadline: T0 + 30_000 },
+    };
+    for (const now of [T0, T0 + 60_000]) {
+      expect(resume(saved, now)).toMatchObject({ phase: 'welcome', index: 0, results: [], deadline: null, draft: '' });
+      // Keep valid earlier results, but do not use a later prompt's guesses or deadline.
+      expect(resume({ ...saved, results: [first.results[0], null] }, now)).toMatchObject({
+        phase: 'welcome', index: 1, results: first.results, deadline: null, draft: '',
+      });
+    }
+  });
+
+  it('keeps saving live progress after more than 200 free repeat guesses', () => {
+    let state = run(start(), probe('Russia'));
+    for (let i = 0; i < 205; i++) state = run(state, probe('Russia'));
+    state = run(state, [...probe('Canada'), ...probe('Peru')]);
+    const values = new Map<string, string>();
+    const storage: StoragePort = {
+      getItem: (key) => values.get(key) ?? null,
+      setItem: (key, value) => { values.set(key, value); },
+    };
+    saveDay({ date: '2026-10-21', lineup: 'r1', roundId: 'today', ...savedProgress(state) }, storage);
+    const saved = loadDay('2026-10-21', storage);
+    expect(saved).not.toBeNull();
+    const back = initialState({ day: 1, seed: 9, prompts: LINEUP, saved, now: T0 + 20_000 });
+    expect(back).toMatchObject({ phase: 'prompt', deadline: state.deadline, results: [] });
+    expect(back.game?.slots).toEqual(state.game?.slots);
+    expect(back.game?.strikes.map((strike) => strike.kind)).toEqual(state.game?.strikes.map((strike) => strike.kind));
+    // Repeats remain free after restore as well.
+    const repeat = run(back, probe('Russia'));
+    expect(repeat.last?.outcome.kind).toBe('duplicate');
+    expect(repeat.game?.strikes).toEqual(back.game?.strikes);
   });
 });
 

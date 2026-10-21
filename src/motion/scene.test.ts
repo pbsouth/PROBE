@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Scene } from './scene';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { CanvasUnavailableError, Scene } from './scene';
 import { MINI_ENGINE, MINI_H, MINI_RIM, MINI_RIM_Y, MINI_W, SAUCER_MINI } from './sprites';
 import { AMBIENT, COMPLETION } from './tokens';
 
 const contexts = new Map<HTMLCanvasElement, ReturnType<typeof context>>();
 const scenes: Scene[] = [];
+const palette = readFileSync('src/styles/tokens.css', 'utf8');
 
 function context() {
   return {
@@ -16,10 +19,10 @@ function context() {
   };
 }
 
-function makeScene() {
+function makeScene(seed = 1) {
   const back = document.createElement('canvas');
   const front = document.createElement('canvas');
-  const scene = new Scene(back, front, 1);
+  const scene = new Scene(back, front, seed);
   scenes.push(scene);
   return { scene, back: contexts.get(back)!, front: contexts.get(front)! };
 }
@@ -82,6 +85,75 @@ afterEach(() => {
 });
 
 describe('scene rendering', () => {
+  it.each([0, 1, 2, 3])('rejects unavailable canvas context %i before starting work', (missing) => {
+    const back = document.createElement('canvas');
+    const front = document.createElement('canvas');
+    let contextIndex = 0;
+    const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation((() =>
+      contextIndex++ === missing ? null : context()
+    ) as unknown as HTMLCanvasElement['getContext']);
+    const resize = vi.spyOn(Scene.prototype, 'resize');
+    const documentListener = vi.spyOn(document, 'addEventListener');
+    const canvasListener = vi.spyOn(HTMLCanvasElement.prototype, 'addEventListener');
+
+    expect(() => scenes.push(new Scene(back, front, 1))).toThrowError(CanvasUnavailableError);
+
+    expect(getContext).toHaveBeenCalledTimes(4);
+    expect(resize).not.toHaveBeenCalled();
+    expect(documentListener.mock.calls.some(([event]) => event === 'visibilitychange')).toBe(false);
+    expect(canvasListener.mock.calls.some(([event]) => event === 'contextrestored')).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('preserves the seeded scene pixels at its settled layout', () => {
+    const previousStyle = document.documentElement.getAttribute('style');
+    vi.stubGlobal('innerWidth', 1024);
+    vi.stubGlobal('innerHeight', 768);
+    vi.stubGlobal('devicePixelRatio', 1);
+    document.documentElement.style.setProperty('--px', '2px');
+    for (const [, name, value] of palette.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|rgb\([^;]+\))\s*;/g)) {
+      document.documentElement.style.setProperty(name!, value!);
+    }
+    try {
+      const fingerprints = [0, 42, 0xffffffff].map((seed) => {
+        const { scene } = makeScene(seed);
+        scene.setReduced(true);
+        scene.setLayout(new DOMRect(400, 200, 400, 500), new DOMRect(400, 30, 400, 100));
+        scene.settle();
+        scene.paint();
+        const { back } = scene as unknown as { back: ImageData };
+        expect(new Set(new Uint32Array(back.data.buffer)).size).toBeGreaterThan(10);
+        return { seed, width: back.width, height: back.height, pixels: createHash('sha256').update(back.data).digest('hex') };
+      });
+      expect(new Set(fingerprints.map((item) => item.pixels)).size).toBe(3);
+      expect(fingerprints).toMatchInlineSnapshot(`
+        [
+          {
+            "height": 384,
+            "pixels": "af26630473da135cd61731f3029a3043d3b717f2a166358c789e81776a08a650",
+            "seed": 0,
+            "width": 512,
+          },
+          {
+            "height": 384,
+            "pixels": "748891c74ba220293ffa0235ad15188920fd1c70d0bb79fbdac00201acd940de",
+            "seed": 42,
+            "width": 512,
+          },
+          {
+            "height": 384,
+            "pixels": "2bc9c14791d53c85e5ec20fc882c068d54569cb50f97c001a7176e735583039e",
+            "seed": 4294967295,
+            "width": 512,
+          },
+        ]
+      `);
+    } finally {
+      if (previousStyle === null) document.documentElement.removeAttribute('style');
+      else document.documentElement.setAttribute('style', previousStyle);
+    }
+  });
+
   it('sleeps completely when reduced motion is still and wakes for a lamp change', async () => {
     const { scene, back, front } = makeScene();
     scene.setReduced(true);

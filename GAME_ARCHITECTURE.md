@@ -1,0 +1,294 @@
+# PROBE: game architecture and developer guide
+
+This document describes the implementation in this repository. PROBE is a daily, single-player browser game: a visiting alien surveys the player's knowledge of Earth. The pixel-art world, datapad, stepped animations, and text are part of the game experience. Refactors must preserve them along with the rules and saved-data formats.
+
+## 1. Game overview
+
+Each local calendar date has one seven-prompt round: **three rank prompts and four estimate prompts**, worth up to **1,000 points each**, for **7,000 total**. The round is identical for players on the same date, rather than everyone changing over at one global instant. Day 1 is October 20, 2026; earlier dates display day 1.
+
+1. Dismiss the opening popup, watch the arrival, and press Begin (Resume when between prompts).
+2. The prompt prints before its clock starts.
+3. Play a rank or estimate prompt, see its score card, and press Continue.
+4. After prompt seven, Finish plays the departure and opens the round results.
+5. Results can be expanded and shared. A new round becomes available at local midnight.
+
+### Rank prompts
+
+- Name any of the top five using the single search field. A correct answer fills its own rank automatically; the player does not choose a slot.
+- Each verified slot earns **200 points**. There is no speed bonus or strike deduction.
+- The clock is **60 seconds**. Three incorrect guesses end the prompt; filling all five also ends it.
+- Spelling, aliases, accents, and some prefixes are accepted by the matcher. An ambiguous answer remains in the field and costs no strike. Repeats are free.
+- Skip keeps verified slots and their points without submitting the draft or adding a strike. At/after the deadline it is recorded as time up.
+- On timeout the board freezes. Unfilled answers are revealed on the score card, not filled for credit.
+
+### Estimate prompts
+
+- Enter a nonnegative number or move the logarithmic slider. There are **30 seconds**.
+- Press Probe to submit early. Empty or invalid early submissions are refused; timeout scores whatever usable number is currently entered, or zero points if there is none.
+- Input allows digits, commas, and one decimal point. Signs, exponent notation, and letters are rejected. All commas are removed before parsing, including unconventional grouping; this is existing behavior.
+- Values round to the question's allowed decimal places. The slider has 1,000 intervals and offers three significant figures, limited by those decimal places. Typed values may exceed the slider range.
+- For positive guess `g` and answer `a`, `r = max(g,a) / min(g,a)` and points are `round(1000 * exp(-log10(r) / 0.35))`, clamped to 0–1,000. A missing/nonpositive guess scores zero. The same multiplicative error in either direction earns the same score.
+
+There is no whole-round win/loss threshold. Rank prompts have local won/lost/abandoned engine states; every completed round reaches the same departure and results flow regardless of total.
+
+## 2. Architecture
+
+The app is a client-rendered React 18 application with strict TypeScript, Vite, CSS Modules, Canvas 2D, and the Web Animations API. React and React DOM are the only direct runtime packages. Firebase Auth and Firestore are accessed through a small REST adapter, without the Firebase JavaScript SDK. Firebase Hosting serves the static production bundle.
+
+```mermaid
+flowchart TD
+  Content[Static surveys, estimates, lexicon, schedule] --> Daily[Daily lineup]
+  Daily --> App[App.tsx]
+  App --> Reducer[Pure app reducer]
+  Reducer --> Rules[Engine, matcher, scoring]
+  Reducer --> Views[Selectors / view models]
+  Views --> UI[Datapad, fields, score cards, dialogs]
+  UI -->|actions| App
+  App --> Motion[useMotion / animation sequences]
+  Motion --> Scene[Two-canvas pixel scene]
+  App <--> Storage[Validated local storage / memory fallback]
+  App --> Scores[useRoundScores / pending outbox]
+  Scores <--> REST[Firebase REST adapter]
+  REST <--> Backend[Anonymous Auth + Firestore rules]
+```
+
+The boundaries are deliberate:
+
+- `game/` owns pure rules and calculations; it does not depend on React or the DOM, except the injectable browser clock host.
+- `app/reducer.ts` owns phase transitions and routes guesses to the rules. `app/selectors.ts` converts state into display models.
+- `components/` renders the experience; `ui/` provides reusable pixel controls and raster assets.
+- `motion/` owns choreography, timing tokens, temporary effects, and the canvas world. Animation completion dispatches phase actions; it does not decide points.
+- `storage.ts` validates data crossing the browser-storage boundary. `online/` handles only identity, score totals, and receipts.
+
+`App.tsx` wires these layers together: it boots the day, owns DOM refs, renders the current screen, dispatches input, saves progress, manages focus/inert regions, shares results, and coordinates midnight rollover and shared statistics.
+
+## 3. Game logic
+
+### Phases and timers
+
+```mermaid
+stateDiagram-v2
+  [*] --> welcome: new / between-prompt save
+  welcome --> arrival: popup dismissed
+  arrival --> ready: arrival complete
+  ready --> intro: Begin / Resume
+  intro --> prompt: intro complete; set deadline
+  prompt --> ending: submit completes / timeout / rank Skip
+  ending --> score: ending complete
+  score --> intro: Continue; prompts remain
+  score --> finish: Finish; seventh result
+  finish --> results: departure complete / skip departure
+  results --> [*]
+```
+
+`introDone` sets an absolute deadline in epoch milliseconds. `PromptClock` reports `ceil((deadline - now)/1000)`, never below zero, and schedules the next second boundary. It samples the current time once per tick and expires once. It does not subtract ticks, so a delayed callback catches up rather than extending play. `usePromptClock` owns clock creation and cleanup, holds the last displayed second after closing, and resets for each new prompt.
+
+Dialogs make the background inert and trap/restore focus. **They do not pause the prompt clock.** Reducer guards make duplicate submit/timeout/Skip actions harmless after a prompt has ended. Normal submit is gated by the phase, while Skip also compares its event time with the deadline; changing that distinction requires a gameplay decision.
+
+`useDayRollover` checks local midnight and rechecks on focus, visibility changes, and page restoration. An opening round reloads immediately after rollover. A round already underway finishes first; results then offer the new day. Calendar arithmetic accounts for daylight-saving changes rather than assuming every local day is 24 hours.
+
+### Choosing a daily lineup
+
+`data/daily.ts` first consults `data/schedule.json`. That file currently contains October 20–23, 2026. An unscheduled date uses:
+
+1. FNV-1a hash of its `YYYY-MM-DD` key.
+2. Mulberry32 seeded randomness.
+3. Distinct selection of three surveys and four estimates.
+4. Fisher–Yates shuffle of the combined seven prompts.
+
+Random fallback can repeat prompts from earlier dates and does **not** apply the offline scheduler's theme/difficulty constraints. The written October 21–23 lineups intentionally also differ from those constraints. Do not regenerate existing dates as part of a refactor.
+
+`game/scheduler.ts` is a separate authoring tool. It chooses previously unused prompts with theme-family, diversity, and difficulty constraints, using bounded retries and an estimate/rank alternating order. It rejects invalid arguments and any overlap with an already written date. Its urgency heuristic can fail to find a valid small plan even with a substantial pool; it is not a complete constraint solver.
+
+### Answer matching
+
+The matcher builds a cached answer pool per survey and lexicon object, merging survey and lexicon aliases and including plausible wrong answers from the same category. This prevents close wrong answers from automatically becoming correct ones.
+
+Matching proceeds through normalization, exact equality, unique whole-word containment/prefix matching with at least four normalized characters, then bounded optimal-string-alignment Damerau–Levenshtein distance. The edit allowance is 0 for lengths ≤3, then 1/2/3/4 for lengths ≤5/≤8/≤12/>12. Equal nearest candidates involving a correct item are ambiguous; ties among wrong answers remain unknown. Canonical identities detect repeats across spelling variations. The engine matches each submitted guess once and then applies the result.
+
+The live app uses `guessAnywhere`, with `selectedRank: null`. The exported `guess`/`selectRank` interface still supports the earlier slot-selection rules, including misplaced answers and higher/lower directions. It remains compatible and tested, but is not the current player interaction.
+
+### Animation and rendering
+
+`motion/tokens.ts` centralizes durations and timeline offsets, generally on a 33 ms stepped frame cadence. `useMotion` responds to phase changes and numbered guess outcomes. `registry.ts` groups animations, delayed beats, and temporary nodes in named scopes that can finish or cancel together. `animate.ts` wraps Web Animations and resolves cancelled animation promises so interruption does not strand the flow.
+
+`SceneLayer` creates and destroys a `Scene` in a layout effect, measures the pad/header, and observes resizing. `Scene` draws the seeded sky/terrain/sprites on back and front canvases. It schedules frames around active motion and ambient changes instead of continuously redrawing an unchanged world. Canvas pixels, bitmap icons, stamps, CSS bevels, and caret positions align to the existing pixel grid. Shared seeded randomness preserves the original scene and stamp patterns.
+
+All four scene Canvas 2D contexts are checked before rendering or listeners start. If the browser cannot provide a context, `SceneLayer` handles that specific failure and leaves the scene null: the DOM game continues over the existing CSS background. Unexpected initialization errors still propagate. Supported-device visuals and choreography are unchanged.
+
+Reduced motion uses `prefers-reduced-motion` and the alternate timings in `REDUCED`; it retains state transitions and a readable farewell. The developer kit can override the preference. CSS tokens and responsive pixel scales live in `styles/`; changing them is a visual change.
+
+## 4. Data schema and storage
+
+All game models are readonly TypeScript data. Content is bundled into the client: there are currently **123 surveys**, **164 estimates**, and category-specific lexicon entries. Answers are inspectable by anyone with the bundle; this is not a server-secret quiz.
+
+| Model | Important fields / relationships |
+| --- | --- |
+| `Survey` | Stable numeric `id`, question, category, theme, difficulty, exactly five ranked `SurveyItem`s; optional qualifier/unit/noise/source/asOf. |
+| `SurveyItem` | Canonical name, aliases, optional displayed value, removable noise phrases, and declared close-spelling pairs (`alike`). |
+| `Estimate` | Stable numeric `id`, question, unit, positive answer, decimal precision, theme/difficulty, positive slider min/max, source/asOf; optional qualifier. |
+| `PromptSpec` | Discriminated union: `{kind:'rank', survey}` or `{kind:'estimate', estimate}`. |
+| `GameState` | Survey ID, five slots, canonical guess history, strike records pointing into that history, selected rank, status. |
+| `PromptResult` | Rank: survey ID, canonical slots, locked count, points, ending. Estimate: estimate ID, guess/null, answer, ratio/null, points. |
+| `AppState` | Day/seed/round ID, seven prompts, current index, results, phase, rank game/null, draft, deadline/null, numbered last guess/toast, dialog, sequence counter. |
+| `Schedule` | Object mapping local date keys to seven refs such as `r110` and `e20`; refs resolve against stable content IDs. |
+
+Local storage retains the existing keys and JSON formats:
+
+| Key | Shape / retention |
+| --- | --- |
+| `probe.days.v1` | Up to three newest dates: `{date,lineup,roundId,results,live}`. `lineup` is the ordered refs joined by spaces. `live` is null or `{guesses:string[], draft:string, deadline:number}`. |
+| `probe.round-scores.v2` | Up to 100 `{id,date,score,sent}` records, oldest to newest; keeps the latest round, then pending uploads, then newest sent records within the cap. |
+| `probe.player.v1` | `{uid,refreshToken}` or null. Access token/expiry are cached only in module memory. |
+
+IDs, dates, bounded text, finite deadlines, and integer score range 0–7,000 are validated. Invalid storage entries are rejected and extra envelope fields stripped; saved result objects remain untrusted until the reducer validates them. Storage errors use an in-memory cache for the current session; a failed write takes precedence over an older disk value. Persistence cannot survive closing the page when storage is blocked.
+
+On restore, saved results are checked against the current lineup and rescored from slots/guesses rather than trusting their stored totals. Recovery stops at the first invalid result. Live progress is restored only when the whole preceding saved prefix is valid, preventing a later prompt's deadline and guesses from being applied to a replacement prompt. Rank guesses replay through the engine. Free duplicate history entries need not be persisted; locks and strikes retain their behavior.
+
+A lineup mismatch starts a new round. A valid live prompt resumes with its original deadline; if expired while away it opens on its score card. A finished round opens directly on results. Between-prompt saves restart the opening sequence at the next prompt. This preserves the existing behavior of skipping an already-earned score card on reload.
+
+Firestore stores:
+
+| Document | Fields / access |
+| --- | --- |
+| `distributions/{date}` | Sparse integer counters `s0` through `s7000`, plus `lastRoundId`. Public individual-document reads; no collection listing. |
+| `roundReceipts/{roundId}` | `{uid,date,score}`. Immutable; individual reads only by the owning authenticated UID. |
+
+Security rules accept real calendar dates in the existing 2000–2099 range. A write must atomically create a matching private receipt and increment only its matching score bucket by one. Extra fields, unrelated bucket changes, updates/deletes of receipts, and duplicate receipts are denied. These are submission-format and deduplication guarantees, **not proof of honest play or one submission per person/day**.
+
+## 5. Data flow
+
+```mermaid
+sequenceDiagram
+  participant Player
+  participant UI as React UI
+  participant State as Reducer / rules
+  participant Disk as Local storage
+  participant Motion
+  participant Scores as Outbox / Firebase
+  Player->>UI: Type / drag / Probe / Skip
+  UI->>State: Dispatch action
+  State->>State: Match, validate, score, transition
+  State-->>UI: New state through selectors
+  UI->>Disk: Save completed results + live progress
+  UI->>Motion: Play outcome or phase sequence
+  Motion->>State: Intro / ending / finish done
+  UI->>Scores: Queue completed round total
+  Scores->>Scores: Authenticate, atomic receipt + count
+  Scores->>Disk: Mark confirmed round sent
+  Scores-->>UI: Fetch current day's exact distribution
+```
+
+`useRoundScores` records a completed total locally, attempts to drain pending rounds, and loads a distribution when Statistics/results is active. Reconnect, storage changes, and Retry trigger another attempt. Concurrent requests join one sign-in and one outbox drain. HTTP calls time out after 12 seconds. A lost commit response is acknowledged only if a server receipt matches the round's UID, date, and score.
+
+Uploads are enabled in production builds only on `probedaily.com`, `probe-ee546.web.app`, and `probe-ee546.firebaseapp.com`. Local previews can read distributions but do not submit. This client hostname check protects previews from accidental uploads; Firestore rules provide authorization.
+
+Firestore game documents contain round ID/date/total and anonymous UID, never guesses. Authenticated requests also send an access token. The `mine` marker uses the latest locally stored round for the date only after confirmation. Ranking is exact competition rank (`number of higher-scoring rounds + 1`), with ties sharing rank. The percentage beaten counts strictly lower **other rounds**, excluding the player's own; a single round has no percentage. Fourteen 500-point histogram bins include 7,000 in the last bin.
+
+Sharing produces spoiler-free five-cell summaries and scores. Touch-first devices use the platform share sheet when available; other devices use the clipboard, with fallback/error toasts. Cancellation is silent. The existing share URL is `probe-ee546.web.app`. Support opens a Stripe payment link from the support dialog; the game has no payment backend or donation automation.
+
+## 6. File guide
+
+| Location | Responsibility |
+| --- | --- |
+| `index.html`, `src/main.tsx` | Metadata, fonts, root mounting, global styles/motion variables, StrictMode, development-only routes. |
+| `src/App.tsx`, `src/App.module.css` | Daily boot, app composition, effects, refs, focus, responsive screen layout. |
+| `src/app/reducer.ts`, `selectors.ts`, `copy.ts`, `keys.ts` | State transitions/save restoration, view models, player copy, Escape behavior. |
+| `src/app/usePromptClock.ts`, `useDayRollover.ts` | Prompt timer and local-day lifecycle. |
+| `src/app/useMotion.ts`, `useKeyboardViewport.ts` | Animation orchestration and mobile keyboard/viewport adaptation. |
+| `src/app/useRoundScores.ts`, `shareResult.ts` | Score loading/retries/local marker and platform sharing. |
+| `src/game/types.ts`, `engine.ts`, `match.ts` | Content/state types, rank engine, spelling/alias matching. |
+| `src/game/round.ts`, `random.ts`, `clock.ts` | Prompt/round scoring, parsing/slider math, deterministic random helpers, deadline clock. |
+| `src/game/schedule.ts`, `scheduler.ts` | Calendar utilities and separate offline lineup planner. |
+| `src/game/distribution.ts`, `share.ts`, `stats.ts` | Shared standings/chart math, share text, retained legacy per-survey stats API. |
+| `src/data/` | Authored surveys/estimates/lexicon, curated JSON schedule, daily resolution. |
+| `src/components/` | Datapad, opening/ending, rank slots/strikes/input, estimate panels, score/results/distribution, header, modal/help/stats/support/toast. |
+| `src/ui/` | Button/Panel/Field/Slider/Lamp/Stamp, pixel art/icons, bitmap/raster helpers, class-name helper, CSS Modules. |
+| `src/motion/` | Tokens, sequences, scope registry, WAAPI runner, scene/sprites, reduced-motion preference, animation CSS. |
+| `src/styles/`, `public/` | Design tokens/reset, licensed local fonts, favicon/touch icon/social image. |
+| `src/storage.ts`, `src/online/` | Validated local persistence, anonymous authentication, Firestore REST transport, idempotent score outbox. |
+| `src/dev/` | Isolated component/motion kit and support/icon previews; excluded from production branches. |
+| `scripts/` | Emoji check, survey validator, schedule CLI, localhost-only Firestore rules tests and TypeScript declarations. |
+| `**/*.test.ts` | Vitest unit and jsdom React interaction/lifecycle tests beside the modules they exercise. |
+| `vite.config.ts`, `tsconfig.json` | Build/test/coverage setup and strict TypeScript options. |
+| `firebase.json`, `firestore.rules`, `.firebaserc` | Static hosting/cache config, database security rules, default Firebase project. |
+| `.githooks/commit-msg` | Typecheck and source emoji checks before a commit is accepted, configured by npm prepare. |
+| `docs/STATS.md`, `docs/AUDIT.md` | Detailed statistics operations/limits and audit findings/validation. |
+| `docs/BUILD_PROMPT.md` | Historical October 19 design prompt. It describes earlier mechanics and is not the current specification. |
+
+`dist/`, `coverage/`, `node_modules/`, and `.firebase/` are generated/ignored, not source to edit.
+
+## 7. Developer guide
+
+### Install and run
+
+Use Node **22.12+ in the 22.x line, or a current 24+ release** with npm; the installed Vite/Vitest packages specify their engine ranges. The audit ran on Node 25.5.0/npm 11.8.0. Install the committed dependency versions:
+
+```sh
+npm ci
+npm run dev
+```
+
+`npm ci` also configures the local Git hook path through `prepare`. Use `npm ci --ignore-scripts` in environments that intentionally manage hooks separately. No `.env` file is required: the Firebase adapter contains public application identifiers; the API key is not a database access secret. Access is controlled by rules.
+
+Developer routes:
+
+- `/?day=2026-10-21` previews a valid date in development. It still uses that date's local save; use a separate browser profile when testing recovery.
+- `/dev/kit` reviews components and motion; `/dev/tipping` and `/dev/tip-icons` review support UI.
+- Development exposes `window.probeScene` for scene inspection. These routes/branches are absent in production.
+
+```sh
+npm run build
+npm run preview
+```
+
+The build typechecks and writes `dist/`. Preview serves that production output locally; its hostname does not allow score uploads.
+
+### Checks
+
+```sh
+npm test
+npm run coverage
+npm run typecheck
+npm run check:emoji
+npm run validate:surveys
+npm run build
+npm audit
+git diff --check
+```
+
+There is no separate ESLint configuration. Strict compiler checks, the source emoji policy, content validation, and tests are the current checks. Vitest defaults to Node; DOM tests opt into jsdom. The configured test timezone is America/New_York so daylight-saving assertions are stable. Coverage enforces 100% statements/branches/functions/lines for the engine and matcher; the report covers selected game/app/storage/motion-token files, not every UI module.
+
+For security rules, install the official Firebase CLI and a compatible Java runtime, then run only the demo emulator project:
+
+```sh
+firebase emulators:exec --only firestore --project demo-probe-score-rules 'npm run test:rules'
+```
+
+`test:rules` requires a localhost `FIRESTORE_EMULATOR_HOST` and clears only the demo emulator database. It tests atomicity, retries, concurrency, ownership, bounds, real dates, and rejected writes. A unit suite or production build does not replace this check.
+
+### Safely edit content or code
+
+- Add regression/characterization tests before changing matching, timers, scoring, persistence, schedules, or animation lifecycle. Keep seed algorithms and content order stable: both affect unscheduled future rounds.
+- Preserve content IDs and canonical names in released lineups. A lineup key records refs, not a content revision; editing answers under existing IDs can change restore/replay results.
+- Run survey validation after editing survey names/aliases/noise or the lexicon. Estimate and daily-lineup tests validate their respective datasets. Sources/as-of fields are authoring metadata, not fetched during play.
+- `npm run schedule -- --days 30 --dry` previews new curated dates; inspect output before omitting `--dry`. Writing changes future behavior from random fallback to curated rounds. Existing dates must stay fixed.
+- Keep rules in pure modules and presentation in selectors/components. Retain public exported APIs and storage keys unless deliberately designing a migration.
+- Review real browsers for focus, keyboard, reduced motion, resizing, loading/retry states, and a complete round. jsdom does not render actual Canvas/WAAPI pixels or mobile keyboards. Deterministic scene/raster fingerprints help detect changes to generated art but are not screenshot tests.
+
+Firebase deployment remains an explicit operational action using the project's hosting/rules configuration. Test rules locally and review the build before deploying. This audit did not deploy anything.
+
+## 8. Remaining technical debt and risks
+
+- **Score integrity and abuse:** totals are client-reported, answers ship in the bundle, anonymous identities can be created repeatedly, and rules do not enforce one identity/day or a genuine playthrough. Trusted scoring, rate limiting, or attestation requires a separate product/backend decision.
+- **Multiple tabs:** progress uses last-write-wins storage. Different tabs can overwrite a day's save or create separate round IDs; read-modify-write of the outbox is not a cross-tab transaction. Singleflight prevents races only within one page.
+- **Bounded/offline persistence:** three days and 100 scores are retained. More than 100 pending rounds can evict old uploads. Blocked storage falls back only for the current page session. There is no account-based cross-device restore.
+- **Outbox/auth recovery:** a persistent failure for the first pending round blocks later uploads. A stored round whose receipt belongs to a lost identity cannot be acknowledged by a new one. Token refresh currently clears identity on any HTTP 400; classifying only permanent token failures needs a separate reviewed change.
+- **Timing policy:** delayed submit callbacks are phase-gated rather than timestamp-judged, unlike Skip. System clock changes affect absolute deadlines. Preserve the existing policy until approved; do not silently introduce a stricter submission rule.
+- **Content/scheduling:** short scheduler horizons can fail the heuristic; curated exceptions, fallback reuse, comma parsing, and prelaunch numbering are intentional or established behaviors. Source facts can age; update them with editorial review and save-compatibility consideration.
+- **Duplicate lexicon entries:** the country pool repeats Soviet Union with different aliases; the island pool repeats Sicily. For survey items, the last matching entry supplies lexicon aliases, so the earlier Soviet Russia alias is inactive when Soviet Union is on the answer list. Off-list duplicates can make an otherwise recognized spelling unknown or ambiguous. Consolidation needs explicit matching-policy review and tests because it can change accepted answers and duplicate detection; the current validator does not check uniqueness across the whole lexicon.
+- **Legacy interfaces:** selected-slot/misplaced engine rules, per-survey `stats.ts`, and some exported helpers have no current production consumers. They remain to honor existing interfaces. Remove them only in an intentional compatibility cleanup.
+- **Browser/build verification:** mobile keyboard behavior and the complete browser/device matrix remain manual checks. The build currently emits an upstream PostCSS missing-`from` warning; generated assets compile successfully. There is no CI workflow or general-purpose style linter in this repository.
+- **Operational limits:** Firestore dates stop at 2099; public aggregate reads are not rate-limited by these rules. Hot daily aggregate documents and unbounded private receipt retention should be monitored if traffic grows. No error telemetry or server-side monitoring is configured here.
+
+See `docs/AUDIT.md` for the changes made and the validation performed during this audit.

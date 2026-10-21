@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react';
-import { Scene } from '../motion/scene';
+import { CanvasUnavailableError, Scene } from '../motion/scene';
 import styles from './SceneLayer.module.css';
 
 export interface SceneLayerProps {
@@ -22,7 +22,14 @@ export function SceneLayer({ seed, sceneRef, padRef }: SceneLayerProps) {
 
   useLayoutEffect(() => {
     if (!back.current || !front.current) return;
-    const scene = new Scene(back.current, front.current, seed);
+    let scene: Scene;
+    try {
+      scene = new Scene(back.current, front.current, seed);
+    } catch (error) {
+      if (!(error instanceof CanvasUnavailableError)) throw error;
+      sceneRef.current = null;
+      return;
+    }
     sceneRef.current = scene;
     if (import.meta.env.DEV) Object.assign(window, { probeScene: scene });
     const header = padRef.current?.closest('main')?.querySelector('header') ?? document.querySelector('header');

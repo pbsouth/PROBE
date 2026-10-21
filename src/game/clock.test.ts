@@ -45,6 +45,21 @@ describe('PromptClock', () => {
     expect(ticks).toEqual([3, 2]);
   });
 
+  it('samples time once per tick so a boundary cannot separate display and expiry', () => {
+    const now = vi.fn().mockReturnValueOnce(999).mockReturnValue(1000);
+    const onTick = vi.fn();
+    const onExpire = vi.fn();
+    const clock = new PromptClock({ onTick, onExpire }, { ...fake, now });
+    clock.start(1000);
+    expect(onTick).toHaveBeenLastCalledWith(1);
+    expect(onExpire).not.toHaveBeenCalled();
+    expect(now).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(onTick).toHaveBeenLastCalledWith(0);
+    expect(onExpire).toHaveBeenCalledTimes(1);
+    expect(now).toHaveBeenCalledTimes(2);
+  });
+
   it('never calls time once stopped', () => {
     const { clock, expired } = run(5_000);
     vi.advanceTimersByTime(2_000);

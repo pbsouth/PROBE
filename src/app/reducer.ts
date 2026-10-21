@@ -155,7 +155,9 @@ export function initialState({ day, seed, roundId = newRoundId(), skipArrival = 
     return { ...base, results: results.slice(0, ROUND_SIZE), index: ROUND_SIZE - 1, phase: 'results' };
   }
   const next = enterPrompt({ ...base, results }, results.length);
-  if (saved?.live) return resumeLive(next, saved.live, now);
+  // Live progress belongs after the complete saved prefix. If a result was
+  // rejected, its replacement prompt must start fresh with its own clock.
+  if (saved?.live && results.length === saved.results.length) return resumeLive(next, saved.live, now);
   return skipArrival ? next : { ...next, phase: 'welcome' };
 }
 
@@ -216,7 +218,13 @@ export function restoreResults(prompts: readonly PromptSpec[], raw: readonly unk
 export function savedProgress(state: AppState): { results: readonly PromptResult[]; live: SavedLive | null } {
   const live =
     state.phase === 'prompt' && state.deadline !== null
-      ? { guesses: state.game?.history.map((h) => h.text) ?? [], draft: state.draft, deadline: state.deadline }
+      ? {
+          // Repeats do not change the game. Omitting them keeps a long run of
+          // free guesses within the save limit without losing locks or strikes.
+          guesses: state.game?.history.filter((h) => h.outcome !== 'duplicate').map((h) => h.text) ?? [],
+          draft: state.draft,
+          deadline: state.deadline,
+        }
       : null;
   return { results: state.results, live };
 }

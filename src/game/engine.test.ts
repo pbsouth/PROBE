@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEXICON } from '../data/lexicon';
 import { SURVEYS } from '../data/surveys';
+import { normalise } from './match';
 import {
   abandon,
   createGame,
@@ -314,5 +315,48 @@ describe('guessAnywhere: one search bar, no slots to pick', () => {
   it('ignores everything once the game is over', () => {
     const { state } = anywhere(['Peru', 'Chad', 'Mali']);
     expect(guessAnywhere(state, SURVEY, 'Russia', LEXICON)).toEqual({ state, outcome: { kind: 'ignored', reason: 'finished' } });
+  });
+
+  it('preserves ranked-engine outcomes for every answer and active authored alias', () => {
+    for (const survey of SURVEYS) {
+      const entries = new Map((LEXICON[survey.category] ?? []).map((entry) => [normalise(entry.name), entry]));
+      for (const [index, item] of survey.items.entries()) {
+        const extra = entries.get(normalise(item.name))?.aliases ?? [];
+        for (const text of new Set([item.name, ...item.aliases, ...extra])) {
+          const state = { ...createGame(survey), selectedRank: null };
+          const expected = guess({ ...state, selectedRank: (index + 1) as Rank }, survey, text, LEXICON);
+          const actual = guessAnywhere(state, survey, text, LEXICON);
+          expect(actual, `survey ${survey.id}: ${text}`).toEqual({
+            state: { ...expected.state, selectedRank: null },
+            outcome: expected.outcome,
+          });
+        }
+      }
+    }
+  });
+
+  it('preserves ranked-engine outcomes for misses, duplicates, and ignored input', () => {
+    for (const text of ['Peru', 'Wakanda', 'brazl', '', '!?', 'united', 'austrlia']) {
+      let state: GameState = { ...createGame(SURVEY), selectedRank: null };
+      const rank = text === 'brazl' ? 5 : 1;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const expected = guess({ ...state, selectedRank: rank }, SURVEY, text, LEXICON);
+        const actual = guessAnywhere(state, SURVEY, text, LEXICON);
+        expect(actual, text).toEqual({ state: { ...expected.state, selectedRank: null }, outcome: expected.outcome });
+        state = actual.state;
+      }
+    }
+  });
+
+  it('refuses a survey that does not match the game', () => {
+    expect(() => guessAnywhere(createGame(SURVEY), SURVEYS[1]!, 'Nile', LEXICON)).toThrow(/is not game/);
+  });
+
+  it('preserves state identity if no open rank remains', () => {
+    const complete = anywhere(SURVEY.items.map((item) => item.name)).state;
+    const state: GameState = { ...complete, status: 'playing' };
+    const result = guessAnywhere(state, SURVEY, 'Peru', LEXICON);
+    expect(result).toEqual({ state, outcome: { kind: 'ignored', reason: 'no-rank' } });
+    expect(result.state).toBe(state);
   });
 });

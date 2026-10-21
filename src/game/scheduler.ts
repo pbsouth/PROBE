@@ -14,7 +14,7 @@
  */
 import { mulberry32, stringSeed } from './random';
 import { ESTIMATE_PROMPTS, RANK_PROMPTS } from './round';
-import { addDays } from './schedule';
+import { addDays, isDateKey } from './schedule';
 import type { Difficulty, Theme } from './types';
 
 export type Family = 'fun' | 'science' | 'world';
@@ -170,11 +170,15 @@ export interface ExtendInput {
  * cannot fill a day with a good mix, naming what is left.
  */
 export function extendSchedule({ schedule, pool, days, from }: ExtendInput): Record<string, string[]> {
+  if (!Number.isInteger(days) || days < 1) throw new Error('schedule: days must be a whole number above 0');
+  if (from !== undefined && !isDateKey(from)) throw new Error('schedule: from must be a valid date (YYYY-MM-DD)');
   const dates = Object.keys(schedule).sort();
   const last = dates.at(-1);
-  let date = from ?? (last ? addDays(last, 1) : undefined);
+  const date = from ?? (last ? addDays(last, 1) : undefined);
   if (!date) throw new Error('schedule: nothing scheduled yet, so give a start date');
-  if (schedule[date]) throw new Error(`schedule: ${date} is already scheduled`);
+  const end = addDays(date, days - 1);
+  const overlap = dates.find((written) => written >= date && written <= end);
+  if (overlap) throw new Error(`schedule: ${overlap} is already scheduled`);
 
   const byRef = new Map(pool.map((c) => [c.ref, c]));
   const used = new Set(Object.values(schedule).flat());

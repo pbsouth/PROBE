@@ -34,7 +34,7 @@ async function main() {
   if (!Number.isInteger(days) || days < 1) throw new Error('--days must be a whole number above 0');
 
   const { createServer } = await import('vite');
-  const server = await createServer({ appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false } });
+  const server = await createServer({ appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
   try {
     const [{ candidates }, { extendSchedule }] = await Promise.all([
       server.ssrLoadModule('/src/data/daily.ts'),

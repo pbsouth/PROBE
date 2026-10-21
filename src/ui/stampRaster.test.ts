@@ -1,10 +1,53 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { renderText } from './bitmap';
 import { rasterizeStamp } from './stampRaster';
 
 const inked = (data: Uint8Array) => data.reduce((n, v) => n + (v ? 1 : 0), 0);
 
 describe('rasterizeStamp', () => {
+  it('preserves the existing stamp pixels across representative seeds and styles', () => {
+    const fingerprints = [
+      { text: 'LOCKED', angle: -6, seed: 0 },
+      { text: 'VERIFIED', angle: 3, seed: 42 },
+      { text: 'SURVEY\nTERMINATED', angle: -7, seed: 0xffffffff, size: 2 as const, slashed: true },
+    ].map((spec) => {
+      const bitmap = rasterizeStamp(spec);
+      return { ...spec, width: bitmap.w, height: bitmap.h, pixels: createHash('sha256').update(bitmap.data).digest('hex') };
+    });
+    expect(fingerprints).toMatchInlineSnapshot(`
+      [
+        {
+          "angle": -6,
+          "height": 21,
+          "pixels": "159b4897b91288f5e0d7cc019f4d8ec55840e3f40742bb05851abcd7a9d08260",
+          "seed": 0,
+          "text": "LOCKED",
+          "width": 45,
+        },
+        {
+          "angle": 3,
+          "height": 19,
+          "pixels": "a364d76ad0c5157ca5cfe1c0eabe5c81eee039f067e19c8e19acad5c4241ecfd",
+          "seed": 42,
+          "text": "VERIFIED",
+          "width": 53,
+        },
+        {
+          "angle": -7,
+          "height": 62,
+          "pixels": "a043ee9ee8265784d09b3860e874fd0be4c6828931ea8e005e894418d24b6736",
+          "seed": 4294967295,
+          "size": 2,
+          "slashed": true,
+          "text": "SURVEY
+      TERMINATED",
+          "width": 133,
+        },
+      ]
+    `);
+  });
+
   it('is deterministic for the same spec', () => {
     const a = rasterizeStamp({ text: 'LOCKED', angle: -6 });
     const b = rasterizeStamp({ text: 'LOCKED', angle: -6 });

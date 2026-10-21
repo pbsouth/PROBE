@@ -66,8 +66,9 @@ export class PromptClock {
 
   private tick = (): void => {
     if (!this.running) return;
-    const remaining = this.deadline - this.host.now();
-    this.handlers.onTick(secondsLeft(this.deadline, this.host.now()));
+    const now = this.host.now();
+    const remaining = this.deadline - now;
+    this.handlers.onTick(secondsLeft(this.deadline, now));
     if (remaining <= 0) {
       this.running = false;
       this.timer = null;

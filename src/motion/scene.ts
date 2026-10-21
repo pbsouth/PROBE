@@ -12,6 +12,7 @@
  * and it stops while the tab is hidden. The starfield, planet and horizon are
  * seeded per day, so everyone sees the same landing site.
  */
+import { mulberry32 } from '../game/random';
 import {
   ALIEN,
   ALIEN_H,
@@ -45,17 +46,6 @@ import { ABANDON, AMBIENT, ARRIVAL, COMPLETION, DURATION, FRAME } from './tokens
 /* ------------------------------------------------------------- utilities */
 
 type RGBA = number;
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** Packs a CSS colour (hex or rgb()) into ImageData's little-endian ABGR word. */
 function pack(css: string, alpha = 1): RGBA {
@@ -215,13 +205,21 @@ const THANKS: Sprite = [
 
 export type Reaction = 'nod' | 'recoil' | 'shrug' | 'tilt' | 'glance' | 'celebrate';
 
+/** Canvas is decorative; callers can keep the game playable when 2D rendering is unavailable. */
+export class CanvasUnavailableError extends Error {
+  constructor() {
+    super('Canvas 2D rendering is unavailable');
+    this.name = 'CanvasUnavailableError';
+  }
+}
+
 export class Scene {
   private readonly bctx: CanvasRenderingContext2D;
   private readonly fctx: CanvasRenderingContext2D;
   private readonly bbuf = document.createElement('canvas');
   private readonly fbuf = document.createElement('canvas');
-  private readonly bbctx = this.bbuf.getContext('2d') as CanvasRenderingContext2D;
-  private readonly fbctx = this.fbuf.getContext('2d') as CanvasRenderingContext2D;
+  private readonly bbctx: CanvasRenderingContext2D;
+  private readonly fbctx: CanvasRenderingContext2D;
   private back!: ImageData;
   private front!: ImageData;
   private b32 = new Uint32Array(0);
@@ -300,8 +298,15 @@ export class Scene {
     private readonly frontCanvas: HTMLCanvasElement,
     private readonly seed: number,
   ) {
-    this.bctx = backCanvas.getContext('2d') as CanvasRenderingContext2D;
-    this.fctx = frontCanvas.getContext('2d') as CanvasRenderingContext2D;
+    const bctx = backCanvas.getContext('2d');
+    const fctx = frontCanvas.getContext('2d');
+    const bbctx = this.bbuf.getContext('2d');
+    const fbctx = this.fbuf.getContext('2d');
+    if (!bctx || !fctx || !bbctx || !fbctx) throw new CanvasUnavailableError();
+    this.bctx = bctx;
+    this.fctx = fctx;
+    this.bbctx = bbctx;
+    this.fbctx = fbctx;
     this.rand = mulberry32(seed * 7919 + 17);
     this.readColors();
     this.resize();

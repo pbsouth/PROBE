@@ -247,6 +247,12 @@ describe('the estimate slider: a log scale between min and max', () => {
     expect(roundTo(0.4, 0)).toBe(0);
   });
 
+  it('keeps a finite estimate finite when decimal scaling would overflow', () => {
+    expect(roundTo(Number.MAX_VALUE, 3)).toBe(Number.MAX_VALUE);
+    expect(roundTo(-Number.MAX_VALUE, 3)).toBe(-Number.MAX_VALUE);
+    expect(readEstimate(`1${'0'.repeat(308)}`, 3)).toBe(1e308);
+  });
+
   it.each([
     [384_400, '384,400'],
     [13.8, '13.8'],

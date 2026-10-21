@@ -32,6 +32,10 @@ export function Slider({ value, onChange, label, valueText, disabled = false, ma
   const dragging = useRef(false);
 
   useLayoutEffect(() => {
+    if (disabled) dragging.current = false;
+  }, [disabled]);
+
+  useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const measure = () => {
@@ -95,10 +99,11 @@ export function Slider({ value, onChange, label, valueText, disabled = false, ma
         fromPointer(e);
       }}
       onPointerMove={(e) => {
-        if (dragging.current) fromPointer(e);
+        if (!disabled && dragging.current) fromPointer(e);
       }}
       onPointerUp={() => (dragging.current = false)}
       onPointerCancel={() => (dragging.current = false)}
+      onLostPointerCapture={() => (dragging.current = false)}
       data-slider
     >
       <span className={styles.track}>

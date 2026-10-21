@@ -139,7 +139,10 @@ export function niceNumber(value: number, decimals = 3): number {
 /** `value` rounded to `decimals` places. */
 export function roundTo(value: number, decimals: number): number {
   const scale = 10 ** Math.max(0, Math.floor(decimals));
-  return Math.round(value * scale) / scale;
+  const scaled = value * scale;
+  // At this magnitude a finite number has no fractional precision left to round.
+  if (Number.isFinite(value) && !Number.isFinite(scaled)) return value;
+  return Math.round(scaled) / scale;
 }
 
 /**

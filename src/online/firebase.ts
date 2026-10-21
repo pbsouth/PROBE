@@ -19,7 +19,11 @@ let signingIn: Promise<Session> | null = null;
 /** Bounded requests keep an unavailable score service from stalling the interface. */
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(12_000) });
-  const body = await response.json();
+  const body = await response.json().catch((error: unknown) => {
+    // Proxies and outages can return text. Keep the HTTP status for retry handling.
+    if (response.ok) throw error;
+    return null;
+  });
   if (!response.ok) throw new RemoteError(response.status, body?.error?.status ?? body?.error?.message ?? 'UNAVAILABLE');
   return body as T;
 }

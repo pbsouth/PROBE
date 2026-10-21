@@ -176,11 +176,19 @@ test('score distribution security rules', async (t) => {
     assert.equal(await count(300, '2026-10-21'), 0);
   });
   await t.test('dates must be real calendar dates', async () => {
-    for (const bad of ['round-v1', '2026-13-01', '2026-10-32', '26-10-20']) {
+    for (const bad of ['round-v1', '2026-13-01', '2026-10-32', '26-10-20', '2026-02-29', '2026-02-30', '2026-04-31', '2100-02-29']) {
       const id = `bad-date-${bad.replace(/[^A-Za-z0-9]/g, '')}`;
       denied(await commit([receipt(id, 300, alice, {}, bad), increment(id, 300, {}, bad)]));
+      denied(await read(`distributions/${bad}`));
     }
     denied(await read('distributions/round-v1'));
+  });
+  await t.test('calendar boundaries and leap days remain valid', async () => {
+    for (const on of ['2000-02-29', '2024-02-29', '2026-02-28', '2026-04-30', '2026-12-31', '2096-02-29']) {
+      const id = `calendar-${on}`;
+      allowed(await commit([receipt(id, 300, alice, {}, on), increment(id, 300, {}, on)]));
+      assert.equal(await count(300, on), 1);
+    }
   });
   await t.test('a receipt must name its date', async () => {
     const write = receipt('no-date', 300);
