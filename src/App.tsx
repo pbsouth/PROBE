@@ -13,6 +13,7 @@ import {
 } from './app/selectors';
 import { SHARE_TOAST, shareResult } from './app/shareResult';
 import { useDayRollover } from './app/useDayRollover';
+import { useKeyboardViewport } from './app/useKeyboardViewport';
 import { useMotion } from './app/useMotion';
 import { usePromptClock } from './app/usePromptClock';
 import { useRoundScores } from './app/useRoundScores';
@@ -80,6 +81,7 @@ export function App() {
   const sceneRef = useRef<Scene | null>(null);
 
   useMotion(state, dispatch, { pad: padRef, fx: fxRef, scene: sceneRef });
+  useKeyboardViewport();
   const completed = useMemo(() => state.results.length === ROUND_SIZE
     ? { id: state.roundId, date: today, score: roundTotal(state.results) } : null, [state.roundId, state.results, today]);
   const shared = useRoundScores(today, completed, state.dialog === 'stats' || state.phase === 'results');

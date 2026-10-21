@@ -25,17 +25,18 @@ import {
   HATCH_Y0,
   HATCH_Y1,
   MAST,
+  MINI_ENGINE,
+  MINI_H,
+  MINI_RIM,
+  MINI_RIM_Y,
+  MINI_W,
   RIM_LIGHTS,
   RIM_Y,
   SAUCER,
   SAUCER_H,
   SAUCER_SQUASH,
+  SAUCER_MINI,
   SAUCER_W,
-  SHIP,
-  SHIP_H,
-  SHIP_LIGHT_Y,
-  SHIP_LIGHTS,
-  SHIP_W,
   type AlienFrame,
   type Sprite,
 } from './sprites';
@@ -170,6 +171,22 @@ interface Planet {
   front: Pixel[];
 }
 
+interface Meteor {
+  t0: number;
+  dur: number;
+  /** Where the head starts, in world pixels. */
+  x: number;
+  y: number;
+  /** 1 streaks left to right, -1 right to left. */
+  dir: 1 | -1;
+  /** Pixels across for each pixel down: a shallow 2 or a flatter 3. */
+  run: number;
+  /** How far across the head travels. */
+  reach: number;
+  /** The tail at its longest. */
+  len: number;
+}
+
 interface Flyby {
   t0: number;
   dur: number;
@@ -244,7 +261,7 @@ export class Scene {
   private beam: Beam | null = null;
   private particles: Particle[] = [];
   private tweens: Tween[] = [];
-  private meteor: { t0: number; x: number; y: number } | null = null;
+  private meteor: Meteor | null = null;
   private nextMeteor = 0;
   private flyby: Flyby | null = null;
   private nextFlyby = 0;
@@ -685,7 +702,7 @@ export class Scene {
       }
       if (this.prop === 'mast') periods.push(AMBIENT.mastBlink);
       pending.push(...periods.map((period) => period - (now % period)));
-      if (!this.completion) pending.push(Math.max(1, this.nextMeteor - now));
+      if (this.meteorsAllowed()) pending.push(Math.max(1, this.nextMeteor - now));
       if (!this.completion && this.starFade >= 1) pending.push(Math.max(1, this.nextFlyby - now));
     }
     return Math.min(...pending);
@@ -722,17 +739,17 @@ export class Scene {
     }
     if (this.reaction?.alternate) live = true;
     if (this.bellyFlicker.some((f) => f !== null)) live = true;
-    if (!this.reduced && !this.completion && now >= this.nextMeteor && !this.meteor) {
-      this.meteor = { t0: now, x: Math.floor(this.W * (0.3 + this.rand() * 0.7)), y: Math.floor(this.groundY * this.rand() * 0.4) };
+    if (this.meteorsAllowed() && now >= this.nextMeteor && !this.meteor) {
+      this.meteor = this.shootingStar(now);
       this.nextMeteor = now + AMBIENT.meteorGap * (1 + this.rand());
     }
     if (this.meteor) {
-      if (now - this.meteor.t0 > AMBIENT.meteor) this.meteor = null;
+      if (now - this.meteor.t0 > this.meteor.dur) this.meteor = null;
       live = true;
     }
     if (!this.reduced && !this.completion && !this.flyby && now >= this.nextFlyby && this.starFade >= 1) {
-      const dur = (this.W + SHIP_W * 2) / AMBIENT.flybySpeed;
-      const lane = Math.max(1, this.groundY - this.topLimit - SHIP_H - 24);
+      const dur = (this.W + MINI_W * 2) / AMBIENT.flybySpeed;
+      const lane = Math.max(1, this.groundY - this.topLimit - MINI_H - 24);
       this.flyby = {
         t0: now,
         dur,
@@ -747,6 +764,39 @@ export class Scene {
       live = true;
     }
     return live;
+  }
+
+  /**
+   * Shooting stars come every so often, but never with reduced motion, and not
+   * while the visitor departs: only once the ship has gone from the sky.
+   */
+  private meteorsAllowed(): boolean {
+    return !this.reduced && this.starFade >= 1 && (!this.completion || this.flight >= 1);
+  }
+
+  /** A new shooting star somewhere in the open sky (or in the ending camera's view), clear of the header. */
+  private shootingStar(now: number): Meteor {
+    const dir = this.rand() < 0.5 ? 1 : -1;
+    const run = this.rand() < 0.5 ? 2 : 3;
+    const reach = 34 + Math.floor(this.rand() * 20);
+    const len = 12 + Math.floor(this.rand() * 7);
+    const dur = AMBIENT.meteor + Math.round(this.rand() * AMBIENT.meteorSpread);
+    const view = this.endingCamera > 0 ? this.cameraView() : { x: 0, y: 0, w: this.W, h: this.H };
+    const header = Math.ceil((this.topLimit * view.h) / this.H);
+    const top = view.y + header + 2;
+    const bottom = Math.min(view.y + view.h, Math.round(this.groundY * 0.55)) - Math.ceil(reach / run) - 2;
+    const left = view.x + (dir > 0 ? 2 : reach + 2);
+    const right = view.x + view.w - (dir > 0 ? reach + 2 : 2);
+    return {
+      t0: now,
+      dur,
+      dir,
+      run,
+      reach,
+      len,
+      x: Math.round(left + this.rand() * Math.max(0, right - left)),
+      y: Math.round(top + this.rand() * Math.max(0, bottom - top)),
+    };
   }
 
   /** Changes only when an ambient loop reaches its next tick. */
@@ -1271,36 +1321,73 @@ export class Scene {
     }
   }
 
-  /** The passing ship: a small scout crossing the sky, lights alternating, a short trail behind it. */
+  /** Another saucer of the fleet crossing the far sky: running lights chasing, its engine glowing behind it. */
   private drawFlyby(now: number): void {
     const f = this.flyby;
     if (!f) return;
     const p = clamp01((now - f.t0) / f.dur);
-    const span = this.W + SHIP_W * 2;
-    const x = Math.round(f.dir > 0 ? -SHIP_W + p * span : this.W + SHIP_W - p * span - SHIP_W);
+    const span = this.W + MINI_W * 2;
+    const x = Math.round(f.dir > 0 ? -MINI_W + p * span : this.W - p * span);
     const y = Math.round(f.y + f.climb * p + Math.sin(p * Math.PI * 6) * 1.2);
-    const trail = [this.col('scan'), this.col('scan-soft'), this.col('scan-soft'), this.col('ink-faint'), this.col('ink-faint')];
-    trail.forEach((c, i) => {
-      const tx = f.dir > 0 ? x - 2 - i * 2 : x + SHIP_W + 1 + i * 2;
-      this.set(this.b32, tx, y + 3, c);
+    const pulse = Math.floor(now / AMBIENT.flybyPulse) % 2;
+
+    // Exhaust: stepped bands thinning into dither behind the hull, as on the departing saucer.
+    const tail = [this.col('engineCore'), this.col('scan'), this.col('scan'), this.col('scan-soft'), this.col('scan-soft'), this.col('engineGlow'), this.col('engineGlow')];
+    const back = f.dir > 0 ? x - 1 : x + MINI_W;
+    const ty = y + MINI_RIM_Y + 1;
+    tail.forEach((c, i) => {
+      const tx = back - f.dir * i;
+      if (i >= 4 && bayer(tx, ty) < (i - 3) / 4) return;
+      this.set(this.b32, tx, ty, c);
     });
-    this.blit(this.b32, SHIP, x, y, this.sprite, f.dir < 0);
-    const on = Math.floor(now / AMBIENT.flybyBlink) % 2;
-    SHIP_LIGHTS.forEach((lx, i) => {
-      const at = f.dir < 0 ? SHIP_W - 1 - lx : lx;
-      this.set(this.b32, x + at, y + SHIP_LIGHT_Y, (i + on) % 2 ? this.col('phos') : this.col('rare'));
+    if (pulse) this.set(this.b32, back - f.dir * tail.length, ty, this.col('engineGlow'));
+
+    this.blit(this.b32, SAUCER_MINI, x, y, this.sprite, false);
+
+    // Its belly glows like the main ship's engine: a bright core, a dithered skirt that pulses.
+    const ex = x + MINI_ENGINE.x;
+    const ey = y + MINI_ENGINE.y;
+    this.set(this.b32, ex, ey, this.col('engineCore'));
+    this.set(this.b32, ex - 1, ey, this.col('engineGlow'));
+    this.set(this.b32, ex + 1, ey, this.col('engineGlow'));
+    if (pulse) this.set(this.b32, ex, ey + 1, this.col('scan-soft'));
+
+    // Running lights chase the way it is flying, a lead bulb and a softer one behind.
+    const n = MINI_RIM.length;
+    const lead = Math.floor(now / AMBIENT.rimStep) % n;
+    MINI_RIM.forEach((lx, i) => {
+      const k = f.dir > 0 ? i : n - 1 - i;
+      const c = k === lead ? this.col('phos') : (k + 1) % n === lead ? this.col('phos-soft') : this.col('pad');
+      this.set(this.b32, x + lx, y + MINI_RIM_Y, c);
     });
   }
 
+  /** A shooting star: a bright head on a shallow diagonal, its tail growing, then burning out into dither. */
   private drawMeteor(now: number): void {
     const m = this.meteor;
     if (!m) return;
-    const p = (now - m.t0) / AMBIENT.meteor;
-    const head = Math.floor(p * 26);
-    for (let i = 0; i < 6; i++) {
+    const p = clamp01((now - m.t0) / m.dur);
+    const head = Math.round(easeOut(p) * m.reach);
+    const fade = 1 - smooth(clamp01((p - 0.6) / 0.4));
+    const tail = Math.max(1, Math.round(m.len * Math.min(1, p * 3) * fade));
+    const at = (k: number) => ({ x: m.x + m.dir * k, y: m.y + Math.floor(k / m.run) });
+    for (let i = tail; i >= 1; i--) {
       const k = head - i;
       if (k < 0) continue;
-      this.set(this.b32, m.x - k, m.y + Math.floor(k / 2), this.col(i === 0 ? 'ink-bright' : i < 3 ? 'ink-dim' : 'ink-faint'));
+      const t = i / tail;
+      const { x, y } = at(k);
+      if (t > 0.7 && bayer(x, y) < (t - 0.7) * 3) continue;
+      this.set(this.b32, x, y, this.col(t <= 0.2 ? 'ink-bright' : t <= 0.45 ? 'scan' : t <= 0.7 ? 'scan-soft' : 'ink-dim'));
+    }
+    if (p >= 0.9) return;
+    const { x, y } = at(head);
+    this.set(this.b32, x, y, this.col('ink-bright'));
+    // A soft halo above and below the head keeps it bright against the sky.
+    this.set(this.b32, x, y - 1, this.col('scan-soft'));
+    this.set(this.b32, x, y + 1, this.col('scan-soft'));
+    // It catches light as it begins: a one-pixel glint for a few frames.
+    if (now - m.t0 < FRAME * 3) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) this.set(this.b32, x + dx, y + dy, this.col('scan-soft'));
     }
   }
 

@@ -195,20 +195,29 @@ export const SAUCER_SQUASH: Sprite = ['.'.repeat(SAUCER_W), ...SAUCER.filter((_,
 
 /* ----------------------------------------------------------- passing ship */
 
-export const SHIP_W = 13;
-export const SHIP_H = 5;
-/** Lights along the ship's belly, alternating as it flies: x positions on SHIP_LIGHT_Y. */
-export const SHIP_LIGHTS = [2, 5, 7, 10] as const;
-export const SHIP_LIGHT_Y = 3;
+/**
+ * Another saucer of the fleet, far off: the same dome, hull and running
+ * lights as SAUCER, drawn small by hand so it stays readable at a distance.
+ */
+export const MINI_W = 21;
+export const MINI_H = 9;
+/** Running lights along its rim: x positions on MINI_RIM_Y. */
+export const MINI_RIM = [3, 6, 9, 11, 14, 17] as const;
+export const MINI_RIM_Y = 5;
+/** Where its engine glows, from the sprite's top-left: just under the hull. */
+export const MINI_ENGINE = { x: 10, y: 9 } as const;
 
-/** A small scout that crosses the sky now and then, nose pointing right. */
-export const SHIP: Sprite = (() => {
-  const g = new Grid(SHIP_W, SHIP_H);
-  g.span(4, 8, 0, 'k');
-  g.band(2, 10, 1, 'd').span(5, 6, 1, 'D');
-  g.band(0, 12, 2, 'h');
-  g.band(0, 12, 3, 'm');
-  g.span(2, 10, 4, 'k');
+export const SAUCER_MINI: Sprite = (() => {
+  const g = new Grid(MINI_W, MINI_H);
+  g.span(8, 12, 0, 'k');
+  g.band(7, 13, 1, 'd').span(8, 9, 1, 'D');
+  g.band(6, 14, 2, 'd').put(7, 2, 'D');
+  g.span(3, 17, 3, 'k');
+  g.band(2, 18, 4, 'h');
+  g.band(1, 19, 5, 'h');
+  g.band(0, 20, 6, 'm');
+  g.band(1, 19, 7, 'M');
+  g.span(5, 15, 8, 'k');
   return g.done();
 })();
 

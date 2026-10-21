@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Scene } from './scene';
-import { COMPLETION } from './tokens';
+import { MINI_ENGINE, MINI_H, MINI_RIM, MINI_RIM_Y, MINI_W, SAUCER_MINI } from './sprites';
+import { AMBIENT, COMPLETION } from './tokens';
 
 const contexts = new Map<HTMLCanvasElement, ReturnType<typeof context>>();
 const scenes: Scene[] = [];
@@ -224,5 +225,89 @@ describe('completion world', () => {
     await vi.advanceTimersByTimeAsync(100);
     expectCompletion(scene);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+interface SkyState {
+  meteor: { x: number; y: number; dir: 1 | -1; run: number; reach: number; dur: number } | null;
+  flyby: unknown;
+  groundY: number;
+  topLimit: number;
+  W: number;
+  flight: number;
+}
+
+/** Every shooting star seen while time runs on, sampled a few times a second. */
+async function watchSky(scene: Scene, ms: number) {
+  const world = scene as unknown as SkyState;
+  const seen: NonNullable<SkyState['meteor']>[] = [];
+  for (let t = 0; t < ms; t += 200) {
+    await vi.advanceTimersByTimeAsync(200);
+    if (world.meteor && !seen.includes(world.meteor)) seen.push(world.meteor);
+  }
+  return { world, seen };
+}
+
+describe('the night sky', () => {
+  it('sends a shooting star every so often, always across the open sky', async () => {
+    const { scene } = makeScene();
+    const { world, seen } = await watchSky(scene, 120_000);
+    // One every 11-22 s, the first within 16 s.
+    expect(seen.length).toBeGreaterThanOrEqual(5);
+    expect(seen.length).toBeLessThanOrEqual(11);
+    for (const m of seen) {
+      expect(m.y).toBeGreaterThanOrEqual(world.topLimit + 2);
+      expect(m.y + Math.ceil(m.reach / m.run)).toBeLessThanOrEqual(Math.round(world.groundY * 0.55));
+      for (const x of [m.x, m.x + m.dir * m.reach]) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThan(world.W);
+      }
+      expect(m.dur).toBeGreaterThanOrEqual(AMBIENT.meteor);
+      expect(m.dur).toBeLessThanOrEqual(AMBIENT.meteor + AMBIENT.meteorSpread);
+    }
+    expect(new Set(seen.map((m) => m.dir)).size).toBe(2);
+  });
+
+  it('shows none with reduced motion', async () => {
+    const { scene } = makeScene();
+    scene.setReduced(true);
+    const { seen } = await watchSky(scene, 60_000);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('holds them through the departure, then lets them back over the results', async () => {
+    const { scene } = makeScene();
+    scene.complete();
+    const departing = await watchSky(scene, COMPLETION.gone - 400);
+    expect(departing.seen).toHaveLength(0);
+    scene.settleCompletion();
+    const after = await watchSky(scene, 60_000);
+    expect(after.world.flight).toBe(1);
+    expect(after.seen.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the passing saucer', () => {
+  it('is a small copy of the visitor, whole and square', () => {
+    expect(SAUCER_MINI).toHaveLength(MINI_H);
+    expect(SAUCER_MINI.every((row) => row.length === MINI_W)).toBe(true);
+    // Running lights sit on its hull, and the engine glows just under it.
+    for (const x of MINI_RIM) expect(SAUCER_MINI[MINI_RIM_Y]?.[x]).not.toBe('.');
+    expect(MINI_ENGINE.y).toBe(MINI_H);
+    expect(SAUCER_MINI[MINI_H - 1]?.[MINI_ENGINE.x]).not.toBe('.');
+  });
+
+  it('crosses the sky now and then', async () => {
+    const { scene } = makeScene();
+    const world = scene as unknown as SkyState;
+    let crossings = 0;
+    let flying = false;
+    for (let t = 0; t < 90_000; t += 500) {
+      await vi.advanceTimersByTimeAsync(500);
+      if (world.flyby && !flying) crossings++;
+      flying = Boolean(world.flyby);
+    }
+    expect(crossings).toBeGreaterThanOrEqual(1);
+    expect(crossings).toBeLessThanOrEqual(4);
   });
 });

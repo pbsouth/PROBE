@@ -86,3 +86,15 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
+
+/* Keyboard up: the prompt and the field are all that matter; the wordmark makes way. */
+:global(html[data-keyboard]) .column {
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: calc(var(--px) * 2);
+  padding-top: calc(var(--px) * 2);
+  padding-bottom: calc(var(--px) * 2);
+}
+
+:global(html[data-keyboard]) .column > header {
+  display: none;
+}

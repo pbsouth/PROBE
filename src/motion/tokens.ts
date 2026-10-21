@@ -79,18 +79,20 @@ export const AMBIENT = {
   mastBlink: 700,
   /** The three star layers drift one pixel left every so often, far ones slowest. */
   drift: [9000, 4500, 2200] as const,
-  /** Quiet time between meteors, before a seeded random extra of up to the same again. */
-  meteorGap: 22_000,
-  /** A meteor crossing the sky. */
-  meteor: 700,
+  /** Quiet time between shooting stars, before a seeded random extra of up to the same again. */
+  meteorGap: 11_000,
+  /** A shooting star's quickest streak across the sky... */
+  meteor: 600,
+  /** ...plus a seeded random share of this, so no two burn alike. */
+  meteorSpread: 300,
   /** Before the first passing ship, give or take a seeded random share of the same again. */
   flybyFirst: 9000,
   /** Quiet time between passing ships, before a seeded random extra of up to the same again. */
   flybyGap: 24_000,
   /** How fast a passing ship crosses, in world pixels per millisecond. */
   flybySpeed: 0.045,
-  /** Its running lights alternate on this beat. */
-  flybyBlink: 120,
+  /** Its engine glow pulses on this beat, like the departing saucer's. */
+  flybyPulse: 66,
 } as const;
 
 export type Timeline = Readonly<Record<string, number>>;

@@ -27,15 +27,18 @@ export function SceneLayer({ seed, sceneRef, padRef }: SceneLayerProps) {
     if (import.meta.env.DEV) Object.assign(window, { probeScene: scene });
     const header = padRef.current?.closest('main')?.querySelector('header') ?? document.querySelector('header');
 
+    // The keyboard's compact layout is brief: the world keeps its place behind it.
+    const typing = () => document.documentElement.hasAttribute('data-keyboard');
     const measure = () => {
       const pad = padRef.current;
-      if (!pad) return;
+      if (!pad || typing()) return;
       scene.setLayout(untransformedRect(pad), header?.getBoundingClientRect() ?? null);
     };
     let frame = 0;
     const onResize = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
+        if (typing()) return;
         scene.resize();
         measure();
       });

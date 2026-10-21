@@ -89,6 +89,18 @@ body {
   height: 100dvh;
 }
 
+/*
+  A phone with its keyboard up (set by useKeyboardViewport): the app takes
+  just the visible part of the screen, so the prompt stays above the field.
+*/
+html[data-keyboard] #root {
+  position: fixed;
+  top: var(--vvt, 0px);
+  right: 0;
+  left: 0;
+  height: var(--vvh, 100dvh);
+}
+
 img,
 canvas,
 svg,

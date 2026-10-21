@@ -88,3 +88,23 @@
 .vents { display: flex; gap: var(--px); }
 .vents i { width: calc(var(--px) * 2); height: var(--px); background: var(--pad-lo); }
 .hardware > :last-child { margin-left: auto; }
+
+/* Keyboard up: the casing slims down to the glass and its controls. */
+:global(html[data-keyboard]) .pad {
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: calc(var(--px) * 3);
+  padding: calc(var(--px) * 4);
+}
+
+:global(html[data-keyboard]) .strip,
+:global(html[data-keyboard]) .hardware {
+  display: none;
+}
+
+:global(html[data-keyboard]) .scroll {
+  padding: calc(var(--px) * 3);
+}
+
+:global(html[data-keyboard]) .dock {
+  gap: calc(var(--px) * 3);
+}
