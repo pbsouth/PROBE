@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CanvasUnavailableError, Scene } from './scene';
-import { MINI_ENGINE, MINI_H, MINI_RIM, MINI_RIM_Y, MINI_W, SAUCER_MINI } from './sprites';
+import { ALIEN, MINI_ENGINE, MINI_H, MINI_RIM, MINI_RIM_Y, MINI_W, SAUCER, SAUCER_MINI } from './sprites';
 import { AMBIENT, ARRIVAL, COMPLETION } from './tokens';
 
 const contexts = new Map<HTMLCanvasElement, ReturnType<typeof context>>();
@@ -180,6 +180,67 @@ describe('scene rendering', () => {
     expect(back.drawImage.mock.calls.length).toBeGreaterThan(backUploads);
     expect(front.drawImage).toHaveBeenCalledTimes(frontUploads);
     expect(front.clearRect).toHaveBeenCalledTimes(frontUploads);
+  });
+});
+
+describe('the arrival', () => {
+  interface Cast {
+    alien: { visible: boolean; x: number; y: number; frame: string; walking: boolean };
+    saucer: { x: number; y: number };
+    boarding: number;
+    b32: Uint32Array;
+    W: number;
+    col(name: string): number;
+  }
+
+  it('climbs up out of the ship before it stands in front of it', async () => {
+    const { scene } = makeScene();
+    const world = scene as unknown as Cast;
+    scene.arrive();
+    await vi.advanceTimersByTimeAsync(ARRIVAL.alienRise - 50);
+    expect(world.alien.visible).toBe(false);
+    let firstSeenBoarding: number | null = null;
+    for (let t = 0; t < ARRIVAL.alienOut - ARRIVAL.alienRise + 150; t += 16) {
+      await vi.advanceTimersByTimeAsync(16);
+      if (world.alien.visible && firstSeenBoarding === null) firstSeenBoarding = world.boarding;
+    }
+    // It first shows from inside, behind the hull; only once up does it step in front.
+    expect(firstSeenBoarding).toBeGreaterThan(0.5);
+    expect(world.boarding).toBe(0);
+  });
+
+  it('stays a solid figure in front of the hull, which is its own suit colour', () => {
+    const previousStyle = document.documentElement.getAttribute('style');
+    for (const [, name, value] of palette.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|rgb\([^;]+\))\s*;/g)) {
+      document.documentElement.style.setProperty(name!, value!);
+    }
+    try {
+      const { scene } = makeScene();
+      const world = scene as unknown as Cast;
+      scene.setReduced(true);
+      scene.settle();
+      const sprite = ALIEN.idleA;
+      // Where it stands as it steps out: centred on the hatch, in front of the ship.
+      world.alien.x = world.saucer.x + 11;
+      world.alien.frame = 'idleA';
+      scene.paint();
+      const edge = world.col('pad-edge');
+      const solid = (x: number, y: number) => (sprite[y - world.alien.y]?.[x - world.alien.x] ?? '.') !== '.';
+      const onHull = (x: number, y: number) => (SAUCER[y - world.saucer.y]?.[x - world.saucer.x] ?? '.') !== '.';
+      let rim = 0;
+      for (let y = world.alien.y - 1; y <= world.alien.y + sprite.length; y++) {
+        for (let x = world.alien.x - 1; x <= world.alien.x + sprite[0]!.length; x++) {
+          if (solid(x, y) || !onHull(x, y)) continue;
+          if (!(solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1))) continue;
+          expect(world.b32[y * world.W + x], `rim at ${x},${y}`).toBe(edge);
+          rim++;
+        }
+      }
+      expect(rim).toBeGreaterThan(10);
+    } finally {
+      if (previousStyle === null) document.documentElement.removeAttribute('style');
+      else document.documentElement.setAttribute('style', previousStyle);
+    }
   });
 });
 

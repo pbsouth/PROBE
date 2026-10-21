@@ -11,7 +11,7 @@ export function OpeningDialog({ onOk, resuming = false }: { onOk: () => void; re
     <Modal
       title={resuming ? OPENING.resumeTitle : OPENING.title}
       onClose={onOk}
-      veiled
+      withPage
       actions={
         <Button tone="phos" onClick={onOk} data-autofocus>
           {OPENING.ok}

@@ -11,8 +11,12 @@ export interface ModalProps {
   children: ReactNode;
   /** Keys under the glass. Mark the one to focus first with data-autofocus. */
   actions?: ReactNode;
-  /** Open with the page: the veil is already down on the first frame, so the world never shows through first. */
-  veiled?: boolean;
+  /**
+   * Opens with the page, before the player has done anything: the veil is
+   * already down on the first frame, and the first key waits for Enter
+   * without lighting its focus ring until a key is actually used.
+   */
+  withPage?: boolean;
 }
 
 const FOCUSABLE =
@@ -23,7 +27,7 @@ const FOCUSABLE =
  * open, and returns to where it was on close. Escape and the backdrop close
  * it. The app behind is made inert by the caller.
  */
-export function Modal({ title, onClose, children, actions, veiled = false }: ModalProps) {
+export function Modal({ title, onClose, children, actions, withPage = false }: ModalProps) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose);
@@ -35,8 +39,19 @@ export function Modal({ title, onClose, children, actions, veiled = false }: Mod
     const dialog = ref.current;
     const first = dialog?.querySelector<HTMLElement>('[data-autofocus]') ?? dialog?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? dialog)?.focus();
+    // Some browsers (Safari) count focus given on page load as keyboard focus and ring it.
+    // Hold the ring back until the player uses a key, other than the one that presses this.
+    const quiet = withPage ? first : null;
+    const wake = () => {
+      if (quiet) delete quiet.dataset.quietFocus;
+    };
+    if (quiet) {
+      quiet.dataset.quietFocus = '';
+      quiet.addEventListener('blur', wake, { once: true });
+    }
 
     const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') wake();
       if (e.key === 'Escape') {
         e.preventDefault();
         close.current();
@@ -61,13 +76,15 @@ export function Modal({ title, onClose, children, actions, veiled = false }: Mod
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
+      quiet?.removeEventListener('blur', wake);
+      wake();
       if (previous?.isConnected) previous.focus();
     };
-  }, [previous]);
+  }, [previous, withPage]);
 
   return createPortal(
     <div
-      className={veiled ? `${styles.backdrop} ${styles.veiled}` : styles.backdrop}
+      className={withPage ? `${styles.backdrop} ${styles.veiled}` : styles.backdrop}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

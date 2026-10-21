@@ -89,6 +89,11 @@
   --ring: var(--phos);
 }
 
+/* Focused for the player before they have touched anything (see Modal): ready, but not ringed yet. */
+.button[data-quiet-focus]:focus-visible {
+  --ring: transparent;
+}
+
 /* Pressed: the bevel swaps sides and the content drops one unit down and right. */
 .button:active:not(:disabled),
 .button[data-pressed]:not(:disabled),

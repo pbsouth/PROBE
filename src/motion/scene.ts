@@ -954,6 +954,12 @@ export class Scene {
     this.at(delay + A.lightsSteady, 1, () => (this.rim = 'chase'));
     this.at(delay + A.hatchOpen, A.alienOut - A.hatchOpen, (p) => (this.saucer.hatch = p));
     const hatchX = this.saucer.x + HATCH_X - Math.floor(ALIEN_W / 2);
+    // Up from inside the ship behind the hull, so it never pops into being in front of it.
+    this.at(delay + A.alienRise, A.alienOut - A.alienRise, (p) => {
+      this.alien.visible = true;
+      this.alien.x = hatchX;
+      this.boarding = 1 - p;
+    });
     this.at(delay + A.alienOut, A.alienTurn - A.alienOut, (p) => {
       this.alien.visible = true;
       this.alien.walking = p < 1;
@@ -1560,7 +1566,34 @@ export class Scene {
     } else frame = a.frame;
     const hop = a.walking && Math.floor(now / 120) % 2 ? -1 : 0;
     const boardDip = Math.round(smooth(this.boarding) * 9);
-    this.blit(this.b32, ALIEN[frame], a.x, a.y + hop + boardDip, this.sprite, flip, this.boarding > 0 ? this.groundY : Infinity);
+    const y = a.y + hop + boardDip;
+    if (this.boarding === 0) this.rimOverShip(ALIEN[frame], a.x, y, flip);
+    this.blit(this.b32, ALIEN[frame], a.x, y, this.sprite, flip, this.boarding > 0 ? this.groundY : Infinity);
+  }
+
+  /**
+   * The surveyor's suit is the hull's own colour. Standing in front of the
+   * ship it would melt into it, so wherever the sprite borders the hull it
+   * gets a one-pixel dark rim and stays a solid figure. Against the sky
+   * nothing changes.
+   */
+  private rimOverShip(sprite: Sprite, x0: number, y0: number, flip: boolean): void {
+    const s = this.saucer;
+    if (!s.visible || this.flight > 0) return;
+    const hull = s.squash ? SAUCER_SQUASH : SAUCER;
+    const pose = this.saucerPose();
+    const onHull = (x: number, y: number) => (hull[y - pose.y]?.[x - pose.x] ?? '.') !== '.';
+    const w = sprite[0]?.length ?? 0;
+    const solid = (x: number, y: number) => {
+      const i = flip ? w - 1 - (x - x0) : x - x0;
+      return i >= 0 && i < w && (sprite[y - y0]?.[i] ?? '.') !== '.';
+    };
+    for (let y = y0 - 1; y <= y0 + sprite.length; y++) {
+      for (let x = x0 - 1; x <= x0 + w; x++) {
+        if (solid(x, y) || !onHull(x, y)) continue;
+        if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) this.set(this.b32, x, y, this.col('pad-edge'));
+      }
+    }
   }
 
   /** A clean comic balloon: high-contrast letters, clipped corners and a tail toward the speaker. */

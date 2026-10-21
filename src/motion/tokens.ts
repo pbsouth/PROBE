@@ -121,6 +121,8 @@ export const ARRIVAL = {
   lightsSteady: 2000,
   /** The hatch starts to slide open. */
   hatchOpen: 2150,
+  /** The alien climbs up out of the ship, behind its hull, as boarding does in reverse. */
+  alienRise: 2300,
   /** The alien steps out onto the ground. */
   alienOut: 2450,
   /** It turns toward you. */

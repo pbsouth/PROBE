@@ -45,6 +45,41 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe('a dialog that opens with the page', () => {
+  async function opening() {
+    await act(async () => root.render(createElement(Modal, {
+      title: 'Begin',
+      onClose: vi.fn(),
+      withPage: true,
+      children: 'A visiting alien has a survey',
+      actions: createElement('button', { 'data-autofocus': true }, 'OK'),
+    })));
+    return document.activeElement as HTMLElement;
+  }
+
+  it('focuses its key without lighting the ring until another key is used', async () => {
+    const ok = await opening();
+    expect(ok.textContent).toBe('OK');
+    expect(ok.hasAttribute('data-quiet-focus')).toBe(true);
+    await key('Enter');
+    expect(ok.hasAttribute('data-quiet-focus')).toBe(true);
+    await key('Tab');
+    expect(ok.hasAttribute('data-quiet-focus')).toBe(false);
+  });
+
+  it('rings normally once focus has left and come back', async () => {
+    const ok = await opening();
+    await act(async () => ok.blur());
+    await act(async () => ok.focus());
+    expect(ok.hasAttribute('data-quiet-focus')).toBe(false);
+  });
+
+  it('leaves dialogs opened later alone', async () => {
+    await render();
+    expect(document.activeElement?.hasAttribute('data-quiet-focus')).toBe(false);
+  });
+});
+
 describe('dialog focus and dismissal', () => {
   it('focuses the marked safe action and restores the launcher on close', async () => {
     const { dialog } = await render();
