@@ -49,6 +49,13 @@ describe('the validator catches', () => {
     expect(problems.join('\n')).toMatch(message);
   });
 
+  it('a close pair only when it is not marked alike', () => {
+    const continents = SURVEYS.find((x) => x.question === 'Biggest continents') as Survey;
+    expect(validate([continents])).toEqual([]);
+    const unmarked = continents.items.map(({ alike: _alike, ...item }) => item) as unknown as Survey['items'];
+    expect(validate([{ ...continents, items: unmarked }]).join('\n')).toMatch(/northamerica.*within \d edits.*southamerica|southamerica.*within \d edits.*northamerica/);
+  });
+
   it('a duplicate id, and one name meaning two kinds of thing', () => {
     const river = SURVEYS.find((s) => s.category === 'river') as Survey;
     const clash: Survey = { ...river, id: good.id, items: [{ name: 'Russia', aliases: [] }, ...river.items.slice(1)] as unknown as Survey['items'] };

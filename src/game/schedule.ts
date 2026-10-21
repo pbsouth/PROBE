@@ -40,6 +40,13 @@ export function dateFromKey(key: string): Date {
   return new Date(year, month - 1, day, 12);
 }
 
+/** The date key `days` calendar days after `key` (negative goes back). */
+export function addDays(key: string, days: number): string {
+  const [year, month, day] = key.split('-').map(Number) as [number, number, number];
+  const d = new Date(Date.UTC(year, month - 1, day + days));
+  return d.toISOString().slice(0, 10);
+}
+
 /** True for a well-formed "YYYY-MM-DD" key of a real calendar date. */
 export function isDateKey(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

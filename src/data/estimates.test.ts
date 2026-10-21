@@ -48,7 +48,7 @@ describe('estimate content', () => {
   });
 
   it('counts things that only come whole in whole numbers', () => {
-    const whole = /^(hearts|keys|bones|countries|elements|years|seconds|feet|tonnes|Earths|Earth days|Earth years|teeth|legs|states|symphonies|time zones)$/;
+    const whole = /^(hearts|keys|bones|countries|elements|years|seconds|tonnes|Earths|Earth days|Earth years|teeth|legs|states|symphonies|time zones)$/;
     for (const e of ESTIMATES.filter((x) => whole.test(x.unit))) expect([e.id, e.decimals]).toEqual([e.id, 0]);
   });
 

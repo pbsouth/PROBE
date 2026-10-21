@@ -22,6 +22,8 @@ import type { Survey } from './types';
 const COUNTRIES: Survey = {
   id: 901,
   question: 'Test countries',
+  theme: 'geography',
+  difficulty: 'easy',
   category: 'country',
   items: [
     { name: 'Australia', aliases: [] }, // Austria is in the lexicon
@@ -172,6 +174,8 @@ describe('matchGuess: survey and item noise words', () => {
     const survey: Survey = {
       id: 902,
       question: 'Item noise',
+      theme: 'geography',
+      difficulty: 'easy',
       category: 'lake', // no lexicon pool: the five items are the whole pool
       items: [
         { name: 'Republic of Testland', aliases: [], noise: ['republic of'] },
@@ -194,6 +198,8 @@ describe('matchGuess: survey and item noise words', () => {
     const survey: Survey = {
       id: 903,
       question: 'Shared alias',
+      theme: 'geography',
+      difficulty: 'easy',
       category: 'lake',
       items: [1, 2, 3, 4, 5].map((n) => ({ name: `Lake ${n}`, aliases: [] })) as unknown as Survey['items'],
     };

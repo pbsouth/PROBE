@@ -33,7 +33,59 @@ export type Category =
   | 'tennis-player'
   | 'author'
   | 'musical'
-  | 'surname';
+  | 'surname'
+  | 'actor'
+  | 'album'
+  | 'animal'
+  | 'astronaut'
+  | 'baseball-player'
+  | 'book'
+  | 'character'
+  | 'chess-player'
+  | 'coin'
+  | 'color'
+  | 'company'
+  | 'continent'
+  | 'dam'
+  | 'film'
+  | 'food'
+  | 'game-piece'
+  | 'game-space'
+  | 'gift'
+  | 'golf-score'
+  | 'highway'
+  | 'hockey-player'
+  | 'layer'
+  | 'letter'
+  | 'note'
+  | 'park'
+  | 'pokemon'
+  | 'poker-hand'
+  | 'size'
+  | 'spacecraft'
+  | 'street'
+  | 'university'
+  | 'wave'
+  | 'zodiac';
+
+/**
+ * What a prompt is about. The daily scheduler mixes these so no round leans
+ * on one subject: see THEME_FAMILY in game/scheduler.ts.
+ */
+export type Theme =
+  | 'geography'
+  | 'space'
+  | 'science'
+  | 'nature'
+  | 'body'
+  | 'history'
+  | 'culture'
+  | 'sports'
+  | 'everyday'
+  | 'records';
+
+/** How hard a prompt is for a typical player: easy (most know it), medium, hard (few will). */
+export type Difficulty = 'easy' | 'medium' | 'hard';
 
 export interface SurveyItem {
   /** Canonical display name. Also an accepted answer. */
@@ -44,6 +96,12 @@ export interface SurveyItem {
   readonly value?: string;
   /** Words this item lets a guess drop, on top of the survey's noise, e.g. ["republic of"]. */
   readonly noise?: readonly string[];
+  /**
+   * Other items in the survey spelled close to this one on purpose (North and
+   * South America). The matcher's nearest-wins rule still tells them apart; this
+   * tells the validator the pair is known, not a mistake.
+   */
+  readonly alike?: readonly string[];
 }
 
 export interface Survey {
@@ -55,6 +113,8 @@ export interface Survey {
   /** Unit for the revealed values, e.g. "km²". */
   readonly unit?: string;
   readonly category: Category;
+  readonly theme: Theme;
+  readonly difficulty: Difficulty;
   readonly items: Five<SurveyItem>;
   /** Words any guess may drop when matched against this survey's pool, e.g. ["river"]. */
   readonly noise?: readonly string[];
@@ -141,6 +201,8 @@ export interface Estimate {
    * (keys, bones, hearts), so the slider never offers 75.5 keys.
    */
   readonly decimals: number;
+  readonly theme: Theme;
+  readonly difficulty: Difficulty;
   /**
    * The slider's ends, in `unit`, on a log scale. Authored so the answer sits
    * well away from the middle (and from either end): the range must never

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ESTIMATE_PROMPTS, RANK_PROMPTS, ROUND_SIZE, type PromptSpec } from '../game/round';
-import { dateKey, isDateKey, LAUNCH } from '../game/schedule';
-import { DAILY, dailyPrompts, dateSeed, resolvePrompt } from './daily';
+import { addDays, dateKey, isDateKey, LAUNCH } from '../game/schedule';
+import { mixProblems } from '../game/scheduler';
+import { candidates, DAILY, dailyPrompts, dateSeed, FIRST_SCHEDULED, resolvePrompt } from './daily';
 
 const idOf = (p: PromptSpec) => (p.kind === 'rank' ? `rank:${p.survey.id}` : `estimate:${p.estimate.id}`);
 
@@ -30,6 +31,20 @@ describe('the written days', () => {
     const all = days.flatMap(([date]) => dailyPrompts(date).map(idOf));
     expect(new Set(all).size).toBe(all.length);
   });
+
+  it('are each a healthy mix, from the first scheduled day on', () => {
+    const pool = new Map(candidates().map((c) => [c.ref, c]));
+    const scheduled = days.filter(([date]) => date >= FIRST_SCHEDULED);
+    expect(scheduled.length).toBeGreaterThan(0);
+    for (const [date, refs] of scheduled) {
+      expect([date, mixProblems(refs.map((r) => pool.get(r)!))]).toEqual([date, []]);
+    }
+  });
+
+  it('run at least two weeks ahead of today (if this fails: add prompts, then npm run schedule)', () => {
+    const last = days.map(([date]) => date).sort().at(-1)!;
+    expect(last >= addDays(dateKey(new Date()), 14)).toBe(true);
+  });
 });
 
 describe('an unwritten day', () => {
@@ -50,7 +65,6 @@ describe('an unwritten day', () => {
 
 describe('resolvePrompt', () => {
   it('refuses an id that does not exist', () => {
-    expect(() => resolvePrompt({ rank: 9999 })).toThrow(/no survey/);
-    expect(() => resolvePrompt({ estimate: 9999 })).toThrow(/no estimate/);
+    for (const ref of ['r9999', 'e9999', 'x1', 'r', '12']) expect(() => resolvePrompt(ref)).toThrow(/no prompt/);
   });
 });

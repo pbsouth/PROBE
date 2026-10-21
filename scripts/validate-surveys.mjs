@@ -66,10 +66,12 @@ export function validateSurveys({ surveys, lexicon, normalise, editDistance, all
       }
     }
 
-    // No spelling of one item may sit within typo distance of another item.
+    // No spelling of one item may sit within typo distance of another item,
+    // unless the pair is marked alike on purpose (North and South America).
     for (const a of items) {
       for (const b of items) {
         if (a === b) continue;
+        if (a.item.alike?.includes(b.item.name) || b.item.alike?.includes(a.item.name)) continue;
         for (const ka of a.keys) {
           const max = allowance(ka.length);
           for (const kb of b.keys) {
