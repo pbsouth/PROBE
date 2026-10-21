@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ESTIMATE_PROMPTS, RANK_PROMPTS, ROUND_SIZE, type PromptSpec } from '../game/round';
-import { addDays, dateKey, isDateKey, LAUNCH } from '../game/schedule';
-import { mixProblems } from '../game/scheduler';
-import { candidates, DAILY, dailyPrompts, dateSeed, FIRST_SCHEDULED, lineupKey, resolvePrompt } from './daily';
+import { buildRound, ESTIMATE_PROMPTS, RANK_PROMPTS, ROUND_SIZE, type PromptSpec } from '../game/round';
+import { dateKey, isDateKey, LAUNCH } from '../game/schedule';
+import { candidates, DAILY, dailyPrompts, dateSeed, lineupKey, resolvePrompt } from './daily';
+import { ESTIMATES } from './estimates';
+import { SURVEYS } from './surveys';
 
 const idOf = (p: PromptSpec) => (p.kind === 'rank' ? `rank:${p.survey.id}` : `estimate:${p.estimate.id}`);
 
@@ -32,22 +33,41 @@ describe('the written days', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
-  it('are each a healthy mix, from the first scheduled day on', () => {
-    const pool = new Map(candidates().map((c) => [c.ref, c]));
-    const scheduled = days.filter(([date]) => date >= FIRST_SCHEDULED);
-    expect(scheduled.length).toBeGreaterThan(0);
-    for (const [date, refs] of scheduled) {
-      expect([date, mixProblems(refs.map((r) => pool.get(r)!))]).toEqual([date, []]);
-    }
+  it('use all 21 approved prompts once across October 21-23', () => {
+    const curatedDates = ['2026-10-21', '2026-10-22', '2026-10-23'];
+    const approved = [
+      'r86', 'r87', 'r110', 'r112', 'r122', 'r73', 'r71', 'r48', 'r41',
+      'e20', 'e22', 'e29', 'e30', 'e32', 'e36', 'e37', 'e45', 'e46', 'e51', 'e52', 'e90',
+    ];
+    expect(curatedDates.flatMap((date) => lineupKey(dailyPrompts(date)).split(' ')).sort()).toEqual(approved.sort());
+    expect(days.map(([date]) => date).sort().at(-1)).toBe('2026-10-23');
   });
 
-  it('run at least two weeks ahead of today (if this fails: add prompts, then npm run schedule)', () => {
-    const last = days.map(([date]) => date).sort().at(-1)!;
-    expect(last >= addDays(dateKey(new Date()), 14)).toBe(true);
+  it('keep October 21-23 mixed: geography is 9 of the 21, so three a day, and nothing else clusters', () => {
+    const pool = new Map(candidates().map((c) => [c.ref, c]));
+    for (const date of ['2026-10-21', '2026-10-22', '2026-10-23']) {
+      const day = DAILY[date]!.map((ref) => pool.get(ref)!);
+      const perTheme = new Map<string, number>();
+      for (const c of day) perTheme.set(c.theme, (perTheme.get(c.theme) ?? 0) + 1);
+      expect([date, perTheme.get('geography')]).toEqual([date, 3]);
+      expect([date, Math.max(...[...perTheme].filter(([t]) => t !== 'geography').map(([, n]) => n)) <= 2]).toEqual([date, true]);
+      expect([date, perTheme.size >= 5]).toEqual([date, true]);
+      const rankThemes = day.filter((c) => c.kind === 'rank').map((c) => c.theme);
+      expect([date, new Set(rankThemes).size]).toEqual([date, rankThemes.length]);
+    }
   });
 });
 
 describe('an unwritten day', () => {
+  it('returns to random database rounds on October 24, including formerly scheduled dates', () => {
+    for (const date of ['2026-10-24', '2026-10-25', '2026-10-31', '2026-11-28']) {
+      expect(DAILY[date]).toBeUndefined();
+      expect(dailyPrompts(date)).toEqual(buildRound(dateSeed(date), SURVEYS, ESTIMATES));
+    }
+    expect(dailyPrompts('2026-10-24')).toEqual(dailyPrompts('2026-10-24'));
+    expect(lineupKey(dailyPrompts('2026-10-24'))).not.toBe(lineupKey(dailyPrompts('2026-10-25')));
+  });
+
   it('draws the same valid round for everyone on that date', () => {
     const a = dailyPrompts('2031-02-14');
     expect(a).toHaveLength(ROUND_SIZE);

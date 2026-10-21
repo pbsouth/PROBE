@@ -3,11 +3,11 @@
  * they are played. Everyone on the same date plays the same seven, and a
  * new round unlocks at local midnight.
  *
- * The lineup lives in schedule.json. Its first days were picked by hand;
- * the rest are written by the scheduler (npm run schedule), which plays each
- * prompt once and keeps every day a healthy mix. Refs are "r" + a survey id
- * or "e" + an estimate id. A date past the end of the schedule draws its
- * seven from the whole pool, seeded by the date, so the game never runs dry.
+ * Curated lineups live in schedule.json, through 23 October 2026. Refs are
+ * "r" + a survey id or "e" + an estimate id. Any date without a written
+ * lineup draws its seven from the whole pool, seeded by the date, so random
+ * daily rounds resume on 24 October and stay the same for everyone that day.
+ * (npm run schedule would fill those dates in, so skip it to keep them random.)
  */
 import { buildRound, type PromptSpec } from '../game/round';
 import { stringSeed } from '../game/random';
@@ -17,9 +17,6 @@ import SCHEDULE from './schedule.json';
 import { SURVEYS } from './surveys';
 
 export const DAILY: Schedule = SCHEDULE;
-
-/** Mix rules hold from this day on. Most days before it were picked by hand, before themes existed. */
-export const FIRST_SCHEDULED = '2026-10-31';
 
 /** The survey or estimate a ref ("r12", "e40") names. Throws on one that does not exist. */
 export function resolvePrompt(ref: string): PromptSpec {

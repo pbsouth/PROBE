@@ -1244,6 +1244,14 @@ const BOOKS: LexiconEntry[] = [
 ];
 
 const FILMS: LexiconEntry[] = [
+  e("Philosopher's Stone", "Sorcerer's Stone"),
+  e('Chamber of Secrets'),
+  e('Prisoner of Azkaban'),
+  e('Goblet of Fire'),
+  e('Order of the Phoenix'),
+  e('Half-Blood Prince'),
+  e('Deathly Hallows - Part 1', 'Deathly Hallows Part One', 'Deathly Hallows 1'),
+  e('Deathly Hallows - Part 2', 'Deathly Hallows Part Two', 'Deathly Hallows 2'),
   e('A New Hope', 'Star Wars', 'New Hope'),
   e('The Empire Strikes Back', 'Empire'),
   e('Return of the Jedi'),
