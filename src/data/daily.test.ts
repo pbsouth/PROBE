@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildRound, ESTIMATE_PROMPTS, RANK_PROMPTS, ROUND_SIZE, type PromptSpec } from '../game/round';
 import { dateKey, isDateKey, LAUNCH } from '../game/schedule';
-import { candidates, DAILY, dailyPrompts, dateSeed, lineupKey, resolvePrompt } from './daily';
+import { candidates, DAILY, dailyPrompts, dateSeed, lineupKey, resolvePrompt, RETIRED } from './daily';
 import { ESTIMATES } from './estimates';
 import { SURVEYS } from './surveys';
 
@@ -10,14 +10,13 @@ const idOf = (p: PromptSpec) => (p.kind === 'rank' ? `rank:${p.survey.id}` : `es
 describe('the written days', () => {
   const days = Object.entries(DAILY);
 
-  it('start on launch day and run on without gaps', () => {
+  it('start on launch day, in date order', () => {
+    // A day the afternoon pick missed is simply unwritten: it draws at random.
     const launch = dateKey(new Date(LAUNCH.year, LAUNCH.month - 1, LAUNCH.day, 12));
-    const dates = days.map(([date]) => date).sort();
+    const dates = days.map(([date]) => date);
     expect(dates[0]).toBe(launch);
-    dates.forEach((date, i) => {
-      expect(isDateKey(date)).toBe(true);
-      expect(date).toBe(dateKey(new Date(LAUNCH.year, LAUNCH.month - 1, LAUNCH.day + i, 12)));
-    });
+    for (const date of dates) expect(isDateKey(date)).toBe(true);
+    expect(dates).toEqual([...dates].sort());
   });
 
   it.each(days)('%s is three rank prompts and four estimates, all different', (date) => {
@@ -40,7 +39,6 @@ describe('the written days', () => {
       'e20', 'e22', 'e29', 'e30', 'e32', 'e36', 'e37', 'e45', 'e46', 'e51', 'e52', 'e90',
     ];
     expect(curatedDates.flatMap((date) => lineupKey(dailyPrompts(date)).split(' ')).sort()).toEqual(approved.sort());
-    expect(days.map(([date]) => date).sort().at(-1)).toBe('2026-10-23');
   });
 
   it('keep October 21-23 mixed: geography is 9 of the 21, so three a day, and nothing else clusters', () => {
@@ -59,13 +57,14 @@ describe('the written days', () => {
 });
 
 describe('an unwritten day', () => {
-  it('returns to random database rounds on October 24, including formerly scheduled dates', () => {
-    for (const date of ['2026-10-24', '2026-10-25', '2026-10-31', '2026-11-28']) {
+  it('draws a random round from the prompts still in rotation', () => {
+    const surveys = SURVEYS.filter((s) => !(`r${s.id}` in RETIRED));
+    const estimates = ESTIMATES.filter((e) => !(`e${e.id}` in RETIRED));
+    for (const date of ['2030-10-24', '2030-10-25', '2030-10-31', '2030-11-28']) {
       expect(DAILY[date]).toBeUndefined();
-      expect(dailyPrompts(date)).toEqual(buildRound(dateSeed(date), SURVEYS, ESTIMATES));
+      expect(dailyPrompts(date)).toEqual(buildRound(dateSeed(date), surveys, estimates));
     }
-    expect(dailyPrompts('2026-10-24')).toEqual(dailyPrompts('2026-10-24'));
-    expect(lineupKey(dailyPrompts('2026-10-24'))).not.toBe(lineupKey(dailyPrompts('2026-10-25')));
+    expect(lineupKey(dailyPrompts('2030-10-24'))).not.toBe(lineupKey(dailyPrompts('2030-10-25')));
   });
 
   it('draws the same valid round for everyone on that date', () => {
@@ -87,6 +86,20 @@ describe('lineupKey', () => {
   it('names a written day by its refs, and tells days apart', () => {
     for (const [date, refs] of Object.entries(DAILY)) expect(lineupKey(dailyPrompts(date))).toBe(refs.join(' '));
     expect(lineupKey(dailyPrompts('2031-02-14'))).not.toBe(lineupKey(dailyPrompts('2031-02-15')));
+  });
+});
+
+describe('retired prompts', () => {
+  it('name real prompts, with a reason string', () => {
+    for (const [ref, why] of Object.entries(RETIRED)) {
+      expect(() => resolvePrompt(ref)).not.toThrow();
+      expect(typeof why).toBe('string');
+    }
+  });
+
+  it('are marked for the scheduler, and only they are', () => {
+    const marked = candidates().filter((c) => c.retired).map((c) => c.ref);
+    expect(marked.sort()).toEqual(Object.keys(RETIRED).sort());
   });
 });
 

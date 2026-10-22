@@ -89,7 +89,7 @@ Dialogs make the background inert and trap/restore focus. **They do not pause th
 
 ### Choosing a daily lineup
 
-`data/daily.ts` first consults `data/schedule.json`. That file currently contains October 20–23, 2026. An unscheduled date uses:
+`data/daily.ts` first consults `data/schedule.json`. October 20–23, 2026 were hand-mixed; each later date is written the afternoon before by `npm run tomorrow` (run by the daily 4pm routine), reviewed, and deployed. Prompts listed in `data/retired.json` (ref to reason) are never picked or drawn again, though dates already written keep them. An unscheduled date (one the afternoon pick missed) draws from the prompts still in rotation:
 
 1. FNV-1a hash of its `YYYY-MM-DD` key.
 2. Mulberry32 seeded randomness.
@@ -98,7 +98,7 @@ Dialogs make the background inert and trap/restore focus. **They do not pause th
 
 Random fallback can repeat prompts from earlier dates and does **not** apply the offline scheduler's theme/difficulty constraints. The written October 21–23 lineups intentionally also differ from those constraints. Do not regenerate existing dates as part of a refactor.
 
-`game/scheduler.ts` is a separate authoring tool. It chooses previously unused prompts with theme-family, diversity, and difficulty constraints, using bounded retries and an estimate/rank alternating order. It rejects invalid arguments and any overlap with an already written date. Its urgency heuristic can fail to find a valid small plan even with a substantial pool; it is not a complete constraint solver.
+`game/scheduler.ts` is a separate authoring tool. It chooses previously unused, unretired prompts with theme-family, diversity, and difficulty constraints, using bounded retries and an estimate/rank alternating order. It rejects invalid arguments and any overlap with an already written date. Its urgency heuristic can fail to find a valid small plan even with a substantial pool; it is not a complete constraint solver. A one-day pick passes `horizon` (the days the unplayed pool could fill) so it is paced as the first day of a plan that long. `swapPrompt` replaces one prompt in a written day with an unplayed one of the same kind that keeps the mix healthy, or with a named one.
 
 ### Answer matching
 
@@ -272,7 +272,7 @@ firebase emulators:exec --only firestore --project demo-probe-score-rules 'npm r
 - Add regression/characterization tests before changing matching, timers, scoring, persistence, schedules, or animation lifecycle. Keep seed algorithms and content order stable: both affect unscheduled future rounds.
 - Preserve content IDs and canonical names in released lineups. A lineup key records refs, not a content revision; editing answers under existing IDs can change restore/replay results.
 - Run survey validation after editing survey names/aliases/noise or the lexicon. Estimate and daily-lineup tests validate their respective datasets. Sources/as-of fields are authoring metadata, not fetched during play.
-- `npm run schedule -- --days 30 --dry` previews new curated dates; inspect output before omitting `--dry`. Writing changes future behavior from random fallback to curated rounds. Existing dates must stay fixed.
+- `npm run tomorrow` shows tomorrow's lineup with answers and sources, picking it first if it is not written; `--swap`, `--for`, `--retire --why`, `--pool` and `--dry` edit or preview it (see the script header). It refuses to change today or earlier. `npm run schedule -- --days 30 --dry` still previews a longer run of dates. Existing dates must stay fixed.
 - Keep rules in pure modules and presentation in selectors/components. Retain public exported APIs and storage keys unless deliberately designing a migration.
 - Review real browsers for focus, keyboard, reduced motion, resizing, loading/retry states, and a complete round. jsdom does not render actual Canvas/WAAPI pixels or mobile keyboards. Deterministic scene/raster fingerprints help detect changes to generated art but are not screenshot tests.
 

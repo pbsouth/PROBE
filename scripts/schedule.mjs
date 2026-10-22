@@ -53,7 +53,7 @@ async function main() {
       console.log(`${date}  ${parts.join('  ')}`);
     }
     const used = new Set([...Object.values(schedule), ...Object.values(added)].flat());
-    const left = pool.filter((c) => !used.has(c.ref));
+    const left = pool.filter((c) => !used.has(c.ref) && !c.retired);
     const ranks = left.filter((c) => c.kind === 'rank').length;
     console.log(`\n${Object.keys(added).length} days ${dry ? 'planned (dry run, nothing written)' : 'added'}. Unplayed: ${ranks} rank prompts, ${left.length - ranks} estimates.`);
     if (!dry) writeFileSync(FILE, formatSchedule({ ...schedule, ...added }));

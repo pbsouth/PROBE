@@ -14,6 +14,7 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "validate:surveys": "node scripts/validate-surveys.mjs",
     "schedule": "node scripts/schedule.mjs",
+    "tomorrow": "node scripts/tomorrow.mjs",
     "coverage": "vitest run --coverage"
   },
   "dependencies": {

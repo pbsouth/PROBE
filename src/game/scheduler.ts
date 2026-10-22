@@ -48,6 +48,8 @@ export interface Candidate {
   readonly kind: 'rank' | 'estimate';
   readonly theme: Theme;
   readonly difficulty: Difficulty;
+  /** Pulled from rotation: never picked for a new day, though days already written keep it. */
+  readonly retired?: boolean;
 }
 
 /** Date key ("YYYY-MM-DD") to that day's prompt refs, in play order. */
@@ -162,15 +164,22 @@ export interface ExtendInput {
   readonly days: number;
   /** The first date to fill; by default the day after the last one scheduled. */
   readonly from?: string;
+  /**
+   * Days the unplayed pool is paced over; by default `days`. A one-day run with a
+   * longer horizon picks as though more days follow, rather than spending the
+   * scarcest prompts (and a hard rank prompt) on the one day.
+   */
+  readonly horizon?: number;
 }
 
 /**
- * New days for the schedule, from the prompts it has not used yet. Returns
+ * New days for the schedule, from the prompts it has not used or retired. Returns
  * only the added days; existing ones are never touched. Throws when the pool
  * cannot fill a day with a good mix, naming what is left.
  */
-export function extendSchedule({ schedule, pool, days, from }: ExtendInput): Record<string, string[]> {
+export function extendSchedule({ schedule, pool, days, from, horizon = days }: ExtendInput): Record<string, string[]> {
   if (!Number.isInteger(days) || days < 1) throw new Error('schedule: days must be a whole number above 0');
+  if (!Number.isInteger(horizon) || horizon < days) throw new Error('schedule: horizon must be a whole number of at least days');
   if (from !== undefined && !isDateKey(from)) throw new Error('schedule: from must be a valid date (YYYY-MM-DD)');
   const dates = Object.keys(schedule).sort();
   const last = dates.at(-1);
@@ -182,7 +191,7 @@ export function extendSchedule({ schedule, pool, days, from }: ExtendInput): Rec
 
   const byRef = new Map(pool.map((c) => [c.ref, c]));
   const used = new Set(Object.values(schedule).flat());
-  const left = pool.filter((c) => !used.has(c.ref));
+  const left = pool.filter((c) => !used.has(c.ref) && !c.retired);
   const themesOn = (refs: readonly string[] | undefined) => (refs ?? []).flatMap((r) => byRef.get(r)?.theme ?? []);
   const recent: Theme[][] = [themesOn(schedule[addDays(date, -1)]), themesOn(schedule[addDays(date, -2)])];
 
@@ -196,7 +205,7 @@ export function extendSchedule({ schedule, pool, days, from }: ExtendInput): Rec
     let day: Candidate[] | null = [];
     let at = start;
     for (let i = 0; i < days && day; i++, at = addDays(at, 1)) {
-      day = planDay(at, run, days - i, pending, lately);
+      day = planDay(at, run, horizon - i, pending, lately);
       if (!day) {
         const ranks = pending.filter((c) => c.kind === 'rank').length;
         if (at > stuck.date || run === 0) stuck = { date: at, ranks, estimates: pending.length - ranks };
@@ -213,4 +222,63 @@ export function extendSchedule({ schedule, pool, days, from }: ExtendInput): Rec
   throw new Error(
     `schedule: no good mix left for ${stuck.date} (${stuck.ranks} rank prompts and ${stuck.estimates} estimates unplayed). Add prompts and run again.`,
   );
+}
+
+export interface SwapInput {
+  readonly schedule: Schedule;
+  /** Every prompt, retired ones included, so a day holding one can still be described. */
+  readonly pool: readonly Candidate[];
+  readonly date: string;
+  /** The ref to take out of that day. */
+  readonly out: string;
+  /** The ref to put in; by default an unplayed prompt of the same kind that keeps the mix healthy. */
+  readonly replacement?: string;
+}
+
+/**
+ * One written day with `out` swapped for another prompt in the same slot, the
+ * rank prompts re-sorted easiest to hardest. Returns only that day; the caller
+ * writes it. A named replacement must be the same kind, in rotation and unused
+ * on any written day; mix rules it breaks come back as problems rather than
+ * refusals. Throws when nothing fits.
+ */
+export function swapPrompt({ schedule, pool, date, out, replacement }: SwapInput): { refs: string[]; problems: string[] } {
+  const byRef = new Map(pool.map((c) => [c.ref, c]));
+  const get = (ref: string) => {
+    const c = byRef.get(ref);
+    if (!c) throw new Error(`swap: no prompt ${ref}`);
+    return c;
+  };
+  const day = schedule[date];
+  if (!day) throw new Error(`swap: ${date} is not written`);
+  const slot = day.indexOf(out);
+  if (slot === -1) throw new Error(`swap: ${out} is not on ${date}`);
+  const leaving = get(out);
+  const rest = day.filter((r) => r !== out).map(get);
+  const usedOn = new Map(Object.entries(schedule).flatMap(([d, refs]) => refs.map((r) => [r, d] as const)));
+
+  let incoming: Candidate;
+  if (replacement !== undefined) {
+    incoming = get(replacement);
+    const noun = (c: Candidate) => (c.kind === 'rank' ? 'a rank prompt' : 'an estimate');
+    if (incoming.kind !== leaving.kind) throw new Error(`swap: ${replacement} is ${noun(incoming)} and ${out} is ${noun(leaving)}`);
+    if (incoming.retired) throw new Error(`swap: ${replacement} is retired`);
+    const on = usedOn.get(replacement);
+    if (on) throw new Error(`swap: ${replacement} is already on ${on}`);
+  } else {
+    const options = pool.filter(
+      (c) => c.kind === leaving.kind && !c.retired && !usedOn.has(c.ref) && mixProblems([...rest, c]).length === 0,
+    );
+    if (!options.length) throw new Error(`swap: no unplayed ${leaving.kind} prompt keeps ${date} a healthy mix. Add prompts or name one.`);
+    const rand = mulberry32(stringSeed(`${date}:${out}`));
+    incoming = options[Math.floor(rand() * options.length)] as Candidate;
+  }
+
+  const refs = day.map((r, i) => (i === slot ? incoming.ref : r));
+  if (incoming.kind === 'rank') {
+    const slots = refs.flatMap((r, i) => (get(r).kind === 'rank' ? [i] : []));
+    const ranks = slots.map((i) => get(refs[i] as string)).sort((a, b) => LEVEL[a.difficulty] - LEVEL[b.difficulty]);
+    slots.forEach((i, n) => (refs[i] = (ranks[n] as Candidate).ref));
+  }
+  return { refs, problems: mixProblems(refs.map(get)) };
 }

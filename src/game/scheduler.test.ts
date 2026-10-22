@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from './schedule';
-import { extendSchedule, mixProblems, THEME_FAMILY, type Candidate } from './scheduler';
+import { extendSchedule, mixProblems, swapPrompt, THEME_FAMILY, type Candidate } from './scheduler';
 import type { Difficulty, Theme } from './types';
 
 const THEMES = Object.keys(THEME_FAMILY) as Theme[];
@@ -99,5 +99,74 @@ describe('extendSchedule', () => {
 
   it('says how much is left when the pool runs dry', () => {
     expect(() => extendSchedule({ schedule: start, pool: pool(3), days: 4 })).toThrow(/no good mix left for 2026-11-03 \(0 rank prompts and 0 estimates unplayed\)/);
+  });
+
+  it('never picks a retired prompt', () => {
+    const candidates = pool(12).map((x, i) => (i % 4 === 0 ? { ...x, retired: true } : x));
+    const picked = Object.values(extendSchedule({ schedule: start, pool: candidates, days: 5 })).flat();
+    const retired = new Set(candidates.filter((x) => x.retired).map((x) => x.ref));
+    expect(picked.filter((r) => retired.has(r))).toEqual([]);
+  });
+
+  it('paces a one-day pick over the horizon: it picks what the first day of a plan that long would', () => {
+    const candidates = pool(30);
+    const plan = extendSchedule({ schedule: start, pool: candidates, days: 30 });
+    expect(extendSchedule({ schedule: start, pool: candidates, days: 1, horizon: 30 })).toEqual({ '2026-10-31': plan['2026-10-31'] });
+  });
+
+  it.each([0, 2, 1.5])('refuses a horizon shorter than the run: %s', (horizon) => {
+    expect(() => extendSchedule({ schedule: start, pool: pool(4), days: 3, horizon })).toThrow(/horizon must be/);
+  });
+});
+
+describe('swapPrompt', () => {
+  const candidates = pool(6);
+  const byRef = new Map(candidates.map((x) => [x.ref, x]));
+  const schedule = extendSchedule({ schedule: { '2026-10-30': [] }, pool: candidates, days: 3 });
+  const [date, day] = Object.entries(schedule)[1]!;
+  const rank = day.find((r) => r.startsWith('r'))!;
+  const estimate = day.find((r) => r.startsWith('e'))!;
+
+  it('swaps in an unplayed prompt of the same kind, in the same slot, keeping the mix healthy', () => {
+    const { refs, problems } = swapPrompt({ schedule, pool: candidates, date, out: estimate });
+    expect(problems).toEqual([]);
+    expect(refs).toHaveLength(day.length);
+    expect(refs).not.toContain(estimate);
+    const incoming = refs[day.indexOf(estimate)]!;
+    expect(byRef.get(incoming)!.kind).toBe('estimate');
+    expect(Object.values(schedule).flat()).not.toContain(incoming);
+    expect(refs.filter((r) => r !== incoming)).toEqual(day.filter((r) => r !== estimate));
+    expect(swapPrompt({ schedule, pool: candidates, date, out: estimate })).toEqual({ refs, problems });
+  });
+
+  it('keeps the rank prompts rising in difficulty', () => {
+    const { refs } = swapPrompt({ schedule, pool: candidates, date, out: rank });
+    const levels = refs.filter((r) => r.startsWith('r')).map((r) => ['easy', 'medium', 'hard'].indexOf(byRef.get(r)!.difficulty));
+    expect(levels).toEqual([...levels].sort());
+  });
+
+  it('takes a named replacement, reporting the mix rules it breaks instead of refusing', () => {
+    const named = candidates.find((x) => x.kind === 'estimate' && !Object.values(schedule).flat().includes(x.ref))!;
+    const { refs, problems } = swapPrompt({ schedule, pool: candidates, date, out: estimate, replacement: named.ref });
+    expect(refs[day.indexOf(estimate)]).toBe(named.ref);
+    expect(problems).toEqual(mixProblems(refs.map((r) => byRef.get(r)!)));
+  });
+
+  it('refuses a replacement of the other kind, already written, or retired', () => {
+    const [other] = Object.entries(schedule).find(([d]) => d !== date)!;
+    const unplayedRank = candidates.find((x) => x.kind === 'rank' && !Object.values(schedule).flat().includes(x.ref))!;
+    expect(() => swapPrompt({ schedule, pool: candidates, date, out: estimate, replacement: unplayedRank.ref })).toThrow(/is a rank prompt and .* is an estimate/);
+    expect(() => swapPrompt({ schedule, pool: candidates, date, out: estimate, replacement: schedule[other]!.find((r) => r.startsWith('e'))! })).toThrow(new RegExp(`already on ${other}`));
+    const spare = candidates.find((x) => x.kind === 'estimate' && !Object.values(schedule).flat().includes(x.ref))!;
+    const retiredPool = candidates.map((x) => (x.ref === spare.ref ? { ...x, retired: true } : x));
+    expect(() => swapPrompt({ schedule, pool: retiredPool, date, out: estimate, replacement: spare.ref })).toThrow(/retired/);
+  });
+
+  it('refuses a day that is not written or a prompt that is not on it, and says when nothing fits', () => {
+    expect(() => swapPrompt({ schedule, pool: candidates, date: '2031-01-01', out: estimate })).toThrow(/not written/);
+    expect(() => swapPrompt({ schedule, pool: candidates, date, out: 'e999' })).toThrow(/not on/);
+    const full = extendSchedule({ schedule: { '2026-10-30': [] }, pool: pool(3), days: 3 });
+    const [d, refs] = Object.entries(full)[0]!;
+    expect(() => swapPrompt({ schedule: full, pool: pool(3), date: d, out: refs[0]! })).toThrow(/no unplayed estimate prompt/);
   });
 });

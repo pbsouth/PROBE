@@ -3,20 +3,27 @@
  * they are played. Everyone on the same date plays the same seven, and a
  * new round unlocks at local midnight.
  *
- * Curated lineups live in schedule.json, through 23 October 2026. Refs are
- * "r" + a survey id or "e" + an estimate id. Any date without a written
- * lineup draws its seven from the whole pool, seeded by the date, so random
- * daily rounds resume on 24 October and stay the same for everyone that day.
- * (npm run schedule would fill those dates in, so skip it to keep them random.)
+ * Lineups live in schedule.json. 20-23 October 2026 were hand-mixed; after
+ * that, `npm run tomorrow` picks each next day from the unplayed prompts the
+ * afternoon before, for review before it goes live. Refs are "r" + a survey
+ * id or "e" + an estimate id. A date without a written lineup draws its seven
+ * from every prompt still in rotation, seeded by the date, so it stays the
+ * same for everyone that day. Retired prompts (retired.json, ref -> why) are
+ * never picked or drawn again; days already written keep them.
  */
 import { buildRound, type PromptSpec } from '../game/round';
 import { stringSeed } from '../game/random';
 import type { Candidate, Schedule } from '../game/scheduler';
 import { ESTIMATES } from './estimates';
+import RETIRED_WHY from './retired.json';
 import SCHEDULE from './schedule.json';
 import { SURVEYS } from './surveys';
 
 export const DAILY: Schedule = SCHEDULE;
+
+/** Refs pulled from rotation, with why. */
+export const RETIRED: Readonly<Record<string, string>> = RETIRED_WHY;
+const retired = (ref: string) => Object.hasOwn(RETIRED, ref);
 
 /** The survey or estimate a ref ("r12", "e40") names. Throws on one that does not exist. */
 export function resolvePrompt(ref: string): PromptSpec {
@@ -32,11 +39,12 @@ export function resolvePrompt(ref: string): PromptSpec {
   throw new Error(`daily: no prompt ${ref}`);
 }
 
-/** Every prompt, as the scheduler sees it. */
+/** Every prompt, retired ones included and marked, as the scheduler sees it. */
 export function candidates(): Candidate[] {
+  const mark = (ref: string) => (retired(ref) ? { retired: true } : {});
   return [
-    ...SURVEYS.map((s): Candidate => ({ ref: `r${s.id}`, kind: 'rank', theme: s.theme, difficulty: s.difficulty })),
-    ...ESTIMATES.map((e): Candidate => ({ ref: `e${e.id}`, kind: 'estimate', theme: e.theme, difficulty: e.difficulty })),
+    ...SURVEYS.map((s): Candidate => ({ ref: `r${s.id}`, kind: 'rank', theme: s.theme, difficulty: s.difficulty, ...mark(`r${s.id}`) })),
+    ...ESTIMATES.map((e): Candidate => ({ ref: `e${e.id}`, kind: 'estimate', theme: e.theme, difficulty: e.difficulty, ...mark(`e${e.id}`) })),
   ];
 }
 
@@ -51,5 +59,10 @@ export function lineupKey(prompts: readonly PromptSpec[]): string {
 /** The seven prompts for a local date ("YYYY-MM-DD"). */
 export function dailyPrompts(date: string): PromptSpec[] {
   const written = DAILY[date];
-  return written ? written.map(resolvePrompt) : buildRound(dateSeed(date), SURVEYS, ESTIMATES);
+  if (written) return written.map(resolvePrompt);
+  return buildRound(
+    dateSeed(date),
+    SURVEYS.filter((s) => !retired(`r${s.id}`)),
+    ESTIMATES.filter((e) => !retired(`e${e.id}`)),
+  );
 }
