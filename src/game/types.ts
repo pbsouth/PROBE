@@ -66,7 +66,30 @@ export type Category =
   | 'street'
   | 'university'
   | 'wave'
-  | 'zodiac';
+  | 'zodiac'
+  | 'anatomy'
+  | 'breed'
+  | 'compound'
+  | 'era'
+  | 'phase'
+  | 'prefix'
+  | 'status'
+  | 'taxon'
+  | 'wind'
+  | 'banknote'
+  | 'car'
+  | 'first-name'
+  | 'basketball-player'
+  | 'football-player'
+  | 'team'
+  | 'number'
+  | 'position'
+  | 'event'
+  | 'leader'
+  | 'dynasty'
+  | 'snooker-ball'
+  | 'console'
+  | 'time-zone';
 
 /**
  * What a prompt is about. The daily scheduler mixes these so no round leans
