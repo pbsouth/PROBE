@@ -41,8 +41,21 @@
   padding: calc(var(--px) * 2);
 }
 
+.compact {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.compact .scroll {
+  position: relative;
+}
+
+/* Share the content heading's row, and scroll away with it on short screens. */
 .closeOnly {
-  justify-content: flex-end;
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--px) * 7);
+  right: calc(var(--px) * 5);
+  padding: 0;
 }
 
 .title {

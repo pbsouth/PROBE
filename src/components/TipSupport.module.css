@@ -48,6 +48,10 @@
 }
 
 .inDialog .supportTitle {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--px) * 22);
+  padding-right: calc(var(--px) * 26);
   color: var(--phos);
   font-family: var(--font-text);
   font-size: var(--fs-text);

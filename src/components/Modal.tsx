@@ -84,6 +84,17 @@ export function Modal({ title, hideTitle = false, onClose, children, actions, wi
     };
   }, [previous, withPage]);
 
+  const header = (
+    <div className={hideTitle ? `${styles.strip} ${styles.closeOnly}` : styles.strip}>
+      <h2 id={id} className={hideTitle ? 'visually-hidden' : styles.title}>
+        {title}
+      </h2>
+      <Button icon aria-label="Close" onClick={onClose}>
+        <PixelIcon name="close" />
+      </Button>
+    </div>
+  );
+
   return createPortal(
     <div
       className={withPage ? `${styles.backdrop} ${styles.veiled}` : styles.backdrop}
@@ -98,18 +109,14 @@ export function Modal({ title, hideTitle = false, onClose, children, actions, wi
         aria-modal="true"
         aria-labelledby={id}
         tabIndex={-1}
-        className={styles.dialog}
+        className={hideTitle ? `${styles.dialog} ${styles.compact}` : styles.dialog}
       >
-        <div className={hideTitle ? `${styles.strip} ${styles.closeOnly}` : styles.strip}>
-          <h2 id={id} className={hideTitle ? 'visually-hidden' : styles.title}>
-            {title}
-          </h2>
-          <Button icon aria-label="Close" onClick={onClose}>
-            <PixelIcon name="close" />
-          </Button>
-        </div>
+        {!hideTitle && header}
         <Panel tone="sunken" className={styles.glass}>
-          <div className={styles.scroll}>{children}</div>
+          <div className={styles.scroll}>
+            {hideTitle && header}
+            {children}
+          </div>
         </Panel>
         {actions && <div className={styles.actions}>{actions}</div>}
       </Panel>
