@@ -7,6 +7,8 @@ import styles from './Modal.module.css';
 
 export interface ModalProps {
   title: string;
+  /** Keep the dialog name available to assistive technology without a visible heading. */
+  hideTitle?: boolean;
   onClose: () => void;
   children: ReactNode;
   /** Keys under the glass. Mark the one to focus first with data-autofocus. */
@@ -27,7 +29,7 @@ const FOCUSABLE =
  * open, and returns to where it was on close. Escape and the backdrop close
  * it. The app behind is made inert by the caller.
  */
-export function Modal({ title, onClose, children, actions, withPage = false }: ModalProps) {
+export function Modal({ title, hideTitle = false, onClose, children, actions, withPage = false }: ModalProps) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose);
@@ -98,8 +100,8 @@ export function Modal({ title, onClose, children, actions, withPage = false }: M
         tabIndex={-1}
         className={styles.dialog}
       >
-        <div className={styles.strip}>
-          <h2 id={id} className={styles.title}>
+        <div className={hideTitle ? `${styles.strip} ${styles.closeOnly}` : styles.strip}>
+          <h2 id={id} className={hideTitle ? 'visually-hidden' : styles.title}>
             {title}
           </h2>
           <Button icon aria-label="Close" onClick={onClose}>

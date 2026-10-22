@@ -41,6 +41,10 @@
   padding: calc(var(--px) * 2);
 }
 
+.closeOnly {
+  justify-content: flex-end;
+}
+
 .title {
   flex: 1;
   font-weight: 400;

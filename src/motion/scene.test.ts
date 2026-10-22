@@ -130,19 +130,19 @@ describe('scene rendering', () => {
         [
           {
             "height": 384,
-            "pixels": "af26630473da135cd61731f3029a3043d3b717f2a166358c789e81776a08a650",
+            "pixels": "6e8b4b7f6a90213b070d1c3139a9a444e1b5d49d6ee451aa496b38b899f84594",
             "seed": 0,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "748891c74ba220293ffa0235ad15188920fd1c70d0bb79fbdac00201acd940de",
+            "pixels": "e1b5ec74d0fe62b6a030dcbbf1d0abb3a1502c70f9457f6b4d4f19745e59c5af",
             "seed": 42,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "2bc9c14791d53c85e5ec20fc882c068d54569cb50f97c001a7176e735583039e",
+            "pixels": "c4baf32ce0e995e16b6a7a3518a5c8747a08e96378c0509eb829a5adbd6f9a70",
             "seed": 4294967295,
             "width": 512,
           },
@@ -193,7 +193,7 @@ describe('the arrival', () => {
     col(name: string): number;
   }
 
-  it('climbs up out of the ship before it stands in front of it', async () => {
+  it('starts tucked inside the hatch before stepping out', async () => {
     const { scene } = makeScene();
     const world = scene as unknown as Cast;
     scene.arrive();
@@ -204,9 +204,47 @@ describe('the arrival', () => {
       await vi.advanceTimersByTimeAsync(16);
       if (world.alien.visible && firstSeenBoarding === null) firstSeenBoarding = world.boarding;
     }
-    // It first shows from inside, behind the hull; only once up does it step in front.
+    // The rise begins tucked inside the hatch and ends fully emerged.
     expect(firstSeenBoarding).toBeGreaterThan(0.5);
     expect(world.boarding).toBe(0);
+  });
+
+  it.each([
+    { layout: 'beside the pad', padX: 400 },
+    { layout: 'above the pad', padX: 16 },
+  ])('reveals the body gradually and keeps it solid through the last hatch frame $layout', ({ padX }) => {
+    const previousStyle = document.documentElement.getAttribute('style');
+    for (const [, name, value] of palette.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|rgb\([^;]+\))\s*;/g)) {
+      document.documentElement.style.setProperty(name!, value!);
+    }
+    try {
+      const { scene } = makeScene();
+      const world = scene as unknown as Cast;
+      scene.setReduced(true);
+      scene.setLayout(new DOMRect(padX, 200, 400, 500), new DOMRect(padX, 30, 400, 100));
+      scene.settle();
+      world.alien.x = world.saucer.x + 11;
+      world.alien.frame = 'idleA';
+      const frames = [1, 0.75, 0.5, 0.25, 0.02, 0].map((boarding) => {
+        world.boarding = boarding;
+        scene.paint();
+        const pixels = Array.from(world.b32);
+        return {
+          pixels,
+          skin: pixels.filter((pixel) => pixel === world.col('alien-skin') || pixel === world.col('alien-shade')).length,
+        };
+      });
+      expect(frames[0]!.skin).toBe(0);
+      expect(frames[2]!.skin).toBeGreaterThan(0);
+      expect(frames[2]!.skin).toBeLessThan(frames[5]!.skin);
+      for (let i = 1; i < frames.length; i++) expect(frames[i]!.skin).toBeGreaterThanOrEqual(frames[i - 1]!.skin);
+      // Once the pose rounds to its standing position, leaving the hatch must
+      // not suddenly replace the hull with the alien's eyes, torso and feet.
+      expect(frames[4]!.pixels).toEqual(frames[5]!.pixels);
+    } finally {
+      if (previousStyle === null) document.documentElement.removeAttribute('style');
+      else document.documentElement.setAttribute('style', previousStyle);
+    }
   });
 
   it('stays a solid figure in front of the hull, which is its own suit colour', () => {

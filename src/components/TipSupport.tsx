@@ -46,7 +46,7 @@ export function TipSupport({ inDialog = false }: { inDialog?: boolean }) {
 
 export function TipDialog({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="Support PROBE" onClose={onClose}>
+    <Modal title="Support PROBE" hideTitle onClose={onClose}>
       <TipSupport inDialog />
     </Modal>
   );

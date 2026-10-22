@@ -5,7 +5,7 @@
  *
  * Palette keys:
  *   k outline      s skin        S skin shade   e eye       w eye glint
- *   a antenna tip  b suit        B suit shade   p held pad  q pad glass
+ *   b suit         B suit shade  p held pad     q pad glass
  *   d dome glass   D dome shine  h hull top     m hull      M hull shade
  *   n underside
  */
@@ -51,10 +51,9 @@ export const ALIEN_H = 16;
 /** Where its hands hold the pad, from the sprite's top-left. The datapad grows from here. */
 export const ALIEN_HANDS = { x: 5, y: 12 } as const;
 
-/** Standing pose, one blank row on top so jumps have room. */
+/** Standing pose, with blank rows above the head so jumps have room. */
 function alienBase(): Grid {
   const g = new Grid(ALIEN_W, ALIEN_H);
-  g.put(5, 1, 'a').put(5, 2, 'k'); // antenna
   g.span(3, 7, 3, 'k'); // head
   g.band(2, 8, 4, 's');
   g.band(1, 9, 5, 's');
@@ -88,14 +87,13 @@ export const ALIEN = {
     g.put(0, 11, 's').put(0, 12, '.').put(10, 12, '.').put(10, 13, 's');
     return g.done();
   })(),
-  /** The other foot passes beneath the body; the antenna leads the movement. */
+  /** The other foot passes beneath the body. */
   walkB: (() => {
     const g = alienBase();
     g.span(1, 9, 14, '.').span(1, 9, 15, '.');
     g.span(3, 5, 14, 'k').put(4, 14, 'b').span(6, 8, 14, 'k').put(7, 14, 'b');
     g.span(3, 5, 15, 'k').span(6, 7, 15, 'k');
     g.put(0, 12, '.').put(0, 13, 's').put(10, 11, 's').put(10, 12, '.');
-    g.put(5, 1, '.').put(6, 1, 'a');
     return g.done();
   })(),
   /** Holding a datapad up in front of it. */
@@ -117,10 +115,9 @@ export const ALIEN = {
     closedEyes(g, 7);
     return g.done();
   })(),
-  /** Recoil: eyes wide, arms flung out, antenna knocked sideways. */
+  /** Recoil: eyes wide, arms flung out. */
   recoil: (() => {
     const g = alienBase();
-    g.put(5, 1, '.').put(4, 1, 'a');
     g.put(3, 5, 'w').put(4, 5, 'w').put(6, 5, 'w').put(7, 5, 'w');
     g.span(3, 4, 6, 'e').span(6, 7, 6, 'e');
     handsDown(g);

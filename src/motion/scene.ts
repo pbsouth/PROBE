@@ -354,7 +354,6 @@ export class Scene {
       S: p('alien-shade'),
       e: p('void-0'),
       w: p('ink-bright'),
-      a: p('phos'),
       b: p('pad-hi'),
       B: p('pad'),
       p: p('pad-hi-2'),
@@ -954,7 +953,7 @@ export class Scene {
     this.at(delay + A.lightsSteady, 1, () => (this.rim = 'chase'));
     this.at(delay + A.hatchOpen, A.alienOut - A.hatchOpen, (p) => (this.saucer.hatch = p));
     const hatchX = this.saucer.x + HATCH_X - Math.floor(ALIEN_W / 2);
-    // Up from inside the ship behind the hull, so it never pops into being in front of it.
+    // Rise through the hatch, revealing the body progressively as it steps out.
     this.at(delay + A.alienRise, A.alienOut - A.alienRise, (p) => {
       this.alien.visible = true;
       this.alien.x = hatchX;
@@ -1157,10 +1156,8 @@ export class Scene {
     if (this.actorsFit) {
       this.drawContactShadows();
       this.drawEngine(now);
-      // The front of the hull masks the surveyor as it steps through the hatch.
-      if (this.boarding > 0) this.drawAlien(now);
       this.drawSaucer(now);
-      if (this.boarding === 0) this.drawAlien(now);
+      this.drawAlien(now);
       this.drawFarewell();
     }
     this.drawParticles(now);
@@ -1565,10 +1562,17 @@ export class Scene {
       frame = !this.reduced && Math.floor(now / AMBIENT.breath) % 2 ? 'idleB' : 'idleA';
     } else frame = a.frame;
     const hop = a.walking && Math.floor(now / 120) % 2 ? -1 : 0;
-    const boardDip = Math.round(smooth(this.boarding) * 9);
+    const tucked = smooth(this.boarding);
+    const boardDip = Math.round(tucked * 9);
     const y = a.y + hop + boardDip;
-    if (this.boarding === 0) this.rimOverShip(ALIEN[frame], a.x, y, flip);
-    this.blit(this.b32, ALIEN[frame], a.x, y, this.sprite, flip, this.boarding > 0 ? this.groundY : Infinity);
+    // Keep the same layer throughout the hatch transition. Its lower edge
+    // reveals the body a row at a time instead of the hull hiding the whole
+    // torso until boarding reaches exactly zero.
+    const maxY = this.boarding > 0
+      ? this.groundY - Math.round(tucked * (this.groundY - (this.saucer.y + HATCH_Y0)))
+      : Infinity;
+    this.rimOverShip(ALIEN[frame], a.x, y, flip, maxY);
+    this.blit(this.b32, ALIEN[frame], a.x, y, this.sprite, flip, maxY);
   }
 
   /**
@@ -1577,7 +1581,7 @@ export class Scene {
    * gets a one-pixel dark rim and stays a solid figure. Against the sky
    * nothing changes.
    */
-  private rimOverShip(sprite: Sprite, x0: number, y0: number, flip: boolean): void {
+  private rimOverShip(sprite: Sprite, x0: number, y0: number, flip: boolean, maxY: number): void {
     const s = this.saucer;
     if (!s.visible || this.flight > 0) return;
     const hull = s.squash ? SAUCER_SQUASH : SAUCER;
@@ -1586,7 +1590,7 @@ export class Scene {
     const w = sprite[0]?.length ?? 0;
     const solid = (x: number, y: number) => {
       const i = flip ? w - 1 - (x - x0) : x - x0;
-      return i >= 0 && i < w && (sprite[y - y0]?.[i] ?? '.') !== '.';
+      return y <= maxY && i >= 0 && i < w && (sprite[y - y0]?.[i] ?? '.') !== '.';
     };
     for (let y = y0 - 1; y <= y0 + sprite.length; y++) {
       for (let x = x0 - 1; x <= x0 + w; x++) {
