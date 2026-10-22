@@ -35,19 +35,21 @@ describe('the written days', () => {
   it('use all 21 approved prompts once across October 21-23', () => {
     const curatedDates = ['2026-10-21', '2026-10-22', '2026-10-23'];
     const approved = [
-      'r86', 'r87', 'r110', 'r112', 'r122', 'r73', 'r71', 'r48', 'r41',
+      'r86', 'r93', 'r110', 'r112', 'r122', 'r73', 'r71', 'r48', 'r100',
       'e20', 'e22', 'e29', 'e30', 'e32', 'e36', 'e37', 'e45', 'e46', 'e51', 'e52', 'e90',
     ];
     expect(curatedDates.flatMap((date) => lineupKey(dailyPrompts(date)).split(' ')).sort()).toEqual(approved.sort());
   });
 
-  it('keep October 21-23 mixed: geography is 9 of the 21, so three a day, and nothing else clusters', () => {
+  it('keep October 21-23 mixed: geography is 8 of the 21, at most three a day, and nothing else clusters', () => {
     const pool = new Map(candidates().map((c) => [c.ref, c]));
+    // 22 October swapped r87 and r41 for r93 and r100 in the evening review.
+    const geography: Record<string, number> = { '2026-10-21': 3, '2026-10-22': 2, '2026-10-23': 3 };
     for (const date of ['2026-10-21', '2026-10-22', '2026-10-23']) {
       const day = DAILY[date]!.map((ref) => pool.get(ref)!);
       const perTheme = new Map<string, number>();
       for (const c of day) perTheme.set(c.theme, (perTheme.get(c.theme) ?? 0) + 1);
-      expect([date, perTheme.get('geography')]).toEqual([date, 3]);
+      expect([date, perTheme.get('geography')]).toEqual([date, geography[date]]);
       expect([date, Math.max(...[...perTheme].filter(([t]) => t !== 'geography').map(([, n]) => n)) <= 2]).toEqual([date, true]);
       expect([date, perTheme.size >= 5]).toEqual([date, true]);
       const rankThemes = day.filter((c) => c.kind === 'rank').map((c) => c.theme);
