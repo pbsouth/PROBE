@@ -87,4 +87,72 @@
   background: var(--ink-faint);
 }
 
+/*
+  The truth, once the value is locked in: a pin on the track, its value on a
+  tag hanging under it, and the run between the thumb and the pin lit. All
+  green when the thumb was near, red when it was far.
+*/
+.near {
+  --verdict: var(--ok);
+  --verdict-hi: var(--ok-hi);
+  --verdict-lo: var(--ok-soft);
+  --verdict-soft: var(--ok-soft);
+  --verdict-glow: var(--ok-glow);
+}
+
+.far {
+  --verdict: var(--warn);
+  --verdict-hi: var(--warn-hi);
+  --verdict-lo: var(--warn-lo);
+  --verdict-soft: var(--warn-soft);
+  --verdict-glow: var(--warn-glow);
+}
+
+.trail {
+  position: absolute;
+  top: var(--px);
+  bottom: var(--px);
+  background: var(--verdict-soft);
+}
+
+.pin {
+  composes: box from './pixel.module.css';
+  position: absolute;
+  top: calc(var(--px) * 4);
+  left: 0;
+  width: calc(var(--px) * 6);
+  height: calc(var(--px) * 16);
+  background: var(--verdict);
+  --tl: var(--verdict-hi);
+  --br: var(--verdict-lo);
+  --edge: var(--pad-edge);
+  --ring: var(--verdict-glow);
+}
+
+.pin::after { content: ''; position: absolute; top: calc(var(--px) * 5); left: calc(var(--px) * 2); width: var(--px); height: calc(var(--px) * 6); background: var(--verdict-lo); box-shadow: calc(var(--px) * 2) 0 var(--verdict-hi); }
+
+/* The notch the tag hangs from, under the pin's outline. */
+.pin::before { content: ''; position: absolute; top: calc(100% + var(--px)); left: calc(var(--px) * 2); width: calc(var(--px) * 2); height: var(--px); background: var(--verdict); }
+
+/* Over the scale's end labels, which the answer outranks once it is out. */
+.tag {
+  composes: box from './pixel.module.css';
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--px) * 23);
+  left: 0;
+  padding: calc(var(--px) * 2) calc(var(--px) * 3);
+  background: var(--screen);
+  color: var(--verdict);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  letter-spacing: var(--track-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  --edge: var(--verdict);
+  --ring: var(--verdict-glow);
+}
+
 @media (prefers-reduced-motion: reduce) { .thumb { transition: none; } }

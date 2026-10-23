@@ -323,6 +323,102 @@ describe('filing a prompt', () => {
   });
 });
 
+describe('estimate reveal', () => {
+  /** A locked estimate: the thumb on the guess at 150px along, the answer's pin at 50px, on a slider 212px wide from x=100. */
+  function estimateStage(near: boolean) {
+    const s = stage();
+    const screen = s.pad.querySelector('[data-screen]')!;
+    screen.insertAdjacentHTML(
+      'beforeend',
+      `<p data-estimate-readout>1,200</p>
+      <div data-slider><span><span data-slider-trail></span></span><span data-slider-thumb></span>
+        <span data-slider-pin="${near ? 'near' : 'far'}"></span><span data-slider-tag style="left: 26px">8,849</span></div>`,
+    );
+    const at = (selector: string, left: number, width: number) => {
+      const el = s.pad.querySelector<HTMLElement>(selector)!;
+      el.getBoundingClientRect = () => new DOMRect(left, 0, width, 10);
+      Object.defineProperty(el, 'offsetWidth', { configurable: true, get: () => width });
+      Object.defineProperty(el, 'clientWidth', { configurable: true, get: () => width });
+      return el;
+    };
+    at('[data-slider]', 100, 212);
+    at('[data-slider-thumb]', 250, 12);
+    const pin = at('[data-slider-pin]', 150, 12);
+    const tag = at('[data-slider-tag]', 120, 60);
+    const scene = { react: vi.fn() };
+    return { ...s, scene: scene as unknown as NonNullable<Stage['scene']>, react: scene.react, pin, tag };
+  }
+
+  const moves = (el: Element, property: string) =>
+    runs.flatMap((run, i) => (run.element === el && keyframes[i]?.[0]?.[property] !== undefined ? [{ ...run, frames: keyframes[i]! }] : []));
+
+  it('rolls the pin from the thumb to the answer, slowing as it arrives, with the trail growing behind it', () => {
+    const s = estimateStage(true);
+    void playEstimate(s);
+    const [roll] = moves(s.pin, 'transform');
+    expect(roll?.options).toMatchObject({ delay: ESTIMATE.launch, duration: DURATION.reveal });
+    const xs = roll!.frames.map((f) => Number(/translateX\((-?[\d.]+)px\)/.exec(String(f.transform))?.[1]));
+    expect(xs[0]).toBe(150);
+    expect(xs.at(-1)).toBe(50);
+    // Never backwards, quickest off the thumb, and over half way within the first third.
+    const steps = xs.slice(1).map((x, i) => (xs[i] as number) - x);
+    expect(steps.every((step) => step >= 0)).toBe(true);
+    expect(steps[0]).toBe(Math.max(...steps));
+    expect(150 - (xs[Math.round((xs.length - 1) / 3)] as number)).toBeGreaterThan(50);
+    const [trail] = moves(s.pad.querySelector('[data-slider-trail]')!, 'clipPath');
+    expect(trail?.frames[0]?.clipPath).toBe('inset(0 0 0 100px)');
+    expect(trail?.frames.at(-1)?.clipPath).toBe('inset(0 0 0 0px)');
+  });
+
+  it('keeps the verdict colours neutral until the pin lands, then flashes them', () => {
+    const s = estimateStage(false);
+    void playEstimate(s);
+    const [neutral, flash] = moves(s.pad.querySelector('[data-slider]')!, '--verdict');
+    expect(neutral?.options).toMatchObject({ duration: ESTIMATE.land, fill: 'none' });
+    expect(flash?.options).toMatchObject({ delay: ESTIMATE.land, fill: 'none' });
+  });
+
+  it('keeps the tag under the pin and counts the values it passes, landing on the rendered answer', async () => {
+    const s = estimateStage(true);
+    void playEstimate(s, { count: (t) => `at ${Math.round(t * 200)}` });
+    const text = () => s.tag.textContent;
+    expect(text()).toBe('at 150');
+    const [slide] = moves(s.tag, 'transform');
+    // Centred under the pin: 150 + 6 - 30 = 126 at the start, from its resting left of 50 + 6 - 30 = 26.
+    expect(slide?.frames[0]?.transform).toBe('translateX(100px)');
+    expect(slide?.frames.at(-1)?.transform).toBe('translateX(0px)');
+    await vi.advanceTimersByTimeAsync(ESTIMATE.launch + FRAME);
+    expect(text()).not.toBe('at 150');
+    expect(text()).not.toBe('8,849');
+    finishAll('ending');
+    expect(text()).toBe('8,849');
+  });
+
+  it('pops the tag and nods when near; shakes the pin and the glass when far', () => {
+    const near = estimateStage(true);
+    void playEstimate(near);
+    expect(moves(near.tag, 'transform').some((run) => run.options.delay === ESTIMATE.land)).toBe(true);
+    expect(near.react).toHaveBeenCalledWith('nod', ESTIMATE.land);
+    finishAll('ending');
+    runs = [];
+    keyframes = [];
+    const far = estimateStage(false);
+    void playEstimate(far);
+    const glass = far.pad.querySelector('[data-glass]')!;
+    expect(moves(far.pin, 'transform').filter((run) => run.options.delay === ESTIMATE.land)).toHaveLength(1);
+    expect(runs.some((run) => run.element === glass && run.options.delay === ESTIMATE.land)).toBe(true);
+    expect(far.react).not.toHaveBeenCalled();
+  });
+
+  it('fades the answer in where it rests under reduced motion', () => {
+    setReducedMotionOverride(true);
+    const s = estimateStage(true);
+    void playEstimate(s, { count: () => 'never' });
+    for (const el of [s.pin, s.tag]) expect(moves(el, 'opacity')).toHaveLength(1);
+    expect(s.tag.textContent).toBe('8,849');
+  });
+});
+
 describe('casing resize', () => {
   function pad(height: number) {
     const s = stage();

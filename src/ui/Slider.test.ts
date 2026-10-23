@@ -104,6 +104,36 @@ describe('estimate slider', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('shows no answer until it is revealed', async () => {
+    const slider = await render();
+    expect(slider.querySelector('[data-slider-pin], [data-slider-tag], [data-slider-trail]')).toBeNull();
+  });
+
+  it('pins the revealed answer on the track and lights the run from the thumb to it', async () => {
+    const slider = await render({ value: 0.75, disabled: true, reveal: { at: 0.25, label: '8,849', near: true } });
+    const pin = slider.querySelector<HTMLElement>('[data-slider-pin]')!;
+    const tag = slider.querySelector<HTMLElement>('[data-slider-tag]')!;
+    const trail = slider.querySelector<HTMLElement>('[data-slider-trail]')!;
+    // Travel is 200px (212 less the 12px thumb): the pin rests at 50px, the thumb at 150px.
+    expect(pin.style.transform).toBe('translateX(50px)');
+    expect(pin.dataset.sliderPin).toBe('near');
+    expect(trail.style).toMatchObject({ left: '56px', width: '100px' });
+    expect(tag.textContent).toBe('8,849');
+    expect(tag.getAttribute('aria-hidden')).toBe('true');
+    await render({ value: 0.75, disabled: true, reveal: { at: 0.25, label: '8,849', near: false } });
+    expect(pin.dataset.sliderPin).toBe('far');
+  });
+
+  it.each([
+    [0.5, '66px'],
+    [0.02, '0px'],
+    [0.98, '132px'],
+  ])('centres the tag under a pin at %s without leaving the track', async (at, left) => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(80);
+    const slider = await render({ disabled: true, reveal: { at, label: '1,230,000', near: false } });
+    expect(slider.querySelector<HTMLElement>('[data-slider-tag]')!.style.left).toBe(left);
+  });
+
   it.each(['pointercancel', 'lostpointercapture'])('ends a drag on %s', async (type) => {
     const slider = await render();
     await pointer(slider, 'pointerdown', 126);

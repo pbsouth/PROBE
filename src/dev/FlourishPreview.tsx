@@ -9,7 +9,7 @@ import { QuestionHead } from '../components/QuestionHead';
 import { SceneLayer } from '../components/SceneLayer';
 import { SlotRow } from '../components/SlotRow';
 import { StrikeLamps } from '../components/StrikeLamps';
-import { formatNumber } from '../game/round';
+import { formatNumber, niceNumber, sliderValue } from '../game/round';
 import { CHEERS, GROANS, PICKS, type Flourish } from '../motion/flourishes';
 import { finishAll } from '../motion/registry';
 import type { Scene } from '../motion/scene';
@@ -70,8 +70,12 @@ function estimate(take: Take | null): EstimateView {
     marks: [t(1000), t(10_000)],
     decimals: 0,
     enabled: false,
+    reveal: take?.host === 'estimate' ? { at: t(ESTIMATE.answer), answer: formatNumber(ESTIMATE.answer), near: take.flourish.mood === 'win' } : null,
   };
 }
+
+/** What the answer's tag reads as it rolls past slider position `t`. */
+const count = (t: number) => formatNumber(niceNumber(sliderValue(t, ESTIMATE.min, ESTIMATE.max), 0));
 
 function hint(take: Take | null): HintView {
   if (take?.host !== 'rank') return { text: '', tone: 'idle' };
@@ -90,6 +94,8 @@ export function FlourishPreview() {
   const sceneRef = useRef<Scene | null>(null);
   const [host, setHost] = useState<Host>('rank');
   const [take, setTake] = useState<Take | null>(null);
+  /** A take waiting one commit for its fresh screen to be measured. */
+  const [queued, setQueued] = useState<Take | null>(null);
   /** The take on the keys' readout: it stays through the pause between takes of a run. */
   const [current, setCurrent] = useState<Take | null>(null);
   const [screen, setScreen] = useState(0);
@@ -117,7 +123,8 @@ export function FlourishPreview() {
     // A fresh screen: one an interrupted estimate filed away stays dark.
     setScreen((k) => k + 1);
     const next = { flourish, host: over, n: presses.current, run, at };
-    setTake(next);
+    setTake(null);
+    setQueued(next);
     setCurrent(next);
   };
 
@@ -129,6 +136,7 @@ export function FlourishPreview() {
     sceneRef.current?.setLamps(3);
     sceneRef.current?.calm();
     setTake(null);
+    setQueued(null);
     setScreen((k) => k + 1);
     unfold();
   };
@@ -139,6 +147,14 @@ export function FlourishPreview() {
     sceneRef.current?.paint();
   }, []);
 
+  // The take starts once its fresh screen is up: a slider measures its track in
+  // its first commit, and the answer can only roll from where the thumb rests.
+  useLayoutEffect(() => {
+    if (!queued) return;
+    setQueued(null);
+    setTake(queued);
+  }, [queued]);
+
   // React has drawn the verdict; now stage it, then put the pad back for the next take.
   useLayoutEffect(() => {
     if (!take || !padRef.current || !fxRef.current) return;
@@ -147,7 +163,7 @@ export function FlourishPreview() {
     const { flourish } = take;
     const run =
       take.host === 'estimate'
-        ? playEstimate(stage, { flourish })
+        ? playEstimate(stage, { flourish, count })
         : flourish.mood === 'win'
           ? playLock(stage, { rank: 2, typed: GUESS.win, name: GUESS.win, next: 3, flourish })
           : playMiss(stage, { typed: GUESS.miss, lamp: 0, flourish });
@@ -164,7 +180,7 @@ export function FlourishPreview() {
     });
   }, [take]);
 
-  const shown = take?.host ?? host;
+  const shown = queued?.host ?? take?.host ?? host;
   const glass =
     shown === 'estimate' ? (
       <EstimateGlass view={estimate(take)} onSlide={() => undefined} />

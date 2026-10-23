@@ -21,6 +21,8 @@ export const ESTIMATE_SECONDS = 30;
 export const ESTIMATE_FALLOFF = 0.35;
 /** Within this ratio of the truth, closeness is said as a percentage. */
 export const PERCENT_BAND = 1.1;
+/** An estimate worth at least this many points counts as near: the slider glows green and the visitor cheers. Anything less glows red. */
+export const ESTIMATE_CHEER_FROM = 500;
 
 export type PromptSpec =
   | { readonly kind: 'rank'; readonly survey: Survey }

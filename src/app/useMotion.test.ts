@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ESTIMATES } from '../data/estimates';
 import { SURVEYS } from '../data/surveys';
-import type { PromptSpec } from '../game/round';
+import { formatNumber, niceNumber, sliderPosition, type PromptSpec } from '../game/round';
 import { PICKS } from '../motion/flourishes';
 import type { Scene } from '../motion/scene';
 import { playEstimate, playLock, playMiss } from '../motion/sequences';
@@ -152,5 +152,13 @@ describe('estimates', () => {
     const filed = await probe(e.answer * 1000);
     expect(filed.results[0]?.points).toBeLessThan(500);
     expect(vi.mocked(playEstimate).mock.lastCall?.[1]?.flourish?.name).toBe(PICKS.estimate.miss);
+  });
+
+  it('count the answer in along the slider, landing on the value the slider offers at its place', async () => {
+    await probe(e.answer);
+    const count = vi.mocked(playEstimate).mock.lastCall?.[1]?.count;
+    expect(count?.(sliderPosition(e.answer, e.min, e.max) as number)).toBe(formatNumber(niceNumber(e.answer, e.decimals)));
+    expect(count?.(0)).toBe(formatNumber(e.min));
+    expect(count?.(1)).toBe(formatNumber(e.max));
   });
 });

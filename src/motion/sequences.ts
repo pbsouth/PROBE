@@ -819,35 +819,135 @@ export function playTimeUp(stage: Stage): Promise<void> {
 }
 
 export interface EstimateOptions {
-  /** The cheer or groan the estimate earned, played over its readout before it files away. */
+  /** The cheer or groan the estimate earned, played from the answer's tag once it lands. */
   readonly flourish?: Flourish | null;
+  /** The value at slider position `t` (0-1) as the tag prints it while it rolls. Without it the tag shows the answer the whole way. */
+  readonly count?: ((t: number) => string) | null;
 }
 
-/** An estimate locks in: the readout stamps down and the slider's thumb flashes. */
-export function playEstimate(stage: Stage, { flourish = null }: EstimateOptions = {}): Promise<void> {
+/**
+ * An estimate locks in: the readout stamps down and the slider's thumb
+ * flashes. Then the truth rolls out along the slider and lands green when the
+ * estimate was near, red when it was far.
+ */
+export function playEstimate(stage: Stage, { flourish = null, count = null }: EstimateOptions = {}): Promise<void> {
   const scope = openScope('ending');
   const { pad } = stage;
   const readout = q(pad, '[data-estimate-readout]');
+  const pin = q(pad, '[data-slider-pin]');
+  const tag = q(pad, '[data-slider-tag]');
   if (prefersReducedMotion()) {
-    fadeIn(scope, readout, REDUCED.ESTIMATE);
+    for (const el of [readout, pin, tag, q(pad, '[data-slider-trail]')]) fadeIn(scope, el, REDUCED.ESTIMATE);
     return done(scope, REDUCED.ESTIMATE);
   }
   const u = unitOf();
-  // The flourish finds the readout where it rests, before the stamp's overshoot scales it.
-  const end = flourish ? playFlourish(scope, stage, flourish, readout, ESTIMATE.flourish) + FLOURISH_REST : 0;
-  slam(scope, readout, ESTIMATE.stamp);
+  const E = ESTIMATE;
+  // The flourish finds the tag where it rests, before the roll moves it back to the thumb.
+  const end = flourish ? playFlourish(scope, stage, flourish, tag ?? readout, E.flourish) + FLOURISH_REST : 0;
+  slam(scope, readout, E.stamp);
   const phos = token('--phos');
   const lit = token('--ink-bright');
   animate(scope, q(pad, '[data-slider-thumb]'), held([lit, phos, lit, phos].map((backgroundColor) => ({ backgroundColor }))), {
     duration: FRAME * 6,
-    delay: ESTIMATE.lock,
+    delay: E.lock,
     fill: 'none',
   });
-  shake(scope, q(pad, '[data-glass]'), ESTIMATE.stamp + FRAME * 3, u);
-  if (flourish?.mood !== 'miss') stage.scene?.react('nod', ESTIMATE.stamp);
-  const out = Math.max(ESTIMATE.fileOut, end);
+  shake(scope, q(pad, '[data-glass]'), E.stamp + FRAME * 3, u);
+  const rest = rollAnswer(scope, stage, count, u);
+  const near = pin ? pin.dataset.sliderPin === 'near' : flourish?.mood !== 'miss';
+  if (near) {
+    animate(scope, tag, held([{ transform: 'scale(1.25)' }, { transform: 'scale(0.94)' }, { transform: 'none' }]), {
+      duration: FRAME * 3,
+      delay: E.land,
+      fill: 'none',
+    });
+    stage.scene?.react('nod', pin ? E.land : E.stamp);
+  } else if (rest !== null) {
+    animate(scope, pin, held([u, -u, u, 0].map((dx) => ({ transform: `translateX(${rest + dx}px)` }))), {
+      duration: FRAME * 4,
+      delay: E.land,
+      fill: 'none',
+    });
+    shake(scope, q(pad, '[data-glass]'), E.land, u);
+  }
+  const out = Math.max(E.fileOut, end);
   fileOut(scope, stage, out);
-  return done(scope, out + (ESTIMATE.done - ESTIMATE.fileOut));
+  return done(scope, out + (E.done - E.fileOut));
+}
+
+/**
+ * The answer rolls out along the slider. Its pin lifts off the thumb and
+ * slides to the truth, slowing as it arrives, with the trail lit behind it
+ * and its tag counting the values it passes. All of it stays neutral until
+ * it lands, then flashes into the colour React drew it in. The end (or a
+ * fast-forward) restores exactly the rendered tag. Returns where the pin
+ * rests, from the slider's left edge, or null when there is no pin.
+ */
+function rollAnswer(scope: Scope, stage: Stage, count: ((t: number) => string) | null, u: number): number | null {
+  const { pad } = stage;
+  const slider = q(pad, '[data-slider]');
+  const thumb = q(pad, '[data-slider-thumb]');
+  const pin = q(pad, '[data-slider-pin]');
+  const tag = q(pad, '[data-slider-tag]');
+  if (!slider || !thumb || !pin) return null;
+  const E = ESTIMATE;
+  const origin = slider.getBoundingClientRect().left;
+  const start = thumb.getBoundingClientRect().left - origin;
+  const rest = pin.getBoundingClientRect().left - origin;
+  const span = slider.clientWidth;
+  const travel = span - pin.offsetWidth;
+  const n = frameCount(DURATION.reveal);
+  // Decelerating hard, like a die rolling to a stop, every frame on a whole unit.
+  const xs = Array.from({ length: n + 1 }, (_, i) => Math.round((start + (rest - start) * (1 - (1 - i / n) ** 3)) / u) * u);
+  const roll = { duration: DURATION.reveal, delay: E.launch };
+
+  // Neutral while it rolls, so nothing tells before it lands.
+  const neutral = {
+    '--verdict': token('--ink'),
+    '--verdict-hi': token('--ink-bright'),
+    '--verdict-lo': token('--ink-faint'),
+    '--verdict-soft': token('--ink-dim'),
+    '--verdict-glow': 'transparent',
+  } as Keyframe;
+  animate(scope, slider, held([neutral, neutral]), { duration: E.land, fill: 'none' });
+  const near = pin.dataset.sliderPin === 'near';
+  const on = token(near ? '--ok' : '--warn');
+  const hi = token(near ? '--ok-hi' : '--warn-hi');
+  const soft = token(near ? '--ok-soft' : '--warn-soft');
+  const flash = [hi, on, hi, on, on].map((v, i) => ({ '--verdict': v, '--verdict-soft': i % 2 ? soft : on }) as Keyframe);
+  animate(scope, slider, held(flash), { duration: FRAME * 4, delay: E.land, fill: 'none' });
+
+  holdBack(scope, pin, E.launch);
+  animate(scope, pin, held(xs.map((x) => ({ transform: `translateX(${x}px)` }))), roll);
+
+  const trail = q(pad, '[data-slider-trail]');
+  const clip = (x: number) => (rest > start ? `inset(0 ${Math.abs(rest - x)}px 0 0)` : `inset(0 0 0 ${Math.abs(rest - x)}px)`);
+  animate(scope, trail, held(xs.map((x) => ({ clipPath: clip(x) }))), roll);
+
+  if (!tag) return rest;
+  const text = [...tag.childNodes].find((node): node is Text => node instanceof Text);
+  const final = text?.data ?? '';
+  const labels = xs.map((x, i) => (text && count && travel > 0 && i < n ? count(x / travel) : final));
+  // Each label's own width, so the tag stays centred under the pin and inside the track at every frame.
+  const widths = labels.map((label) => {
+    if (text) text.data = label;
+    return tag.offsetWidth;
+  });
+  const settled = parseFloat(tag.style.left) || 0;
+  const half = pin.offsetWidth / 2;
+  const place = (x: number, w: number) => Math.round(Math.max(0, Math.min(x + half - w / 2, span - w)) / u) * u - settled;
+  holdBack(scope, tag, E.launch);
+  animate(scope, tag, held(xs.map((x, i) => ({ transform: `translateX(${place(x, widths[i] ?? 0)}px)` }))), roll);
+  if (!text) return rest;
+  const land = () => {
+    text.data = final;
+  };
+  // Hidden until its beat, so it can start from the guess now.
+  text.data = labels[0] ?? final;
+  for (let i = 1; i < n; i++) after(scope, E.launch + i * FRAME, () => (text.data = labels[i] ?? final));
+  after(scope, E.land, land);
+  onEnd(scope, land);
+  return rest;
 }
 
 /**

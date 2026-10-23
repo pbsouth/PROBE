@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ESTIMATES } from '../data/estimates';
 import { SURVEYS } from '../data/surveys';
-import { estimateScore, type PromptSpec } from '../game/round';
+import { ESTIMATE_CHEER_FROM, estimateScore, sliderPosition, type PromptSpec } from '../game/round';
 import type { Estimate, Survey } from '../game/types';
 import { initialState, reducer, type Action, type AppState } from './reducer';
 import {
@@ -82,6 +82,23 @@ describe('estimate prompt view', () => {
 
   it('says when an early probe was not a number', () => {
     expect(selectHint(run(start(est(PIANO)), probe('lots')))).toEqual({ text: 'Digits only.', tone: 'warn' });
+  });
+
+  it('keeps the answer back while the clock runs, then reveals it on the slider beside the locked guess', () => {
+    const s = start(est(PIANO));
+    expect(selectEstimate(reducer(s, { type: 'draft', text: '153' }))?.reveal).toBeNull();
+    const locked = selectEstimate(run(s, probe('153')));
+    expect(locked).toMatchObject({ value: 153, enabled: false, reveal: { answer: '88' } });
+    expect(locked?.reveal?.at).toBeCloseTo(sliderPosition(88, PIANO.min, PIANO.max) as number);
+  });
+
+  it('glows near from the cheer threshold up and far below it, or with nothing to compare', () => {
+    expect(estimateScore(153, 88)).toBeGreaterThanOrEqual(ESTIMATE_CHEER_FROM);
+    expect(estimateScore(155, 88)).toBeLessThan(ESTIMATE_CHEER_FROM);
+    const s = start(est(PIANO));
+    expect(selectEstimate(run(s, probe('153')))?.reveal?.near).toBe(true);
+    expect(selectEstimate(run(s, probe('155')))?.reveal?.near).toBe(false);
+    expect(selectEstimate(reducer(s, { type: 'timeUp' }))?.reveal).toMatchObject({ answer: '88', near: false });
   });
 });
 

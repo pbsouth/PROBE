@@ -8,6 +8,7 @@ import {
   readEstimate,
   roundTotal,
   sliderPosition,
+  ESTIMATE_CHEER_FROM,
   PROMPT_MAX,
   ROUND_MAX,
   ROUND_SIZE,
@@ -122,6 +123,17 @@ export interface EstimateView {
   /** The most decimal places a guess can carry: 0 for things counted whole. */
   readonly decimals: number;
   readonly enabled: boolean;
+  /** Once the estimate is locked in: the true answer, shown on the slider. Null while the clock runs. */
+  readonly reveal: EstimateReveal | null;
+}
+
+export interface EstimateReveal {
+  /** Where the true answer sits on the slider, 0-1. */
+  readonly at: number;
+  /** "8,849" */
+  readonly answer: string;
+  /** Worth ESTIMATE_CHEER_FROM or more: the answer glows green rather than red. */
+  readonly near: boolean;
 }
 
 export function selectEstimate(state: AppState): EstimateView | null {
@@ -130,6 +142,7 @@ export function selectEstimate(state: AppState): EstimateView | null {
   const e = spec.estimate;
   const value = readEstimate(state.draft, e.decimals);
   const live = state.phase === 'prompt';
+  const result = state.results[state.index];
   return {
     question: e.question,
     unit: e.unit,
@@ -142,6 +155,10 @@ export function selectEstimate(state: AppState): EstimateView | null {
     marks: decades(e.min, e.max),
     decimals: e.decimals,
     enabled: live,
+    reveal:
+      result?.kind === 'estimate'
+        ? { at: sliderPosition(e.answer, e.min, e.max) ?? 0.5, answer: formatNumber(e.answer), near: result.points >= ESTIMATE_CHEER_FROM }
+        : null,
   };
 }
 

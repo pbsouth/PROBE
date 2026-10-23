@@ -40,6 +40,7 @@ export function EstimateGlass({ view, onSlide }: EstimateGlassProps) {
         valueText={view.value === null ? 'No estimate yet' : `${readout} ${view.unit}`}
         disabled={!view.enabled}
         marks={view.marks}
+        reveal={view.reveal && { at: view.reveal.at, label: view.reveal.answer, near: view.reveal.near }}
       />
       <p className={styles.ends} aria-hidden="true">
         <span>{view.minLabel}</span>

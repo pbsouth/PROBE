@@ -46,6 +46,38 @@
   initial-value: 1;
 }
 
+/*
+  The colours a revealed answer glows in (src/ui/Slider.module.css). These
+  do inherit: the slider sets them once and its pin, tag and trail share
+  them, so the estimate's ending can hold them all neutral while the pin
+  rolls by animating the slider alone.
+*/
+@property --verdict {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --verdict-hi {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --verdict-lo {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --verdict-soft {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+@property --verdict-glow {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
 *,
 *::before,
 *::after {

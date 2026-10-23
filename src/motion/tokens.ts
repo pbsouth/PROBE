@@ -59,6 +59,8 @@ export const DURATION = {
   fileOut: FRAME * 5,
   /** The full scan's line crossing the glass, top to bottom. */
   scan: FRAME * 18,
+  /** An estimate's answer rolling along the slider from the guess to the truth. */
+  reveal: FRAME * 18,
 } as const;
 
 /** The prompt clock in the footer. */
@@ -357,16 +359,20 @@ export const ESTIMATE = {
   stamp: 0,
   /** The slider's thumb flashes as it locks. */
   lock: 0,
-  /** Its flourish starts over the stamped readout; the readout files once it is over. */
-  flourish: FRAME * 4,
-  /** The locked readout powers down off the glass. */
-  fileOut: 620 - DURATION.fileOut,
+  /** The answer's pin lifts off the thumb and rolls along the track, its tag counting the values it passes. */
+  launch: FRAME * 6,
+  /** It comes to rest on the true answer and glows: green when near, red when far. */
+  land: FRAME * 6 + DURATION.reveal,
+  /** Its flourish starts from the landed tag; the screen files once it is over. */
+  flourish: FRAME * 8 + DURATION.reveal,
+  /** The answered screen powers down off the glass. */
+  fileOut: 1500 - DURATION.fileOut,
   /** On to the score card. */
-  done: 620,
+  done: 1500,
 } as const satisfies Timeline;
 
-/** An estimate worth at least this many points earns a winning flourish; anything less, a groan. */
-export const ESTIMATE_CHEER_FROM = 500;
+/** An estimate worth at least this many points earns a winning flourish; anything less, a groan. A rule, so it lives with the scoring. */
+export { ESTIMATE_CHEER_FROM } from '../game/round';
 
 /**
  * Where each judged probe's flourish starts, from its host's trigger. A
@@ -378,7 +384,7 @@ export const FLOURISH_AT = {
   lock: LOCK.stamp,
   /** A miss: as the refused letters start to fall. */
   miss: MISS.fall,
-  /** An estimate: once its readout has stamped down. */
+  /** An estimate: once its answer has landed on the slider. */
   estimate: ESTIMATE.flourish,
 } as const;
 
@@ -543,7 +549,7 @@ export const REDUCED: Readonly<Record<SequenceName, number>> = {
   PROMPT_IN: 160,
   /** The pad dims. */
   TIME_UP: 160,
-  /** The readout fades to its locked colour. */
+  /** The answer's pin and tag fade in where they rest, already green or red. */
   ESTIMATE: 160,
   /** The score card fades in. */
   SCORE: 200,

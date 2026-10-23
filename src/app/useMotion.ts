@@ -8,11 +8,12 @@
  *
  * Every lock, strike and estimate also earns a flourish on top of its verdict:
  * the cheer or groan PICKS chooses for its kind of prompt. An estimate cheers
- * from ESTIMATE_CHEER_FROM up and groans below it.
+ * from ESTIMATE_CHEER_FROM up and groans below it, once its answer has rolled
+ * along the slider counting the values it passes.
  */
 import { useEffect, useLayoutEffect, useRef, type Dispatch, type MutableRefObject, type RefObject } from 'react';
 import { remainingStrikes } from '../game/engine';
-import { roundTotal } from '../game/round';
+import { formatNumber, niceNumber, roundTotal, sliderValue } from '../game/round';
 import { MAX_STRIKES, type Rank } from '../game/types';
 import { estimateMood, pickedFlourish } from '../motion/flourishes';
 import { useReducedMotion } from '../motion/reducedMotion';
@@ -159,8 +160,16 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
         dispatch({ type: 'endingDone' });
         return;
       }
+      const spec = currentPrompt(state);
       const run = (): Promise<void> => {
-        if (result.kind === 'estimate') return playEstimate(s, { flourish: pickedFlourish('estimate', estimateMood(result.points)) });
+        if (result.kind === 'estimate') {
+          const e = spec.kind === 'estimate' ? spec.estimate : null;
+          return playEstimate(s, {
+            flourish: pickedFlourish('estimate', estimateMood(result.points)),
+            // The tag reads what the slider would offer at each place it passes.
+            count: e && ((t) => formatNumber(niceNumber(sliderValue(t, e.min, e.max), e.decimals))),
+          });
+        }
         if (result.ended === 'time') return playTimeUp(s);
         // All five verified: the ship re-reads the whole form before it files.
         if (result.ended === 'complete') return playFullScan(s).then(() => (live ? playPromptOut(s) : undefined));
