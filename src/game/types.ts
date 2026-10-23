@@ -227,9 +227,10 @@ export interface Estimate {
   readonly theme: Theme;
   readonly difficulty: Difficulty;
   /**
-   * The slider's ends, in `unit`, on a log scale. Authored so the answer sits
-   * well away from the middle (and from either end): the range must never
-   * give the answer away.
+   * The slider's ends, in `unit`, on a log scale. Each is a guess a person
+   * might make and never past a hard limit the thing has. `scaleProblems`
+   * holds the rest: how wide, how round, and how far the answer sits from
+   * the middle and either end, so the range never gives the answer away.
    */
   readonly min: number;
   readonly max: number;

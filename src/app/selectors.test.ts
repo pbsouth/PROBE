@@ -16,7 +16,7 @@ import {
 } from './selectors';
 
 const LAND = SURVEYS[0] as Survey;
-const PIANO = ESTIMATES.find((e) => e.answer === 88) as Estimate; // slider 1 to 1,000
+const PIANO = ESTIMATES.find((e) => e.answer === 88) as Estimate; // slider 5 to 200
 const rank = (survey: Survey): PromptSpec => ({ kind: 'rank', survey });
 const est = (estimate: Estimate): PromptSpec => ({ kind: 'estimate', estimate });
 const others = SURVEYS.slice(1, 4).map(rank); // with the first and three estimates: seven
@@ -69,8 +69,8 @@ describe('rank prompt views', () => {
 describe('estimate prompt view', () => {
   it('puts the thumb mid-scale until there is a number, then follows it on a log scale', () => {
     const s = start(est(PIANO));
-    expect(selectEstimate(s)).toMatchObject({ unit: 'keys', value: null, position: 0.5, minLabel: '1', maxLabel: '1,000', enabled: true });
-    expect(selectEstimate(reducer(s, { type: 'draft', text: '100' }))?.position).toBeCloseTo(2 / 3);
+    expect(selectEstimate(s)).toMatchObject({ unit: 'keys', value: null, position: 0.5, minLabel: '5', maxLabel: '200', enabled: true });
+    expect(selectEstimate(reducer(s, { type: 'draft', text: '50' }))?.position).toBeCloseTo(1 / Math.log10(40));
     expect(selectEstimate(start(rank(LAND)))).toBeNull();
   });
 

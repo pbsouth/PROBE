@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findViolations } from '../../scripts/check-emoji.mjs';
-import { ESTIMATE_PROMPTS, niceNumber, sliderPosition, sliderValue, SLIDER_STEPS } from '../game/round';
+import { ESTIMATE_PROMPTS, niceNumber, scaleProblems, sliderPosition, sliderValue, SLIDER_STEPS } from '../game/round';
 import { ESTIMATES } from './estimates';
 
 describe('estimate content', () => {
@@ -25,13 +25,7 @@ describe('estimate content', () => {
   });
 
   it.each(ESTIMATES.map((e) => [e.id, e] as const))('#%i has a slider range that does not give the answer away', (_id, e) => {
-    expect(e.min).toBeGreaterThan(0);
-    expect(e.min).toBeLessThan(e.answer);
-    expect(e.max).toBeGreaterThan(e.answer);
-    const t = sliderPosition(e.answer, e.min, e.max) as number;
-    expect(t).toBeGreaterThanOrEqual(0.2);
-    expect(t).toBeLessThanOrEqual(0.8);
-    expect(Math.abs(t - 0.5)).toBeGreaterThanOrEqual(0.08);
+    expect(scaleProblems(e)).toEqual([]);
   });
 
   it.each(ESTIMATES.map((e) => [e.id, e] as const))('#%i only offers numbers its unit can have', (_id, e) => {
@@ -53,8 +47,15 @@ describe('estimate content', () => {
   });
 
   it('puts answers at varied spots along their sliders', () => {
-    const below = ESTIMATES.filter((e) => (sliderPosition(e.answer, e.min, e.max) as number) < 0.5).length;
-    expect(below).toBeGreaterThanOrEqual(4);
-    expect(ESTIMATES.length - below).toBeGreaterThanOrEqual(4);
+    // Each side of the middle, split into its outer and inner part, so no
+    // one spot becomes where the answer usually is.
+    const zones = [0, 0, 0, 0];
+    for (const e of ESTIMATES) {
+      const t = sliderPosition(e.answer, e.min, e.max) as number;
+      zones[t < 0.3 ? 0 : t < 0.5 ? 1 : t < 0.7 ? 2 : 3]! += 1;
+    }
+    for (const n of zones) expect(n).toBeGreaterThanOrEqual(ESTIMATES.length * 0.15);
+    expect(zones[0]! + zones[1]!).toBeGreaterThanOrEqual(ESTIMATES.length * 0.35);
+    expect(zones[2]! + zones[3]!).toBeGreaterThanOrEqual(ESTIMATES.length * 0.35);
   });
 });

@@ -26,7 +26,12 @@ description: Write new PROBE prompts (rank surveys and estimates) into the pool 
 
 - `question` under 72 characters, plain ASCII, with a `qualifier` for the exact measure and a `unit` that keeps the answer a short typed number.
 - `answer` greater than 0; `decimals` 0 for anything counted whole.
-- `min` and `max` set a log-scale slider. The answer must sit between 0.2 and 0.8 of the way along it, and at least 0.08 from the middle. Vary which side.
+- `min` and `max` set a log-scale slider. Each end must be a guess a person might actually make, and never past a hard limit the thing has: pH stops at 14, Russia cannot have more time zones than Earth has, Africa cannot hold more than the world's 195 countries. A 1-to-1,000 slider for time zones is the mistake to avoid.
+- `scaleProblems` in `src/game/round.ts` checks the rest, and `npm test` runs it on every estimate:
+  - Width: max over min from x20 to x1,000, and at most x100 for whole counts under 100. Use x20 to x50 for small counts and everyday sizes, x50 to x300 for most prompts, and up to x1,000 only for magnitudes nobody has a feel for (Earths in the Sun, lightning's heat).
+  - Round ends: two significant figures at most (1, 14, 30, 150, 2,500), and no more decimals than `decimals` allows.
+  - The answer sits 20-80% along, and a guess left on the middle or on either end scores at most 500 (the answer is at least x1.75 from each).
+- Vary which side of the middle the answer falls on. The pool test wants each of 20-30%, 30-50%, 50-70% and 70-80% to hold at least 15% of answers, and each side at least 35%. Believable ends pull answers to the right, so put the answer left of the middle wherever a high end about 10x the answer is still a fair guess (distances, heat, ages).
 - `theme`, `difficulty`, `source`, `asOf`.
 
 ## Facts

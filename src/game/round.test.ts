@@ -14,6 +14,7 @@ import {
   niceNumber,
   readEstimate,
   roundTo,
+  scaleProblems,
   sliderPosition,
   sliderValue,
   estimateScore,
@@ -260,6 +261,38 @@ describe('the estimate slider: a log scale between min and max', () => {
     [1_391_400, '1,391,400'],
   ])('formats %d as %s', (n, text) => {
     expect(formatNumber(n)).toBe(text);
+  });
+});
+
+describe('scaleProblems: what a slider range may look like', () => {
+  const range = (answer: number, min: number, max: number, decimals = 0) => scaleProblems({ answer, min, max, decimals });
+
+  it('passes a range of believable, round ends with the answer off the middle', () => {
+    expect(range(11, 1, 30)).toEqual([]);
+    expect(range(7, 0.5, 14, 1)).toEqual([]);
+    expect(range(1_300_000, 10_000, 10_000_000)).toEqual([]);
+  });
+
+  it('keeps every slider between x20 and x1,000 wide, and small whole counts within x100', () => {
+    expect(range(1_300_000, 10, 1_000_000_000)).toEqual(['spans x100,000,000, outside x20 to x1000']);
+    expect(range(11, 1, 1_000)).toEqual(['spans x1,000, outside x20 to x100']);
+    expect(range(11, 1, 1_000, 1)).toEqual([]);
+    expect(range(51, 10, 100)).toContain('spans x10, outside x20 to x100');
+  });
+
+  it('wants round ends a guess could land on', () => {
+    expect(range(30, 12.5, 500, 1)).toEqual(['end 12.5 is not a round number (two significant figures at most)']);
+    expect(range(9, 2.5, 100)).toContain('end 2.5 has more decimals than a guess may (0)');
+  });
+
+  it('keeps the answer away from both ends and the middle', () => {
+    expect(range(54, 2, 100)).toEqual(['answer sits 84% along, outside 20-80%']);
+    expect(range(51, 10, 100)).toContain('a guess left on the middle scores 553, over 500');
+    expect(range(1.5, 1, 30, 1)).toContain('a guess left on the low end scores 605, over 500');
+  });
+
+  it('needs the answer inside the range', () => {
+    expect(range(5, 10, 1_000)).toEqual(['the answer must sit inside the range']);
   });
 });
 

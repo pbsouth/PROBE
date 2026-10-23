@@ -127,6 +127,43 @@ export function sliderPosition(value: number | null, min: number, max: number): 
   return Math.min(1, Math.max(0, t));
 }
 
+/** The widest an estimate slider may run, max over min. */
+export const SCALE_SPAN_MAX = 1000;
+/** The narrowest, so a range never pins its answer down on its own. */
+export const SCALE_SPAN_MIN = 20;
+/** Whole counts under 100 (hearts, teeth, time zones) people can bound, so their sliders stay narrower. */
+export const SMALL_COUNT_SPAN_MAX = 100;
+/** How far along the slider the answer may sit: never within this of either end. */
+export const ANSWER_EDGE = 0.2;
+/** The most a guess left on the slider's middle or either end may score. */
+export const PARKED_MAX = 500;
+
+/**
+ * Why an estimate's slider range breaks the scale rules; empty when it is
+ * fine. Each end must also be a guess a person might make and never past a
+ * hard limit (pH 14, 24 hours, the 195 countries there are). That part is
+ * judgement, so it is checked in review rather than here.
+ */
+export function scaleProblems({ answer, decimals, min, max }: Pick<Estimate, 'answer' | 'decimals' | 'min' | 'max'>): string[] {
+  if (!(min > 0 && min < answer && answer < max)) return ['the answer must sit inside the range'];
+  const out: string[] = [];
+  const span = max / min;
+  const widest = decimals === 0 && answer < 100 ? SMALL_COUNT_SPAN_MAX : SCALE_SPAN_MAX;
+  if (span < SCALE_SPAN_MIN || span > widest) out.push(`spans x${formatNumber(niceNumber(span))}, outside x${SCALE_SPAN_MIN} to x${widest}`);
+  for (const end of [min, max]) {
+    if (Number(end.toPrecision(2)) !== end) out.push(`end ${formatNumber(end)} is not a round number (two significant figures at most)`);
+    if (roundTo(end, decimals) !== end) out.push(`end ${formatNumber(end)} has more decimals than a guess may (${decimals})`);
+  }
+  const t = sliderPosition(answer, min, max) as number;
+  if (t < ANSWER_EDGE || t > 1 - ANSWER_EDGE) out.push(`answer sits ${Math.round(t * 100)}% along, outside ${ANSWER_EDGE * 100}-${100 - ANSWER_EDGE * 100}%`);
+  const parked: [string, number][] = [['middle', sliderValue(0.5, min, max)], ['low end', min], ['high end', max]];
+  for (const [where, guess] of parked) {
+    const points = estimateScore(guess, answer);
+    if (points > PARKED_MAX) out.push(`a guess left on the ${where} scores ${points}, over ${PARKED_MAX}`);
+  }
+  return out;
+}
+
 /**
  * A slider value tidied to three significant figures, so dragging offers
  * numbers a person would say, and to no more decimal places than the

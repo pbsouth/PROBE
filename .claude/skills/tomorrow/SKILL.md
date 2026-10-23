@@ -21,6 +21,7 @@ Present it to the user as a numbered list, 1 to 7 in play order. Give each promp
 - wording a player could read two ways
 - a difficulty that looks mislabeled
 - a prompt too close to one from the last few days (check them with `--date`)
+- an estimate slider with an end nobody would guess, or one past a hard limit (more time zones than Earth has, pH above 14)
 
 If the pool line says it is running low, say so in one line and suggest `/add-prompts`.
 
