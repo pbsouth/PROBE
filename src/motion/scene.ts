@@ -622,9 +622,11 @@ export class Scene {
     const night = this.col('planet-dark');
     const lit = this.col('planet-lit');
     const bands = ['planet-1', 'planet-2', 'planet-1', 'planet-3', 'planet-2', 'planet-4', 'planet-3', 'planet-2'].map((n) => this.col(n));
-    const ramps = bands.map((b) => [night, mix(b, night, 0.55), b, mix(b, lit, 0.45)] as const);
+    // The night side keeps a trace of each band, so the whole disc reads as one ball
+    // rather than a lit circle with a dark blob behind it.
+    const ramps = bands.map((b) => [mix(b, night, 0.82), mix(b, night, 0.55), b, mix(b, lit, 0.45)] as const);
     const storm = this.col('planet-storm');
-    const stormRamp = [night, mix(storm, night, 0.55), storm, mix(storm, lit, 0.5)] as const;
+    const stormRamp = [mix(storm, night, 0.82), mix(storm, night, 0.55), storm, mix(storm, lit, 0.5)] as const;
     const tilt = rand() * 0.5 - 0.25;
     const cos = Math.cos(tilt);
     const sin = Math.sin(tilt);
@@ -652,7 +654,8 @@ export class Scene {
         const inStorm = ((bx - stormX) / 0.2) ** 2 + ((by - stormY) / 0.09) ** 2 < 1;
         const diffuse = nx * lx + ny * ly + nz * lz;
         const shade = clamp01(diffuse * (0.55 + 0.45 * nz) * 1.25 + 0.12);
-        const level = Math.max(0, Math.min(3, Math.round(shade * 3 + (bayer(dx, dy) - 0.5) * 0.9)));
+        // Clean crescents of light, stepped without dither so the disc never turns to grain.
+        const level = Math.max(0, Math.min(3, Math.round(shade * 3)));
         let color = (inStorm ? stormRamp : (ramps[band] as readonly RGBA[]))[level] as RGBA;
         if (d > r - 1.1 && diffuse > 0.45) color = lit;
         body.push([dx, dy, color]);
@@ -670,7 +673,7 @@ export class Scene {
         const q = Math.hypot(u, v / 0.3) / r;
         let color: RGBA | null = null;
         if (q >= 1.3 && q < 1.62) color = ringLit;
-        else if (q >= 1.72 && q < 2.0 && bayer(dx, dy) < 0.75) color = ringDim;
+        else if (q >= 1.72 && q < 2.0) color = ringDim;
         if (color === null) continue;
         // The far side of the planet shades the ring a step.
         if ((dx * lx + dy * ly) / r < -0.85) color = ringDim;
