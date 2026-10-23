@@ -104,11 +104,11 @@ describe('rank answers', () => {
     return judged;
   }
 
-  it('play the picked cheer on every verified answer', async () => {
+  it('play the picked cheer, or none, on every verified answer', async () => {
     for (const item of rank.survey.items.slice(0, 2)) {
       const judged = await answer(item.name);
       expect(judged.last?.outcome.kind).toBe('locked');
-      expect(vi.mocked(playLock).mock.lastCall?.[1].flourish?.name).toBe(PICKS.rank.win);
+      expect(vi.mocked(playLock).mock.lastCall?.[1].flourish?.name ?? null).toBe(PICKS.rank.win);
     }
   });
 

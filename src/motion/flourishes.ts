@@ -83,16 +83,18 @@ export type PromptKind = 'rank' | 'estimate';
  * What each kind of prompt plays, every time: a rank prompt's cheer on each
  * verified answer and groan on each strike, and an estimate's cheer when it
  * is worth ESTIMATE_CHEER_FROM and groan when it is not. Name any other cheer
- * or groan here to swap it in.
+ * or groan here to swap it in, or null to let the verdict play alone: a rank
+ * answer's own beam sweep and nod.
  */
-export const PICKS: Readonly<Record<PromptKind, { readonly win: CheerName; readonly miss: GroanName }>> = {
-  rank: { win: 'shockwave', miss: 'static' },
+export const PICKS: Readonly<Record<PromptKind, { readonly win: CheerName | null; readonly miss: GroanName | null }>> = {
+  rank: { win: null, miss: 'static' },
   estimate: { win: 'shockwave', miss: 'static' },
 };
 
-/** The flourish a prompt of `kind` plays for `mood`: its choice in PICKS. */
-export function pickedFlourish(kind: PromptKind, mood: Mood): Flourish {
+/** The flourish a prompt of `kind` plays for `mood`: its choice in PICKS, or none. */
+export function pickedFlourish(kind: PromptKind, mood: Mood): Flourish | null {
   const name = PICKS[kind][mood];
+  if (!name) return null;
   return [...CHEERS, ...GROANS].find((f) => f.name === name) ?? (mood === 'win' ? CHEERS : GROANS)[0]!;
 }
 

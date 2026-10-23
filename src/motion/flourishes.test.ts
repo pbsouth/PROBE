@@ -79,11 +79,12 @@ describe('the sets', () => {
   });
 
   it('plays the picked cheer and groan for each kind of prompt, from the sets', () => {
-    expect(PICKS.rank).toEqual({ win: 'shockwave', miss: 'static' });
-    for (const kind of ['rank', 'estimate'] as const) {
-      expect(pickedFlourish(kind, 'win')).toBe(CHEERS.find((f) => f.name === PICKS[kind].win));
-      expect(pickedFlourish(kind, 'miss')).toBe(GROANS.find((f) => f.name === PICKS[kind].miss));
-    }
+    expect(PICKS.rank).toEqual({ win: null, miss: 'static' });
+    expect(PICKS.estimate).toEqual({ win: 'shockwave', miss: 'static' });
+    expect(pickedFlourish('rank', 'win')).toBeNull();
+    expect(pickedFlourish('rank', 'miss')).toBe(GROANS.find((f) => f.name === 'static'));
+    expect(pickedFlourish('estimate', 'win')).toBe(CHEERS.find((f) => f.name === 'shockwave'));
+    expect(pickedFlourish('estimate', 'miss')).toBe(GROANS.find((f) => f.name === 'static'));
   });
 
   it('cheers an estimate from the threshold up and groans below it', () => {

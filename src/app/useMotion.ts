@@ -6,7 +6,7 @@
  * On a rank prompt a misplaced guess plays exactly as a miss: the shake and
  * a dead lamp, never the flag beam or the arrow.
  *
- * Every lock, strike and estimate also earns a flourish on top of its verdict:
+ * Every lock, strike and estimate may also earn a flourish on top of its verdict:
  * the cheer or groan PICKS chooses for its kind of prompt. An estimate cheers
  * from ESTIMATE_CHEER_FROM up and groans below it, once its answer has rolled
  * along the slider counting the values it passes.
