@@ -18,8 +18,10 @@ import {
   ALIEN_H,
   ALIEN_HANDS,
   ALIEN_W,
+  BARRELS,
   BELLY_LAMPS,
   BELLY_Y,
+  BRUSH,
   EMITTER,
   HATCH_W,
   HATCH_X,
@@ -38,6 +40,8 @@ import {
   SAUCER_SQUASH,
   SAUCER_MINI,
   SAUCER_W,
+  STONES,
+  saguaro,
   type AlienFrame,
   type Sprite,
 } from './sprites';
@@ -78,8 +82,31 @@ function mix(a: RGBA, b: RGBA, t: number): RGBA {
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 const bayer = (x: number, y: number) => BAYER[((y & 3) << 2) | (x & 3)] as number;
 
+/** A packed colour's red, green and blue. */
+const rgb = (c: RGBA) => [c & 255, (c >>> 8) & 255, (c >>> 16) & 255] as const;
+
+/** Packs fractional channels, ordered-dithering each between its two nearest whole steps. */
+function dithered(r: number, g: number, b: number, x: number, y: number): RGBA {
+  const d = bayer(x, y);
+  return ((255 << 24) | (Math.floor(b + d) << 16) | (Math.floor(g + d) << 8) | Math.floor(r + d)) >>> 0;
+}
+
 /** The horizon sits this far down the screen when the landing site is above the pad. */
 const GROUND_SHARE = 0.36;
+
+/**
+ * The desert floor: how much of the soil shows through the night at the horizon
+ * and at the foot of its detailed strip, how deep that strip is (all the ground
+ * a wide screen has), and how far below it the soil takes to ease into the dark
+ * on a tall one.
+ */
+const FIELD = { far: 0.27, near: 0.45, rows: 12, fade: 90 } as const;
+
+/** How much of the desert's daytime colour survives the moonlight. */
+const MOONLIT = 0.5;
+
+/** World pixels kept clear between a horizon cactus and the cast or the mast. */
+const CACTUS_CLEARANCE = 4;
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
@@ -147,6 +174,13 @@ interface Beam {
 }
 
 type Palette = Record<string, RGBA>;
+
+/** A sprite planted in the desert: its left edge, and the row its base stands on. */
+interface Planted {
+  sprite: Sprite;
+  x: number;
+  base: number;
+}
 
 type Pixel = [number, number, RGBA];
 
@@ -233,10 +267,18 @@ export class Scene {
 
   private colors: Palette = {};
   private sprite: Palette = {};
+  private desertColors: Palette = {};
 
   private stars: Star[] = [];
   private planet: Planet = { x: 0, y: 0, r: 0, back: [], body: [], front: [] };
   private hills: number[] = [];
+  /** The far range behind the hills: worn peaks, and a mesa or two. */
+  private ridge: number[] = [];
+  private mesas: Array<{ x0: number; x1: number; top: number }> = [];
+  /** Height above the horizon of whatever hides the sky in each column: the range, the hills, the cacti. */
+  private skyline: number[] = [];
+  /** Saguaros standing on the horizon today. */
+  private cacti: Planted[] = [];
   private groundY = 0;
   private prop: 'none' | 'fence' | 'mast' = 'none';
   private propX = 0;
@@ -343,7 +385,8 @@ export class Scene {
       'void-0', 'void-1', 'void-2', 'void-3', 'pad-edge', 'pad-lo', 'pad', 'pad-hi', 'pad-hi-2', 'ink-faint', 'ink-dim',
       'ink', 'ink-bright', 'phos', 'phos-soft', 'scan', 'scan-soft', 'warn', 'ok', 'rare', 'planet-lit', 'planet-1',
       'planet-2', 'planet-3', 'planet-4', 'planet-storm', 'planet-dark', 'planet-glow', 'planet-ring', 'planet-ring-dim',
-      'alien-skin', 'alien-shade', 'hill', 'ground', 'ground-2', 'ground-3', 'ground-hi', 'rock', 'rock-hi',
+      'alien-skin', 'alien-shade', 'hill', 'ridge', 'ridge-hi', 'dirt', 'dirt-hi', 'cactus', 'cactus-hi', 'bloom',
+      'scrub',
     ];
     this.colors = Object.fromEntries(names.map((n) => [n, pack(c(`--${n}`))]));
     const k = this.colors;
@@ -373,9 +416,24 @@ export class Scene {
     this.colors.okSpark = pack(c('--ok'));
     this.colors.okBeam = pack(c('--ok'), 0.16);
     this.colors.okEdge = pack(c('--ok'), 0.4);
+    // The field at the horizon: soil laid thinly over the night.
+    this.colors.field = mix(p('void-3'), p('dirt'), FIELD.far);
     // The hull lights tint the ground in broad, sparse pixels, not a blur.
-    this.colors.landing = mix(p('ground'), p('scan-soft'), 0.2);
-    this.colors.landingEdge = mix(p('ground'), p('scan-soft'), 0.1);
+    this.colors.landing = mix(p('field'), p('scan-soft'), 0.2);
+    this.colors.landingEdge = mix(p('field'), p('scan-soft'), 0.1);
+    // The desert by moonlight, its shadow sides sinking further into the night.
+    const moon = (n: string, amount = MOONLIT) => mix(p('void-3'), p(n), amount);
+    this.desertColors = {
+      C: moon('cactus-hi'),
+      c: moon('cactus'),
+      K: moon('cactus', MOONLIT * 0.6),
+      f: moon('bloom', 0.7),
+      h: moon('dirt-hi', 0.55),
+      r: mix(p('void-0'), p('dirt'), 0.35),
+      s: mix(p('void-0'), p('dirt'), 0.2),
+      B: moon('scrub', 0.6),
+      b: moon('scrub', 0.4),
+    };
     this.colors.engineGlow = mix(p('void-2'), p('scan'), 0.3);
     this.colors.engineCore = mix(p('scan'), p('ink-bright'), 0.6);
   }
@@ -470,10 +528,7 @@ export class Scene {
     // Sky: one continuous gradient through the night's four tones, ordered-dithered
     // below a whole channel step so no row of it reads as a band.
     this.sky = new Uint32Array(W * H);
-    const tones = ['void-0', 'void-1', 'void-2', 'void-3'].map((k) => {
-      const c = this.col(k);
-      return [c & 255, (c >>> 8) & 255, (c >>> 16) & 255] as const;
-    });
+    const tones = ['void-0', 'void-1', 'void-2', 'void-3'].map((k) => rgb(this.col(k)));
     const stops = [0, 0.45, 0.7, 0.88].map((s) => s * Math.max(1, this.groundY));
     const last = stops.length - 1;
     for (let y = 0; y < H; y++) {
@@ -487,11 +542,7 @@ export class Scene {
       const r = a[0] + (b[0] - a[0]) * t;
       const g = a[1] + (b[1] - a[1]) * t;
       const bl = a[2] + (b[2] - a[2]) * t;
-      for (let x = 0; x < W; x++) {
-        const d = bayer(x, y);
-        this.sky[y * W + x] =
-          ((255 << 24) | (Math.floor(bl + d) << 16) | (Math.floor(g + d) << 8) | Math.floor(r + d)) >>> 0;
-      }
+      for (let x = 0; x < W; x++) this.sky[y * W + x] = dithered(r, g, bl, x, y);
     }
 
     // Stars in three depths, never below the horizon.
@@ -533,6 +584,7 @@ export class Scene {
     );
     const pick = rand();
     this.prop = pick < 0.35 ? 'none' : pick < 0.7 ? 'fence' : 'mast';
+    this.ridge = this.raiseRidge();
 
     // The cast.
     const restY = this.groundY - SAUCER_H + 1;
@@ -547,6 +599,7 @@ export class Scene {
       alienX = Math.max(2, saucerX - ALIEN_W - 10);
       this.propX = this.prop === 'mast' ? 4 : 0;
     }
+    this.cacti = this.plantCacti(saucerX, alienX);
     this.bakeGround();
     this.saucer.x = saucerX;
     this.saucer.restY = restY;
@@ -1274,7 +1327,7 @@ export class Scene {
       if (s.order > this.starFade) continue;
       const drift = this.reduced ? 0 : Math.floor(now / (AMBIENT.drift[s.depth] ?? 1));
       const x = (((s.x - drift) % this.W) + this.W) % this.W;
-      if (s.y >= this.groundY - (this.hills[x] ?? 0)) continue;
+      if (s.y >= this.groundY - (this.skyline[x] ?? 0)) continue;
       let level: number = s.depth;
       if (s.twinkles && !this.reduced && (tw + s.phase) % 6 === 0) level -= 1;
       if (boost > 0 && s.order < boost * 0.6) level += 1;
@@ -1296,7 +1349,7 @@ export class Scene {
     for (const layer of [this.planet.back, this.planet.body, this.planet.front]) {
       for (const [dx, dy, c] of layer) {
         const py = y + dy + rise;
-        if (py >= this.groundY - (this.hills[x + dx] ?? 0)) continue;
+        if (py >= this.groundY - (this.skyline[x + dx] ?? 0)) continue;
         this.set(this.b32, x + dx, py, c);
       }
     }
@@ -1417,44 +1470,161 @@ export class Scene {
     }
   }
 
-  /** Hills, ground and the day's prop never move, so they are drawn once into the sky buffer. */
+  /**
+   * The far desert range behind the hills: worn peaks from a few seeded waves,
+   * and a mesa or two standing flat-topped above them. It keeps below the
+   * fleet's flight lane, and stays low on a short sky.
+   */
+  private raiseRidge(): number[] {
+    const { W } = this;
+    const rand = mulberry32(this.seed * 22695477 + 1);
+    const top = Math.max(4, Math.min(20, Math.round((this.groundY - this.topLimit) * 0.22)));
+    const fa = 0.018 + rand() * 0.012;
+    const fb = 0.05 + rand() * 0.03;
+    const fc = 0.12 + rand() * 0.06;
+    const pa = rand() * 6.28;
+    const pb = rand() * 6.28;
+    const pc = rand() * 6.28;
+    const ridge = Array.from({ length: W }, (_, x) =>
+      top * (0.45 + 0.3 * Math.sin(x * fa + pa) + 0.15 * Math.sin(x * fb + pb) + 0.1 * Math.abs(Math.sin(x * fc + pc))),
+    );
+    this.mesas = [];
+    for (let i = W > 300 ? 2 : 1; i > 0; i--) {
+      const cx = rand() * W;
+      const half = 6 + rand() * 12;
+      const flat = Math.round(top * (0.8 + rand() * 0.2));
+      this.mesas.push({ x0: Math.ceil(cx - half), x1: Math.floor(cx + half), top: flat });
+      for (let x = 0; x < W; x++) {
+        const d = Math.abs(x - cx) - half;
+        // A sheer cliff for two pixels, then a talus slope down into the range.
+        const h = d <= 0 ? flat : d <= 2 ? flat * (1 - d * 0.25) : flat * 0.5 - (d - 2) * 0.6;
+        ridge[x] = Math.max(ridge[x] ?? 0, h);
+      }
+    }
+    return ridge.map((h) => Math.max(0, Math.round(h)));
+  }
+
+  /**
+   * Saguaros along the horizon, a few per screen at seeded spots and sizes, kept
+   * clear of the saucer and the alien's walk between it and home, the pad's
+   * column (when the horizon runs behind it), the mast and each other, and short
+   * enough to stay under the header.
+   */
+  private plantCacti(saucerX: number, alienX: number): Planted[] {
+    const { W, groundY } = this;
+    const rand = mulberry32(this.seed * 69069 + 3);
+    const room = groundY - this.topLimit - 3;
+    const blocked: Array<[number, number]> = [
+      [Math.min(saucerX, alienX), Math.max(saucerX + SAUCER_W, alienX + ALIEN_W)],
+    ];
+    if (this.layout === 'side') blocked.push([this.pad.x, this.pad.x + this.pad.w]);
+    if (this.prop === 'mast') blocked.push([this.propX, this.propX + (MAST[0]?.length ?? 0)]);
+    const cacti: Planted[] = [];
+    const want = Math.max(2, Math.round(W / 70));
+    for (let tries = 0; cacti.length < want && tries < want * 12; tries++) {
+      const h = Math.min(room, 6 + Math.floor(rand() * 10));
+      if (h < 6) break;
+      const arm = (chance: number) => (h >= 7 && rand() < chance ? Math.round(h * (0.3 + rand() * 0.2)) : null);
+      const sprite = saguaro(h, arm(0.7), arm(0.6));
+      const w = sprite[0]?.length ?? 0;
+      const x = 2 + Math.floor(rand() * Math.max(1, W - w - 4));
+      if (blocked.some(([a, b]) => x + w + CACTUS_CLEARANCE > a && x < b + CACTUS_CLEARANCE)) continue;
+      blocked.push([x, x + w]);
+      cacti.push({ sprite, x, base: groundY });
+    }
+    return cacti;
+  }
+
+  /** The range, hills, desert floor, cacti and the day's prop never move, so they are drawn once into the sky buffer. */
   private bakeGround(): void {
     const { W, H, groundY } = this;
     const hill = this.col('hill');
-    const ground = this.col('ground');
-    const edge = this.col('ground-hi');
     const put = (x: number, y: number, c: RGBA) => {
       if (x >= 0 && y >= 0 && x < W && y < H) this.sky[y * W + x] = c;
     };
-    // The plain below the horizon: bands that lighten toward the viewer, joined by dither,
-    // so the ground reads as land rather than a void whatever height the pad is.
-    const plain = [ground, this.col('ground-2'), this.col('ground-3')];
-    const bandH = Math.max(8, Math.round((H - groundY) / plain.length));
+    // The far range, paler with distance. Its rim catches the moonlight on the slopes
+    // facing the upper left, and each mesa face carries two faint, broken bands of
+    // strata (solid ones read as a building's windows).
+    const ridge = this.col('ridge');
+    const rim = this.col('ridge-hi');
+    const strata = mix(ridge, rim, 0.3);
+    for (let x = 0; x < W; x++) {
+      const h = this.ridge[x] ?? 0;
+      const rise = h - (this.ridge[x - 1] ?? h);
+      for (let y = groundY - h; y < groundY; y++) put(x, y, ridge);
+      if (h > 0 && rise >= 0) for (let k = 0; k < Math.max(1, rise); k++) put(x, groundY - h + k, rim);
+    }
+    for (const m of this.mesas) {
+      for (let x = Math.max(0, m.x0); x <= Math.min(W - 1, m.x1); x++) {
+        if ((this.ridge[x] ?? 0) !== m.top) continue;
+        for (const d of [3, 6]) if (d < m.top - 1 && (x * 7 + d * 3) % 5 > 1) put(x, groundY - m.top + d, strata);
+      }
+    }
+    // The desert floor: soil laid over the night, thin at the horizon and fuller toward
+    // the viewer, dithered like the sky so it deepens without a seam. Only a strip under
+    // the horizon carries detail; on a tall phone screen the ground below it eases off
+    // into the dark, so the landing site stays the focus.
+    const night = rgb(this.col('void-3'));
+    const soil = rgb(this.col('dirt'));
+    const dark = rgb(mix(this.col('void-0'), this.col('dirt'), 0.16));
+    const fall = (y: number) => clamp01((y - groundY - FIELD.rows) / FIELD.fade);
+    const lip = mix(this.col('void-3'), this.col('dirt-hi'), 0.4);
     for (let x = 0; x < W; x++) {
       const h = this.hills[x] ?? 0;
       for (let y = groundY - h; y < groundY; y++) put(x, y, hill);
-      put(x, groundY, edge);
-      for (let y = groundY + 1; y < H; y++) {
-        const depth = y - groundY - 1;
-        const band = Math.min(plain.length - 1, Math.floor(depth / bandH));
-        const into = depth - band * bandH;
-        const lower = band > 0 && into < 3 && bayer(x, y) > into / 3 ? band - 1 : band;
-        put(x, y, plain[lower] ?? ground);
-      }
+      put(x, groundY, lip);
     }
-    // Scattered rocks, smaller and sparser toward the horizon. Seeded, so the same every visit today.
+    for (let y = groundY + 1; y < H; y++) {
+      const a = FIELD.far + (FIELD.near - FIELD.far) * clamp01((y - groundY) / FIELD.rows);
+      const lit = night.map((n, i) => n + ((soil[i] ?? n) - n) * a);
+      const sink = smooth(fall(y));
+      const [r, g, b] = lit.map((c, i) => c + ((dark[i] ?? c) - c) * sink);
+      for (let x = 0; x < W; x++) put(x, y, dithered(r ?? 0, g ?? 0, b ?? 0, x, y));
+    }
+    // Wind ripples run across the sand and open out toward the viewer: a broken,
+    // gently wavering shadow line each. Below the strip they fade out with the floor.
+    // Seeded, so the same every visit today.
     const rand = mulberry32(this.seed * 40503 + 7);
-    const rock = this.col('rock');
-    const rockHi = this.col('rock-hi');
-    const count = Math.round((W * (H - groundY)) / 260);
-    for (let i = 0; i < count; i++) {
-      const y = groundY + 3 + Math.floor(rand() * Math.max(1, H - groundY - 3));
-      const near = (y - groundY) / Math.max(1, H - groundY);
-      if (rand() > 0.35 + near * 0.65) continue;
-      const x = Math.floor(rand() * W);
-      const w = 1 + Math.floor(near * 3 * rand());
-      for (let k = 0; k < w; k++) put(x + k, y, rock);
-      if (w > 1) put(x + 1, y - 1, rockHi);
+    const shade = this.col('void-0');
+    let y = groundY + 2;
+    let gap = 2;
+    for (let row = 0; y < H && fall(y) < 1; row++) {
+      const depth = 0.35 * (1 - fall(y));
+      const sway = Math.min(1, gap / 5);
+      for (let x = 0; x < W; x++) {
+        if (rand() < 0.25) continue;
+        const ry = y + Math.round(Math.sin(x * (0.9 / gap) + row * 2.1) * sway);
+        if (ry > groundY && ry < H) put(x, ry, mix(this.sky[ry * W + x] ?? 0, shade, depth));
+      }
+      y += Math.round(gap);
+      gap += 0.9;
+    }
+    // Scattered over the strip: stones, dry brush and barrel cacti, small near the
+    // horizon and larger toward the viewer, the nearer drawn over the farther.
+    const rows = Math.min(FIELD.rows, H - groundY - 1);
+    const scatter: Planted[] = [];
+    const sow = (kinds: readonly Sprite[], per: number) => {
+      for (let i = Math.round(W / per); i > 0; i--) {
+        const depth = 2 + Math.floor(rand() * Math.max(1, rows - 1));
+        const sprite = kinds[Math.min(kinds.length - 1, Math.floor((depth / (rows + 1)) * kinds.length))];
+        const x = Math.floor(rand() * W);
+        if (sprite) scatter.push({ sprite, x, base: groundY + depth });
+      }
+    };
+    sow(STONES, 45);
+    sow(BRUSH, 55);
+    sow(BARRELS, 110);
+    scatter.sort((a, b) => a.base - b.base);
+    for (const { sprite, x, base } of scatter) this.blit(this.sky, sprite, x, base - sprite.length + 1, this.desertColors, false);
+    // Saguaros stand on the horizon and, like the range and the hills, hide the sky behind them.
+    this.skyline = this.hills.map((h, x) => Math.max(h, this.ridge[x] ?? 0));
+    for (const { sprite, x, base } of this.cacti) {
+      const y0 = base - sprite.length + 1;
+      this.blit(this.sky, sprite, x, y0, this.desertColors, false);
+      for (let i = 0; i < (sprite[0]?.length ?? 0); i++) {
+        const top = sprite.findIndex((r) => r[i] !== '.');
+        if (top >= 0) this.skyline[x + i] = Math.max(this.skyline[x + i] ?? 0, groundY - (y0 + top));
+      }
     }
     if (this.prop === 'fence') {
       const x0 = this.layout === 'side' ? this.pad.x + this.pad.w + 4 : 2;

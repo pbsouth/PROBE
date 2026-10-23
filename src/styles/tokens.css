@@ -113,8 +113,15 @@
               thin halo against the cold sky, its night side, and an icy
               ring in two tones
     alien-*   the surveyor's skin and its shadow
-    ground-*  the landing site: hill silhouettes, the plain in three bands
-              lightening toward the viewer, its lit edge, scattered rocks
+    hill      the near hills in silhouette, and the day's fence or mast
+    ridge-*   the far desert range behind them, paler with distance: worn
+              peaks and mesas, -hi the moonlit rim and the mesas' strata
+    dirt-*    the desert floor. The scene lays it over the night at part
+              strength, so the sand reads moonlit and the sky shows through;
+              -hi is the lit lip at the horizon and the tops of stones
+    cactus-*  saguaros and barrel cacti by day, and their sunlit side
+    bloom     the flower on a barrel cactus
+    scrub     dry brush on the desert floor
   */
   --planet-lit: #ffe7c4;
   --planet-1: #f2b78c;
@@ -129,12 +136,14 @@
   --alien-skin: #a6e8c8;
   --alien-shade: #6db59a;
   --hill: #0b0924;
-  --ground: #060515;
-  --ground-2: #0c0a22;
-  --ground-3: #120f30;
-  --ground-hi: #1b1738;
-  --rock: #1d1840;
-  --rock-hi: #2c2558;
+  --ridge: #100c2a;
+  --ridge-hi: #3a3168;
+  --dirt: #a0602a;
+  --dirt-hi: #c08a5c;
+  --cactus: #4e7f4c;
+  --cactus-hi: #8db36b;
+  --bloom: #f08aa0;
+  --scrub: #8f8a62;
 
   /* The veil drawn over the world while a dialog is open. */
   --veil: rgb(5 4 15 / 0.86);

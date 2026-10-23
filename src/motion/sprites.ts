@@ -231,3 +231,66 @@ export const MAST: Sprite = (() => {
   g.put(2, 0, 'k');
   return g.done();
 })();
+
+/*
+ * The desert, at the ship's scale: if the saucer is about 18 m across (33 px),
+ * a grown saguaro stands 6 to 8 m (11 to 15 px), and ones further off look
+ * smaller still. Lit from the upper left, like the rest of the world.
+ *
+ * Desert palette keys:
+ *   C cactus, lit side   c cactus   K cactus, shade side   f flower
+ *   h stone, lit top     r stone    s shadow cast on the ground
+ *   B brush, lit         b brush
+ */
+
+/**
+ * A saguaro `h` px tall. Each arm is given by its elbow's height above the
+ * ground, or null for none. Tall ones get a 3 px trunk and 2 px arms.
+ */
+export function saguaro(h: number, left: number | null, right: number | null): Sprite {
+  const big = h >= 11;
+  const trunk = big ? 3 : 2;
+  const arm = big ? 2 : 1;
+  const reach = arm + 1;
+  const g = new Grid(trunk + reach * 2, h);
+  const t0 = reach;
+  for (let y = 1; y < h; y++) {
+    g.put(t0, y, 'C').span(t0 + 1, t0 + trunk - 2, y, 'c').put(t0 + trunk - 1, y, 'K');
+  }
+  g.span(t0 + (big ? 1 : 0), t0 + trunk - 2, 0, big ? 'c' : 'C');
+  const raise = (elbow: number | null, side: 'left' | 'right') => {
+    if (elbow === null) return;
+    const ye = h - 1 - elbow;
+    const top = Math.max(1, ye - Math.max(2, Math.round(ye * 0.55)));
+    const x0 = side === 'left' ? 0 : t0 + trunk + 1;
+    const [gapX, outer, inner] = side === 'left' ? [t0 - 1, 'C', 'c'] : [t0 + trunk, 'K', 'c'];
+    for (let dy = 0; dy < arm; dy++) g.span(Math.min(x0, gapX), Math.max(x0 + arm - 1, gapX), ye + dy, dy === arm - 1 && big ? 'K' : 'c');
+    for (let y = top + (big ? 1 : 0); y < ye + (big ? 1 : 0); y++) {
+      if (arm === 1) g.put(x0, y, side === 'left' ? 'C' : 'c');
+      else g.put(side === 'left' ? x0 : x0 + 1, y, outer).put(side === 'left' ? x0 + 1 : x0, y, inner);
+    }
+    if (big) g.put(side === 'left' ? x0 + 1 : x0, top, 'c');
+  };
+  raise(left, 'left');
+  raise(right, 'right');
+  return g.done();
+}
+
+/** Squat barrel cacti for the near ground, small to large, each with a flower on its crown. */
+export const BARRELS: readonly Sprite[] = [
+  ['.f.', 'CcK', 'CcK'],
+  ['..f..', '.CcK.', 'CccK.', 'CccK.'],
+];
+
+/** Stones half sunk in the sand, small to large, throwing a short shadow to the right. */
+export const STONES: readonly Sprite[] = [
+  ['hrs'],
+  ['.hr.', 'hrrs'],
+  ['.hhr..', 'hrrrr.', 'rrrrrs'],
+];
+
+/** Dry brush, small to large: loose and airy, so it never reads as a solid lump. */
+export const BRUSH: readonly Sprite[] = [
+  ['.B.b', 'bBbb'],
+  ['.b.Bb.', 'bBbbbb', '.bbbb.'],
+];
