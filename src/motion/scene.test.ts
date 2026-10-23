@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CanvasUnavailableError, Scene } from './scene';
 import { ALIEN, MINI_ENGINE, MINI_H, MINI_RIM, MINI_RIM_Y, MINI_W, SAUCER, SAUCER_MINI } from './sprites';
-import { AMBIENT, ARRIVAL, COMPLETION } from './tokens';
+import { AMBIENT, ARRIVAL, COMPLETION, COMPLETION_SALUTE, FRAME, SALUTE } from './tokens';
 
 const contexts = new Map<HTMLCanvasElement, ReturnType<typeof context>>();
 const scenes: Scene[] = [];
@@ -306,6 +306,38 @@ describe('completion world', () => {
     scene.complete();
     await vi.advanceTimersByTimeAsync(COMPLETION.handoff + 100);
     expectCompletion(scene);
+  });
+
+  it('salutes a strong round with flares before the farewell, which waits until the sparks are out', async () => {
+    const { scene } = makeScene();
+    scene.complete(0, true);
+    const world = completionState(scene);
+    let now = 0;
+    const until = async (t: number) => {
+      await vi.advanceTimersByTimeAsync(t - now);
+      now = t;
+    };
+    await until(COMPLETION.thanks + FRAME);
+    expect(world.rim).toBe('party');
+    await until(COMPLETION.thanks + SALUTE.burst + FRAME);
+    expect(world.particles.length).toBeGreaterThan(20);
+    expect(world.farewell).toBe(0);
+    await until(COMPLETION_SALUTE.thanks + 150);
+    expect(world.farewell).toBe(1);
+    expect(world.rim).toBe('chase');
+    expect(world.particles).toHaveLength(0);
+    await until(COMPLETION_SALUTE.handoff + 100);
+    expectCompletion(scene);
+  });
+
+  it('clears the salute when the departure is skipped', async () => {
+    const { scene } = makeScene();
+    scene.complete(0, true);
+    await vi.advanceTimersByTimeAsync(COMPLETION.thanks + SALUTE.burst + 100);
+    expect(completionState(scene).particles.length).toBeGreaterThan(0);
+    scene.finish();
+    expectCompletion(scene);
+    expect(completionState(scene).particles).toHaveLength(0);
   });
 
   it('can finish immediately with no transient effects', () => {

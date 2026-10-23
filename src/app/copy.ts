@@ -16,6 +16,8 @@ export interface HintView {
 export const RANK_HINT = {
   idle: '',
   locked: 'Verified.',
+  /** The fifth answer: the whole form is verified. */
+  complete: 'All five verified.',
   /** Any guess that costs a strike, whatever the reason. */
   strike: 'Strike.',
   duplicate: 'Already probed.',
@@ -82,6 +84,9 @@ export const RANK_ENDING: Readonly<Record<RankEnding, string>> = {
   time: 'Time up',
   skipped: 'Skipped',
 };
+
+/** The badge beside a celebrated score: perfect, or an estimate within 5%. */
+export const FANFARE_LABEL = { max: 'Max', close: 'Close' } as const;
 
 export const HOW_TO = {
   lead: 'A visiting alien is surveying Earth. One round a day, seven prompts, the same for everyone. A new round arrives at midnight.',

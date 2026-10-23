@@ -1,3 +1,4 @@
+import { FANFARE_LABEL } from '../app/copy';
 import type { ScoreCardView } from '../app/selectors';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
@@ -8,11 +9,16 @@ import styles from './ScoreCard.module.css';
 /** One prompt's verdict on the glass: its points, the round so far, then what was right. */
 export function ScoreCard({ view }: { view: ScoreCardView }) {
   return (
-    <div className={styles.card} data-score>
+    <div className={styles.card} data-score data-fanfare={view.fanfare ?? undefined}>
       <div className={styles.head}>
         <p className={styles.points} data-score-points>
           <span data-score-amount>+{view.points.toLocaleString('en-US')}</span>
           <span className={styles.of}> / {view.max.toLocaleString('en-US')}</span>
+          {view.fanfare && (
+            <span className={cx(styles.badge, styles[view.fanfare])} data-score-badge>
+              {FANFARE_LABEL[view.fanfare]}
+            </span>
+          )}
         </p>
         <p className={styles.total} data-score-total>
           <span>Round total</span>

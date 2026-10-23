@@ -15,7 +15,7 @@ import {
   type PromptSpec,
 } from '../game/round';
 import { MAX_STRIKES, type Rank } from '../game/types';
-import { estimateHint, KIND_LABEL, RANK_ENDING, rankHint, type HintView } from './copy';
+import { estimateHint, KIND_LABEL, RANK_ENDING, RANK_HINT, rankHint, type HintView } from './copy';
 import { currentPrompt, type AppState } from './reducer';
 
 export type { HintTone, HintView } from './copy';
@@ -83,7 +83,9 @@ export function selectStrikes(state: AppState): StrikesView {
 }
 
 export function selectHint(state: AppState): HintView {
-  return currentPrompt(state).kind === 'rank' ? rankHint(state.last?.outcome ?? null) : estimateHint(state.refused);
+  if (currentPrompt(state).kind !== 'rank') return estimateHint(state.refused);
+  if (state.game?.status === 'won') return { text: RANK_HINT.complete, tone: 'ok' };
+  return rankHint(state.last?.outcome ?? null);
 }
 
 /** The rank prompt's one search bar. */
@@ -175,6 +177,19 @@ interface CardBase {
   readonly position: string;
   /** The seventh prompt: Finish plays the departure before round results. */
   readonly last: boolean;
+  /** A perfect score, or an estimate within CLOSE_RATIO: the card celebrates it. */
+  readonly fanfare: Fanfare | null;
+}
+
+export type Fanfare = 'max' | 'close';
+
+/** An estimate this near the answer (5% either way) is close enough to celebrate. */
+export const CLOSE_RATIO = 1.05;
+
+export function fanfareFor(result: PromptResult): Fanfare | null {
+  if (result.points >= PROMPT_MAX) return 'max';
+  if (result.kind === 'estimate' && result.ratio !== null && result.ratio <= CLOSE_RATIO) return 'close';
+  return null;
 }
 
 export type ScoreCardView =
@@ -216,6 +231,7 @@ export function selectScoreCard(state: AppState): ScoreCardView | null {
     totalMax: ROUND_MAX,
     position: `${state.index + 1} / ${ROUND_SIZE}`,
     last: state.index + 1 >= ROUND_SIZE,
+    fanfare: fanfareFor(result),
   };
   if (spec.kind === 'rank' && result.kind === 'rank') {
     return {

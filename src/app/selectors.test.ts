@@ -20,6 +20,7 @@ const PIANO = ESTIMATES.find((e) => e.answer === 88) as Estimate; // slider 5 to
 const rank = (survey: Survey): PromptSpec => ({ kind: 'rank', survey });
 const est = (estimate: Estimate): PromptSpec => ({ kind: 'estimate', estimate });
 const others = SURVEYS.slice(1, 4).map(rank); // with the first and three estimates: seven
+const FIVE = ['Russia', 'China', 'United States', 'Canada', 'Brazil'];
 const moreEst = ESTIMATES.filter((e) => e !== PIANO).slice(0, 3).map(est);
 
 const run = (state: AppState, actions: Action[]) => actions.reduce(reducer, state);
@@ -51,6 +52,11 @@ describe('rank prompt views', () => {
       fieldLabel: 'Search the top five',
     });
     expect(selectHint(s)).toEqual({ text: 'Strike.', tone: 'warn' });
+  });
+
+  it('says the whole form is verified once the fifth answer locks', () => {
+    expect(selectHint(run(start(rank(LAND)), FIVE.slice(0, 4).flatMap(probe)))).toEqual({ text: 'Verified.', tone: 'ok' });
+    expect(selectHint(run(start(rank(LAND)), FIVE.flatMap(probe)))).toEqual({ text: 'All five verified.', tone: 'ok' });
   });
 
   it('shuts the field before and after the live part', () => {
@@ -114,6 +120,19 @@ describe('score cards', () => {
 
   it('is absent while a prompt is live', () => {
     expect(selectScoreCard(start(rank(LAND)))).toBeNull();
+  });
+
+  it('celebrates a perfect score and an estimate within 5%, and nothing else', () => {
+    const fanfare = (guess: string) => selectScoreCard(run(start(est(PIANO)), [...probe(guess), { type: 'endingDone' }]))?.fanfare;
+    expect(fanfare('88')).toBe('max');
+    expect(fanfare('92')).toBe('close');
+    expect(fanfare('84')).toBe('close');
+    expect(fanfare('93')).toBeNull();
+    expect(fanfare('44')).toBeNull();
+    const sweep = run(start(rank(LAND)), [...FIVE.flatMap(probe), { type: 'endingDone' }]);
+    expect(selectScoreCard(sweep)).toMatchObject({ points: 1000, fanfare: 'max' });
+    const four = run(start(rank(LAND)), [...FIVE.slice(0, 4).flatMap(probe), { type: 'skipRank', now: 5000 }, { type: 'endingDone' }]);
+    expect(selectScoreCard(four)?.fanfare).toBeNull();
   });
 });
 

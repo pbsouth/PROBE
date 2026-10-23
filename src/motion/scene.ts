@@ -45,7 +45,7 @@ import {
   type AlienFrame,
   type Sprite,
 } from './sprites';
-import { ABANDON, AMBIENT, ARRIVAL, COMPLETION, DURATION, FRAME } from './tokens';
+import { ABANDON, AMBIENT, ARRIVAL, COMPLETION, COMPLETION_SALUTE, DURATION, FRAME, SALUTE } from './tokens';
 
 /* ------------------------------------------------------------- utilities */
 
@@ -151,6 +151,8 @@ interface Particle {
   color: RGBA;
   gravity: number;
   front: boolean;
+  /** Holds solid to the end instead of thinning out (a flare still climbing, a burst's flash). */
+  steady?: boolean;
 }
 
 interface Tween {
@@ -159,7 +161,10 @@ interface Tween {
   step: (p: number) => void;
 }
 
-type RimMode = 'off' | 'flicker' | 'chase' | 'fast' | 'dim';
+type RimMode = 'off' | 'flicker' | 'chase' | 'fast' | 'dim' | 'party';
+
+/** The salute's running lights: each light steps through these in turn. */
+const PARTY = ['ok', 'phos', 'scan', 'ink-bright'] as const;
 type BeamKind = 'sweep' | 'flag' | 'wide';
 
 interface Beam {
@@ -770,9 +775,8 @@ export class Scene {
     if (this.reaction) pending.push(Math.max(1, this.reaction.until - now));
     if (!this.reduced) {
       const periods: number[] = [AMBIENT.twinkle, AMBIENT.breath, ...AMBIENT.drift];
-      if (this.rim === 'chase' || this.rim === 'fast' || this.rim === 'flicker') {
-        periods.push(this.rim === 'fast' ? AMBIENT.rimStepFast : AMBIENT.rimStep);
-      }
+      const rimStep = this.rimPeriod();
+      if (rimStep) periods.push(rimStep);
       if (this.prop === 'mast') periods.push(AMBIENT.mastBlink);
       pending.push(...periods.map((period) => period - (now % period)));
       if (this.meteorsAllowed()) pending.push(Math.max(1, this.nextMeteor - now));
@@ -875,14 +879,21 @@ export class Scene {
   /** Changes only when an ambient loop reaches its next tick. */
   private ambientKey(now: number): string {
     if (this.reduced) return 'still';
-    const rimStep = this.rim === 'fast' ? AMBIENT.rimStepFast : AMBIENT.rimStep;
+    const rimStep = this.rimPeriod();
     return [
-      this.rim === 'chase' || this.rim === 'fast' || this.rim === 'flicker' ? Math.floor(now / rimStep) : 0,
+      rimStep ? Math.floor(now / rimStep) : 0,
       Math.floor(now / AMBIENT.twinkle),
       Math.floor(now / AMBIENT.breath),
       this.prop === 'mast' ? Math.floor(now / AMBIENT.mastBlink) : 0,
       ...AMBIENT.drift.map((d) => Math.floor(now / d)),
     ].join(',');
+  }
+
+  /** How often the running lights step, or null while they hold still. */
+  private rimPeriod(): number | null {
+    if (this.rim === 'fast' || this.rim === 'party') return AMBIENT.rimStepFast;
+    if (this.rim === 'chase' || this.rim === 'flicker') return AMBIENT.rimStep;
+    return null;
   }
 
   /* ------------------------------------------------------------ sequences */
@@ -1149,8 +1160,11 @@ export class Scene {
     }
   }
 
-  /** The surveyor boards, seals the hatch, then arcs away into a single distant light. */
-  complete(delay = 0): void {
+  /**
+   * The surveyor boards, seals the hatch, then arcs away into a single distant
+   * light. After a strong round the ship salutes first, and the farewell waits.
+   */
+  complete(delay = 0, salute = false): void {
     if (this.reduced) {
       this.settleCompletion();
       return;
@@ -1158,13 +1172,15 @@ export class Scene {
     this.settle();
     this.completion = true;
     this.alien.frame = 'hold';
-    const T = COMPLETION;
+    const T = salute ? COMPLETION_SALUTE : COMPLETION;
     this.react('celebrate', delay + T.celebrate);
     this.at(delay, T.board, (p) => (this.endingCamera = smooth(p)));
-    this.at(delay + T.lowerPad, T.thanks - T.lowerPad, () => {
+    // Until the glass has cleared: the salute's own cheer must outlive this.
+    this.at(delay + T.lowerPad, COMPLETION.thanks - T.lowerPad, () => {
       this.reaction = null;
       this.alien.frame = 'idleA';
     });
+    if (salute) this.salute(delay + COMPLETION.thanks);
     this.at(delay + T.thanks, FRAME * 3, (p) => (this.farewell = smooth(p)));
     this.at(delay + T.farewellDone, T.walkBack - T.farewellDone, (p) => (this.farewell = 1 - smooth(p)));
     this.at(delay + T.walkBack, 1, () => {
@@ -1200,6 +1216,69 @@ export class Scene {
         this.rim = 'off';
       }
     });
+  }
+
+  /** A strong round: the ship lifts, its lights chase in four colours, and it fires flares over the cast. */
+  private salute(delay: number): void {
+    const S = SALUTE;
+    this.rimMode('party', delay + S.lift);
+    this.at(delay + S.lift, FRAME * 3, (p) => (this.saucer.hover = Math.round(p * 2)));
+    this.at(delay + S.settle, FRAME * 3, (p) => (this.saucer.hover = Math.round((1 - p) * 2)));
+    this.rimMode('chase', delay + S.settle);
+    this.react('celebrate', delay + S.burst);
+    // Burst high in the final shot's frame, so the sparks stay in view as the camera pushes in.
+    const view = this.cameraView(1);
+    const top = Math.max(view.y, this.topLimit) + 8;
+    const floor = this.groundY - SAUCER_H - 14;
+    const spots = [
+      { fx: 0.3, fy: 0.3, color: 'ok' },
+      { fx: 0.52, fy: 0.14, color: 'phos' },
+      { fx: 0.74, fy: 0.32, color: 'scan' },
+    ];
+    spots.forEach(({ fx, fy, color }, i) => {
+      const x = Math.round(Math.max(view.x + 6, Math.min(view.x + view.w - 6, view.x + view.w * fx)));
+      const y = Math.round(Math.max(top, Math.min(floor, view.y + view.h * fy)));
+      this.at(delay + S.launch + i * S.flareStagger, 1, () => this.flare(i, x, y, color));
+    });
+  }
+
+  /** One flare: it climbs off the hull to (x, y), slowing to a stop, and bursts there. */
+  private flare(i: number, x: number, y: number, color: string): void {
+    const t0 = performance.now();
+    const climb = SALUTE.burst - SALUTE.launch;
+    const x0 = this.saucer.x + 8 + i * 8;
+    const y0 = this.saucer.y - this.saucer.hover + RIM_Y;
+    // Thrown at twice the average speed and slowed evenly, it stops exactly at the top.
+    const vx = (x - x0) / climb;
+    const vy = (2 * (y - y0)) / climb;
+    const gravity = (-2 * (y - y0)) / (climb * climb);
+    ['ink-bright', 'ink', 'ink-dim', 'ink-faint'].forEach((c, k) => {
+      this.particles.push({ x: x0, y: y0, vx, vy, gravity, t0: t0 + k * FRAME, life: climb - k * FRAME, color: this.col(c), front: false, steady: true });
+    });
+    const at = t0 + climb;
+    const lit = this.col(color);
+    const bright = this.col('ink-bright');
+    const still = (dx: number, dy: number, c: RGBA, life: number) =>
+      this.particles.push({ x: x + dx, y: y + dy, vx: 0, vy: 0, gravity: 0, t0: at, life, color: c, front: false, steady: true });
+    // The flash: a bright core for a frame, and a cross in the flare's colour for two.
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) still(dx, dy, bright, FRAME);
+    for (let r = 2; r <= 4; r++) [[r, 0], [-r, 0], [0, r], [0, -r]].forEach(([dx = 0, dy = 0]) => still(dx, dy, lit, FRAME * 2));
+    // Then a ring of sparks, falling as they spread and thinning out as they go.
+    for (let s = 0; s < 28; s++) {
+      const a = (s / 28) * Math.PI * 2 + (this.rand() - 0.5) * 0.4;
+      const v = 0.025 + this.rand() * 0.03;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v,
+        gravity: 0.00006,
+        t0: at,
+        life: 480 + this.rand() * 240,
+        color: this.rand() < 0.75 ? lit : bright,
+        front: false,
+      });
+    }
   }
 
   /** Abandon: the alien takes the pad back. */
@@ -1248,8 +1327,8 @@ export class Scene {
   }
 
   /** A quiet push toward the cast; integer source pixels retain the sharp sprite edges. */
-  private cameraView(): WRect {
-    const zoom = 1 + this.endingCamera * 0.65;
+  private cameraView(camera = this.endingCamera): WRect {
+    const zoom = 1 + camera * 0.65;
     const w = Math.max(1, Math.round(this.W / zoom));
     const h = Math.max(1, Math.round(this.H / zoom));
     const castX = (this.saucer.x + SAUCER_W / 2 + this.alien.homeX + ALIEN_W / 2) / 2;
@@ -1709,13 +1788,15 @@ export class Scene {
 
     // Running lights.
     const n = RIM_LIGHTS.length;
-    const step = this.rim === 'fast' ? AMBIENT.rimStepFast : AMBIENT.rimStep;
+    const step = this.rimPeriod() ?? AMBIENT.rimStep;
     const lead = this.reduced ? 0 : Math.floor(now / step) % n;
     RIM_LIGHTS.forEach((lx, i) => {
       let c = this.col('pad');
       if (this.rim === 'chase' || this.rim === 'fast') {
         if (i === lead) c = this.col('phos');
         else if ((i + 1) % n === lead) c = this.col('phos-soft');
+      } else if (this.rim === 'party') {
+        c = this.col(PARTY[(i + Math.floor(now / step)) % PARTY.length] ?? 'phos');
       } else if (this.rim === 'flicker') {
         c = (Math.floor(now / 90) + i * 3) % 5 === 0 ? this.col('phos') : this.col('pad');
       } else if (this.rim === 'dim') {
@@ -1825,7 +1906,7 @@ export class Scene {
       const y = Math.round(p.y + p.vy * t + 0.5 * p.gravity * t * t);
       // Fade by thinning out: late in life, only every other particle shows.
       const age = t / p.life;
-      if (age > 0.6 && (Math.floor(p.x * 7) + Math.floor(t / 66)) % 2 === 0) continue;
+      if (!p.steady && age > 0.6 && (Math.floor(p.x * 7) + Math.floor(t / 66)) % 2 === 0) continue;
       this.set(p.front ? this.f32 : this.b32, x, y, p.color);
     }
   }
@@ -1833,26 +1914,21 @@ export class Scene {
   private drawBeam(now: number): void {
     const b = this.beam;
     if (!b || !this.actorsFit) return;
+    if (b.kind === 'wide') {
+      this.drawWideBeam(b, now);
+      return;
+    }
     const p = clamp01((now - b.t0) / b.dur);
     const ex = this.saucer.x + this.saucer.wobble + EMITTER.x;
     const ey = this.saucer.y - this.saucer.hover + EMITTER.y + 1;
     const t = b.target;
     const reach = clamp01(p / 0.3);
-    let cx: number;
-    let half: number;
-    let bottom: number;
-    if (b.kind === 'wide') {
-      cx = t.x + t.w / 2;
-      half = Math.max(2, (t.w / 2 + 2) * easeOut(clamp01(p / 0.4)));
-      bottom = t.y + t.h;
-    } else {
-      const sweep = b.kind === 'sweep' ? clamp01((p - 0.3) / 0.6) : 0.5;
-      cx = t.x + t.w * sweep;
-      half = Math.max(3, Math.round(t.w * (b.kind === 'flag' ? 0.5 : 0.1)));
-      bottom = t.y + t.h;
-    }
+    const sweep = b.kind === 'sweep' ? clamp01((p - 0.3) / 0.6) : 0.5;
+    const cx = t.x + t.w * sweep;
+    const half = Math.max(3, Math.round(t.w * (b.kind === 'flag' ? 0.5 : 0.1)));
+    const bottom = t.y + t.h;
     const by = Math.round(ey + (bottom - ey) * reach);
-    const edge = b.kind === 'flag' ? this.col('warnEdge') : b.kind === 'wide' ? this.col('okEdge') : this.col('beamEdge');
+    const edge = b.kind === 'flag' ? this.col('warnEdge') : this.col('beamEdge');
     for (let y = ey; y <= by; y++) {
       const k = (y - ey) / Math.max(1, bottom - ey);
       const left = Math.round(ex - 1 + (cx - half - (ex - 1)) * k);
@@ -1870,6 +1946,41 @@ export class Scene {
       if (b.arrow && b.cell && p < 0.9) {
         const c = b.cell;
         this.blit(this.f32, b.arrow === 'up' ? ARROW_UP : ARROW_DOWN, c.x + Math.floor((c.w - 5) / 2), c.y + Math.floor((c.h - 5) / 2), { '#': this.col('warn') }, false);
+      }
+    }
+  }
+
+  /**
+   * The whole-form beam: it opens over four frames, washes the full target,
+   * and closes over its last four. When the target sits above the ship (the
+   * landing site beside the pad) it rises from the dome instead of the belly.
+   */
+  private drawWideBeam(b: Beam, now: number): void {
+    const el = now - b.t0;
+    const t = b.target;
+    const open = Math.min(easeOut(clamp01(el / (FRAME * 4))), clamp01((b.dur - el) / (FRAME * 4)));
+    const reach = clamp01(el / (FRAME * 3));
+    const ex = this.saucer.x + this.saucer.wobble + EMITTER.x;
+    const hull = this.saucer.y - this.saucer.hover;
+    const up = t.y + t.h / 2 < hull;
+    const dir = up ? -1 : 1;
+    const ey = up ? hull - 1 : hull + EMITTER.y + 1;
+    // The cone widens until the target's near edge, then washes all of it.
+    const near = up ? Math.min(t.y + t.h - 1, ey) : Math.max(t.y, ey);
+    const far = up ? t.y : t.y + t.h - 1;
+    const span = near - ey;
+    const cx = t.x + t.w / 2;
+    const half = Math.max(2, (t.w / 2 + 2) * open);
+    const last = Math.round(ey + (far - ey) * reach);
+    const edge = this.col('okEdge');
+    for (let y = ey; up ? y >= last : y <= last; y += dir) {
+      const k = span === 0 ? 1 : Math.min(1, (y - ey) / span);
+      const left = Math.round(ex - 1 + (cx - half - (ex - 1)) * k);
+      const right = Math.round(ex + 1 + (cx + half - (ex + 1)) * k);
+      for (let x = left; x <= right; x++) {
+        const atEdge = x - left < 2 || right - x < 2;
+        if (atEdge && (x + y) % 2 === 1) continue; // dithered edge
+        this.set(this.f32, x, y, atEdge ? edge : b.color);
       }
     }
   }

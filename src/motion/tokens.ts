@@ -57,6 +57,8 @@ export const DURATION = {
   resize: FRAME * 5,
   /** The outgoing screen powers down before the next one prints. */
   fileOut: FRAME * 5,
+  /** The full scan's line crossing the glass, top to bottom. */
+  scan: FRAME * 18,
 } as const;
 
 /** The prompt clock in the footer. */
@@ -177,6 +179,19 @@ export const LOCK = {
   done: 1060,
 } as const satisfies Timeline;
 
+/** All five verified: the saucer re-reads the whole form. From the fifth lock's last beat. */
+export const FULL_SCAN = {
+  /** The wide beam opens over the glass and the saucer lifts off its skids. */
+  beamOn: 0,
+  /** A scanline steps down the glass, flashing each row as it crosses it. */
+  scan: FRAME * 4,
+  /** The line reaches the bottom: the beam closes, stars flare, the surveyor cheers. */
+  beamOff: FRAME * 4 + DURATION.scan,
+  /** The hint reprints: all five verified. */
+  verified: FRAME * 5 + DURATION.scan,
+  done: FRAME * 21 + DURATION.scan,
+} as const satisfies Timeline;
+
 /** Not on the list. From the submit. */
 export const MISS = {
   /** The refused letters shake a unit left and right, three times. */
@@ -249,6 +264,30 @@ export const COMPLETION = {
   /** A breath of empty sky before the score appears. */
   handoff: 5350,
 } as const satisfies Timeline;
+
+/** A round scoring more than this earns the ship's salute before the farewell. */
+export const SALUTE_ABOVE = 5000;
+
+/** The ship's salute, from the glass clearing (COMPLETION.thanks). The farewell waits for it. */
+export const SALUTE = {
+  /** The saucer lifts off its skids and its running lights chase in four colours. */
+  lift: 0,
+  /** The first flare leaves the hull... */
+  launch: FRAME * 3,
+  /** ...and the next ones follow this far apart. */
+  flareStagger: 200,
+  /** Each flare climbs this long, then bursts. The surveyor cheers at the first. */
+  burst: FRAME * 3 + 330,
+  /** The ship settles back onto its skids. */
+  settle: 1100,
+  /** The last sparks are out. */
+  done: 1500,
+} as const satisfies Timeline;
+
+/** The completion with a salute: everything from the farewell on moves back to make room for it. */
+export const COMPLETION_SALUTE = Object.fromEntries(
+  Object.entries(COMPLETION).map(([beat, ms]) => [beat, ms >= COMPLETION.thanks ? ms + SALUTE.done : ms]),
+) as { readonly [K in keyof typeof COMPLETION]: number };
 
 /** A prompt is filed without judging the round as a win or a loss. */
 export const PROMPT_OUT = {
@@ -349,10 +388,33 @@ export const RESULTS = {
   done: 900,
 } as const satisfies Timeline;
 
+/** A score card's points rolling in like an odometer. From the points printing (SCORE.points). */
+export const JACKPOT = {
+  /** Every digit spins in place. */
+  spin: 0,
+  /** The first digit drops into place, then each one after it a beat later. */
+  lock: FRAME * 6,
+  lockStagger: FRAME * 3,
+} as const satisfies Timeline;
+
+/** A close or perfect score. From its last digit landing. */
+export const FANFARE = {
+  /** Perfect: the digits flash and the pad jolts two units. */
+  flash: 0,
+  /** The badge slams down beside the points. */
+  badge: FRAME * 2,
+  /** A shine crosses the points, then the bar. */
+  shine: FRAME * 4,
+  /** Perfect: sparks fly off the end of the bar, and the surveyor cheers. */
+  sparks: FRAME * 6,
+  done: FRAME * 18,
+} as const satisfies Timeline;
+
 export const TIMELINES = {
   ARRIVAL,
   SELECT,
   LOCK,
+  FULL_SCAN,
   MISS,
   MISPLACED,
   DUPLICATE,
@@ -369,6 +431,9 @@ export const TIMELINES = {
 
 export type SequenceName = keyof typeof TIMELINES;
 
+/** Timelines that play inside another sequence rather than on their own. */
+export const NESTED = { SALUTE, JACKPOT, FANFARE } as const;
+
 /**
  * Each sequence's reduced-motion variant: the same news, as a plain fade of
  * the element that carries it. Fades take 120–200 ms; the still farewell
@@ -381,6 +446,8 @@ export const REDUCED: Readonly<Record<SequenceName, number>> = {
   SELECT: 120,
   /** The answer, its stamp and the lit cell fade in together. */
   LOCK: 160,
+  /** The hint fades in: all five verified. */
+  FULL_SCAN: 160,
   /** The hint and the dead lamp fade in. */
   MISS: 160,
   MISPLACED: 160,
@@ -404,7 +471,7 @@ export const REDUCED: Readonly<Record<SequenceName, number>> = {
 };
 
 /** Beats that are spacings between repeated things rather than moments on the timeline. */
-export const SPACING_BEATS = new Set(['slotStagger', 'rowStagger', 'rowStaggerSlow']);
+export const SPACING_BEATS = new Set(['slotStagger', 'rowStagger', 'rowStaggerSlow', 'flareStagger', 'lockStagger']);
 
 /** Printing time for `chars` letters, capped so long text never drags. */
 export function typeDuration(chars: number): number {

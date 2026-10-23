@@ -29,6 +29,32 @@
   color: var(--ink-dim);
 }
 
+/* A perfect or close score's badge: upright, solid lettering that reads at a glance. */
+.badge {
+  composes: box from '../ui/pixel.module.css';
+  align-self: center;
+  padding: 0 calc(var(--px) * 3);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  letter-spacing: var(--px);
+  text-transform: uppercase;
+  --edge: var(--pad-edge);
+}
+
+.max {
+  background: var(--ok);
+  color: var(--phos-ink);
+  --tl: var(--ok-hi);
+  --br: var(--ok-soft);
+}
+
+.close {
+  background: var(--screen-hover);
+  color: var(--ok);
+  --tl: var(--ok-soft);
+  --br: var(--ok-soft);
+}
+
 .total {
   display: flex;
   justify-content: space-between;

@@ -16,12 +16,16 @@ import type { Scene } from './scene';
 import {
   ARRIVAL,
   COMPLETION,
+  COMPLETION_SALUTE,
   DUPLICATE,
   DURATION,
   EASE,
   ESTIMATE,
+  FANFARE,
   FRAME,
+  FULL_SCAN,
   HANDOFF,
+  JACKPOT,
   LOCK,
   MISPLACED,
   MISS,
@@ -441,6 +445,74 @@ export function playLock(stage: Stage, { rank, typed, name, next }: LockInput): 
   return done(scope, T.done);
 }
 
+/**
+ * All five verified: the saucer opens its beam over the whole glass and a
+ * scanline re-reads the form, flashing each row as it crosses it.
+ */
+export function playFullScan(stage: Stage): Promise<void> {
+  const scope = openScope('pad');
+  const { pad, scene } = stage;
+  const hint = q(pad, '[data-hint]');
+  if (prefersReducedMotion()) {
+    fadeIn(scope, hint, REDUCED.FULL_SCAN);
+    return done(scope, REDUCED.FULL_SCAN);
+  }
+  const u = unitOf();
+  const T = FULL_SCAN;
+  const g = q(pad, '[data-glass]')?.getBoundingClientRect();
+  if (g) {
+    scene?.beamAt('wide', g, T.beamOn, T.beamOff + FRAME * 4 - T.beamOn);
+    // A lit line with a short band of the beam's light trailing above it.
+    const band = u * 6;
+    const line = document.createElement('div');
+    line.className = 'fx-box';
+    Object.assign(line.style, {
+      left: `${g.left}px`,
+      top: `${g.top}px`,
+      width: `${g.width}px`,
+      height: `${band}px`,
+      boxSizing: 'border-box',
+      background: token('--scan-glow'),
+      borderBottom: `${u * 2}px solid ${token('--ok-hi')}`,
+      opacity: '0',
+    });
+    stage.fx.append(line);
+    onEnd(scope, () => line.remove());
+    const n = frameCount(DURATION.scan);
+    const travel = Math.max(0, g.height - band);
+    const step = (i: number) => Math.round((travel * i) / n / u) * u;
+    const frames = Array.from({ length: n + 1 }, (_, i) => ({ transform: `translateY(${step(i)}px)`, opacity: i < n ? 1 : 0 }));
+    animate(scope, line, held(frames), { duration: DURATION.scan, delay: T.scan, fill: 'forwards' });
+
+    const scanLit = token('--scan');
+    const flash = (el: Element | null, frame: Keyframe, at: number) =>
+      animate(scope, el, [frame, frame], { duration: FRAME * 3, delay: at, easing: EASE.step, fill: 'none' });
+    qa(pad, '[data-slot]').forEach((r) => {
+      const box = r.getBoundingClientRect();
+      // The frame the line's lit edge reaches the middle of this row.
+      const mid = box.top + box.height / 2 - g.top;
+      const i = Array.from({ length: n + 1 }, (_, k) => k).find((k) => step(k) + band >= mid) ?? n;
+      const at = T.scan + i * FRAME;
+      flash(r, { backgroundColor: token('--scan-soft') }, at);
+      flash(q(r, '[data-slot-cell]'), { backgroundColor: scanLit, color: token('--screen'), '--tl': token('--ink-bright'), '--br': token('--scan-soft') } as Keyframe, at);
+      flash(q(r, '[data-slot-name]'), { color: scanLit }, at);
+      const check = q(r, '[data-slot-stamp]');
+      flash(check, { color: scanLit }, at);
+      // The check re-stamps as the row settles back to verified.
+      animate(scope, check, held([{ transform: 'scale(1.4)' }, { transform: 'scale(0.94)' }, { transform: 'none' }]), {
+        duration: FRAME * 3,
+        delay: at + FRAME * 3,
+        fill: 'none',
+      });
+    });
+  }
+  scene?.react('celebrate', T.beamOff);
+  scene?.flareStars(T.beamOff);
+  scene?.rimMode('fast', T.beamOff);
+  typeIn(scope, hint, T.verified);
+  return done(scope, T.done);
+}
+
 export interface StrikeInput {
   readonly typed: string;
   /** Which strike lamp goes out (0-2). */
@@ -594,8 +666,13 @@ function settleCompletion(scope: Scope, scene: Scene | null): void {
   });
 }
 
-/** One farewell after the whole round. Score does not affect this sequence. */
-export function playCompletion(stage: Stage): Promise<void> {
+export interface CompletionOptions {
+  /** A strong round: the ship salutes before the farewell, and the hand-off waits for it. */
+  readonly salute?: boolean;
+}
+
+/** One farewell after the whole round, with the ship's salute first after a strong one. */
+export function playCompletion(stage: Stage, { salute = false }: CompletionOptions = {}): Promise<void> {
   const scope = openScope('completion');
   const { pad, scene } = stage;
 
@@ -606,10 +683,10 @@ export function playCompletion(stage: Stage): Promise<void> {
     settleCompletion(scope, scene);
     return done(scope, REDUCED.COMPLETION);
   }
-  scene?.complete();
+  scene?.complete(0, salute);
   recedePad(scope, pad, COMPLETION.lowerPad);
   settleCompletion(scope, scene);
-  return done(scope, COMPLETION.handoff);
+  return done(scope, (salute ? COMPLETION_SALUTE : COMPLETION).handoff);
 }
 
 /** Each individual prompt simply files its answer and hands over to its card. */
@@ -786,11 +863,118 @@ function countUp(scope: Scope, el: HTMLElement | null, delay: number): void {
   onEnd(scope, land);
 }
 
-/** A prompt's score card arriving on the glass. */
-function revealScore(scope: Scope, root: ParentNode, at: number): void {
+interface Roll {
+  /** The cells the digits ride in while they roll, for the fanfare to light. */
+  readonly cells: HTMLElement[];
+  /** When the last digit has landed. */
+  readonly landed: number;
+}
+
+/**
+ * Rolls a score in like an odometer: every digit spins in place, then they
+ * drop into place left to right. The digits ride in cells held at their final
+ * widths while React's own text node stands empty beside them; the end (or a
+ * fast-forward) always restores exactly the rendered text.
+ */
+function rollDigits(scope: Scope, el: HTMLElement | null, at: number, u: number): Roll | null {
+  const digits = el && [...el.childNodes].reverse().find((n): n is Text => n instanceof Text && /\d/.test(n.data));
+  if (!el || !digits) return null;
+  const final = digits.data;
+  if (!(Number(final.replace(/\D/g, '')) > 0)) return null;
+  const cells = [...final].map((ch) => {
+    const cell = document.createElement('span');
+    cell.textContent = ch;
+    cell.style.display = 'inline-block';
+    cell.style.textAlign = 'center';
+    return cell;
+  });
+  digits.after(...cells);
+  for (const cell of cells) cell.style.minWidth = `${cell.getBoundingClientRect().width}px`;
+  digits.data = '';
+  const land = () => {
+    cells.forEach((cell) => cell.remove());
+    digits.data = final;
+  };
+  onEnd(scope, land);
+
+  const spinning = cells.flatMap((cell, i) => (/\d/.test(final[i] ?? '') ? [{ cell, digit: Number(final[i]) }] : []));
+  const lockAt = (k: number) => at + JACKPOT.lock + k * JACKPOT.lockStagger;
+  const last = lockAt(spinning.length - 1);
+  for (let f = 0; at + JACKPOT.spin + f * FRAME < last; f++) {
+    const t = at + JACKPOT.spin + f * FRAME;
+    after(scope, t, () =>
+      spinning.forEach(({ cell, digit }, k) => {
+        if (t < lockAt(k)) cell.textContent = String((digit + f + k * 3 + 1) % 10);
+      }),
+    );
+  }
+  const hi = token('--ok-hi');
+  spinning.forEach(({ cell, digit }, k) => {
+    after(scope, lockAt(k), () => (cell.textContent = String(digit)));
+    animate(scope, cell, held([{ transform: `translateY(${-u * 3}px)`, color: hi }, { transform: `translateY(${u}px)`, color: hi }, { transform: 'none' }]), {
+      duration: FRAME * 3,
+      delay: lockAt(k),
+      fill: 'none',
+    });
+  });
+  return { cells, landed: last + FRAME * 2 };
+}
+
+/**
+ * A close or perfect score, from its last digit landing: the badge slams down
+ * and a shine crosses the points, then the bar. A perfect score also flashes,
+ * jolts the pad and throws sparks off the end of the bar. Returns its end.
+ */
+function playFanfare(scope: Scope, stage: Stage, kind: 'max' | 'close', roll: Roll, u: number): number {
+  const F = FANFARE;
+  const t0 = roll.landed;
+  const { pad, scene } = stage;
+  slam(scope, q(pad, '[data-score-badge]'), t0 + F.badge);
+
+  const bright = token('--ink-bright');
+  roll.cells.forEach((cell, i) =>
+    animate(scope, cell, [{ color: bright }, { color: bright }], { duration: FRAME * 2, delay: t0 + F.shine + i * FRAME, easing: EASE.step, fill: 'none' }),
+  );
+  const progress = q(pad, '[data-score-progress]');
+  const bar = progress?.parentElement?.getBoundingClientRect();
+  const lit = bar ? bar.width * Number(progress?.style.transform.match(/scaleX\(([\d.]+)\)/)?.[1] ?? 1) : 0;
+  if (bar && lit > u * 2) {
+    const stripe = document.createElement('div');
+    stripe.className = 'fx-box';
+    Object.assign(stripe.style, { left: `${bar.left}px`, top: `${bar.top}px`, width: `${u * 2}px`, height: `${bar.height}px`, background: bright, opacity: '0' });
+    stage.fx.append(stripe);
+    onEnd(scope, () => stripe.remove());
+    const n = 6;
+    const frames = Array.from({ length: n + 1 }, (_, i) => ({
+      transform: `translateX(${Math.round(((lit - u * 2) * i) / n / u) * u}px)`,
+      opacity: i < n ? 1 : 0,
+    }));
+    animate(scope, stripe, held(frames), { duration: FRAME * n, delay: t0 + F.shine + roll.cells.length * FRAME, fill: 'forwards' });
+  }
+
+  if (kind === 'max') {
+    const ok = token('--ok');
+    animate(scope, q(pad, '[data-score-amount]'), held([bright, ok, bright, ok, bright, ok].map((color) => ({ color }))), {
+      duration: FRAME * 6,
+      delay: t0 + F.flash,
+      fill: 'none',
+    });
+    shake(scope, q(pad, '[data-glass]'), t0 + F.flash, u * 2);
+    if (bar) scene?.burst({ x: bar.left + lit - u * 6, y: bar.top, width: u * 6, height: bar.height }, t0 + F.sparks);
+    scene?.react('celebrate', t0 + F.sparks);
+    scene?.flareStars(t0 + F.sparks);
+  } else {
+    scene?.react('nod', t0 + F.badge);
+  }
+  return t0 + F.done;
+}
+
+/** A score card arriving on the glass. `roll` makes its points an odometer rather than a count. */
+function revealScore(scope: Scope, root: ParentNode, at: number, roll = false): Roll | null {
   const amount = q(root, '[data-score-amount]');
   const u = unitOf();
-  countUp(scope, amount, at);
+  const rolled = roll ? rollDigits(scope, amount, at, u) : null;
+  if (!roll) countUp(scope, amount, at);
   animate(scope, amount, held([
     { transform: `translateY(${u * 5}px)`, opacity: 0 },
     { transform: `translateY(${-u * 2}px)`, opacity: 1 },
@@ -815,6 +999,7 @@ function revealScore(scope: Scope, root: ParentNode, at: number): void {
   });
   fill[n] = { transform: `scaleX(${to})` };
   animate(scope, progress, held(fill), { duration: DURATION.scoreFill, delay: at + DURATION.slam });
+  return rolled;
 }
 
 /** The score appears only once the ending has given the world its last beat. */
@@ -832,14 +1017,16 @@ export function playScore(stage: Stage): Promise<void> {
     delay: T.compact,
   });
   holdBack(scope, q(stage.pad, '[data-score-points]'), T.points);
-  revealScore(scope, stage.pad, T.points);
+  const roll = revealScore(scope, stage.pad, T.points, true);
   typeIn(scope, q(stage.pad, '[data-score-total]'), T.total);
   qa(stage.pad, '[data-score] [data-result-row]').forEach((el, i) => {
     const at = T.rows + i * T.rowStagger;
     holdBack(scope, el, at);
     slam(scope, q(el, 'canvas'), at + FRAME * 2);
   });
-  return done(scope, T.done);
+  const fanfare = card?.dataset.fanfare;
+  const end = roll && (fanfare === 'max' || fanfare === 'close') ? playFanfare(scope, stage, fanfare, roll, u) : 0;
+  return done(scope, Math.max(T.done, end));
 }
 
 /** The round results arriving. */
@@ -862,6 +1049,7 @@ export const SEQUENCES: Readonly<Record<SequenceName, (stage: Stage) => unknown>
   ARRIVAL: (stage) => playArrival(stage, { onDone: () => undefined }),
   SELECT: (stage) => playSelect(stage, 2, 1),
   LOCK: (stage) => playLock(stage, { rank: 1, typed: 'Russia', name: 'Russia', next: 2 }),
+  FULL_SCAN: (stage) => playFullScan(stage),
   MISS: (stage) => playMiss(stage, { typed: 'Peru', lamp: 0 }),
   MISPLACED: (stage) => playMisplaced(stage, { typed: 'Canada', lamp: 1, rank: 2, direction: 'lower' }),
   DUPLICATE: (stage) => playNudge(stage, 'duplicate'),

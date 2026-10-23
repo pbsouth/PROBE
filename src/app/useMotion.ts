@@ -8,6 +8,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, type Dispatch, type MutableRefObject, type RefObject } from 'react';
 import { remainingStrikes } from '../game/engine';
+import { roundTotal } from '../game/round';
 import { MAX_STRIKES, type Rank } from '../game/types';
 import { useReducedMotion } from '../motion/reducedMotion';
 import type { Scene } from '../motion/scene';
@@ -15,6 +16,7 @@ import {
   playArrival,
   playCompletion,
   playEstimate,
+  playFullScan,
   playHint,
   playLock,
   playMiss,
@@ -28,6 +30,7 @@ import {
   type Stage,
 } from '../motion/sequences';
 import { finishAll } from '../motion/registry';
+import { SALUTE_ABOVE } from '../motion/tokens';
 import { currentPrompt, type Action, type AppState } from './reducer';
 
 export interface MotionRefs {
@@ -153,6 +156,8 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
       const run = (): Promise<void> => {
         if (result.kind === 'estimate') return playEstimate(s);
         if (result.ended === 'time') return playTimeUp(s);
+        // All five verified: the ship re-reads the whole form before it files.
+        if (result.ended === 'complete') return playFullScan(s).then(() => (live ? playPromptOut(s) : undefined));
         return playPromptOut(s);
       };
       void guessDone.current
@@ -167,7 +172,7 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
         dispatch({ type: 'finishDone' });
         return;
       }
-      void playCompletion(s).then(() => {
+      void playCompletion(s, { salute: roundTotal(state.results) > SALUTE_ABOVE }).then(() => {
         if (live) dispatch({ type: 'finishDone' });
       });
     }

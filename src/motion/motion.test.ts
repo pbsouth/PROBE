@@ -5,6 +5,7 @@ import { after, finishAll, onEnd, openScope, Scope } from './registry';
 import {
   playCompletion,
   playEstimate,
+  playFullScan,
   playLock,
   playMiss,
   playPromptOut,
@@ -15,9 +16,30 @@ import {
   SEQUENCES,
   type Stage,
 } from './sequences';
-import { COMPLETION, DURATION, ESTIMATE, FRAME, LOCK, PROMPT_OUT, REDUCED, RESULTS, SCORE, SPACING_BEATS, TIME_UP, TIMELINES, type SequenceName } from './tokens';
+import {
+  COMPLETION,
+  COMPLETION_SALUTE,
+  DURATION,
+  ESTIMATE,
+  FANFARE,
+  FRAME,
+  FULL_SCAN,
+  JACKPOT,
+  LOCK,
+  NESTED,
+  PROMPT_OUT,
+  REDUCED,
+  RESULTS,
+  SALUTE,
+  SCORE,
+  SPACING_BEATS,
+  TIME_UP,
+  TIMELINES,
+  type SequenceName,
+} from './tokens';
 
 const NAMES = Object.keys(TIMELINES) as SequenceName[];
+const EVERY_TIMELINE: Record<string, Record<string, number>> = { ...TIMELINES, ...NESTED };
 const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'completion', 'handoff', 'intro', 'casing'];
 
 /** A datapad with every hook the sequences look for. */
@@ -165,13 +187,19 @@ afterEach(() => {
 });
 
 describe('timelines', () => {
-  it.each(NAMES)('%s lists its beats in the order they happen', (name) => {
-    const beats = Object.entries(TIMELINES[name]).filter(([k]) => !SPACING_BEATS.has(k));
+  it.each(Object.keys(EVERY_TIMELINE))('%s lists its beats in the order they happen', (name) => {
+    const beats = Object.entries(EVERY_TIMELINE[name]!).filter(([k]) => !SPACING_BEATS.has(k));
     beats.forEach(([beat, ms], i) => {
       expect(Number.isInteger(ms) && ms >= 0, `${name}.${beat}`).toBe(true);
       const prev = beats[i - 1];
       if (prev) expect(ms, `${name}.${beat} comes after ${prev[0]}`).toBeGreaterThanOrEqual(prev[1]);
     });
+  });
+
+  it('moves the farewell and everything after it back by the salute, and nothing before it', () => {
+    for (const [beat, ms] of Object.entries(COMPLETION)) {
+      expect(COMPLETION_SALUTE[beat as keyof typeof COMPLETION], beat).toBe(ms >= COMPLETION.thanks ? ms + SALUTE.done : ms);
+    }
   });
 });
 
@@ -190,6 +218,19 @@ describe('round completion', () => {
     expect(handedOff).toBe(true);
     expect(s.fx.children).toHaveLength(0);
     expect(s.sceneSpies.finish).toHaveBeenCalledTimes(1);
+    expect(s.sceneSpies.settleCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a strong round\'s salute too before handing off', async () => {
+    const s = completionStage();
+    let handedOff = false;
+    const result = playCompletion(s, { salute: true }).then(() => { handedOff = true; });
+    expect(s.sceneSpies.complete).toHaveBeenCalledWith(0, true);
+    await vi.advanceTimersByTimeAsync(COMPLETION_SALUTE.handoff - 1);
+    expect(handedOff).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(handedOff).toBe(true);
     expect(s.sceneSpies.settleCompletion).toHaveBeenCalledTimes(1);
   });
 
@@ -345,32 +386,32 @@ describe('score reveal', () => {
 });
 
 describe('score count', () => {
-  it('rolls the points up to exactly what was rendered, and restores it however it ends', async () => {
+  it('rolls the round total up to exactly what was rendered, and restores it however it ends', async () => {
     const s = stage();
     s.pad.innerHTML = `
-      <div data-score>
-        <p data-score-points><span data-score-amount>+1,000</span> / 1,000</p>
-        <span data-score-progress data-score-from="0.25" style="transform: scaleX(0.4)"></span>
+      <div data-results>
+        <p data-results-total><span data-score-amount>6,420</span> / 7,000</p>
+        <span data-score-progress data-score-from="0.75" style="transform: scaleX(0.92)"></span>
       </div>`;
     const amount = s.pad.querySelector<HTMLElement>('[data-score-amount]')!;
-    const result = playScore(s);
-    expect(amount.textContent).toBe('+0');
+    const result = playResults(s);
+    expect(amount.textContent).toBe('0');
     const seen: number[] = [];
-    for (let t = 0; t < SCORE.points + DURATION.count + FRAME; t += FRAME) {
+    for (let t = 0; t < RESULTS.total + DURATION.count + FRAME; t += FRAME) {
       await vi.advanceTimersByTimeAsync(FRAME);
       seen.push(Number(amount.textContent!.replace(/\D/g, '')));
     }
-    expect(amount.textContent).toBe('+1,000');
-    expect(seen.some((v) => v > 0 && v < 1000)).toBe(true);
+    expect(amount.textContent).toBe('6,420');
+    expect(seen.some((v) => v > 0 && v < 6420)).toBe(true);
     for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeGreaterThanOrEqual(seen[i - 1]!);
     expect(amount.style.minWidth).toBe('');
-    await vi.advanceTimersByTimeAsync(SCORE.done);
+    await vi.advanceTimersByTimeAsync(RESULTS.done);
     await result;
 
-    void playScore(s);
-    expect(amount.textContent).toBe('+0');
+    void playResults(s);
+    expect(amount.textContent).toBe('0');
     finishAll('handoff');
-    expect(amount.textContent).toBe('+1,000');
+    expect(amount.textContent).toBe('6,420');
   });
 
   it('fills the round bar from its total before this prompt', () => {
@@ -385,6 +426,121 @@ describe('score count', () => {
     const frames = keyframes[runs.findIndex((run) => run.element === progress)]!;
     expect(frames[0]?.transform).toBe('scaleX(0.25)');
     expect(frames.at(-1)?.transform).toBe('scaleX(0.4)');
+  });
+});
+
+/** A score card as React renders it: "+" and the figure are separate text nodes. */
+function scoreCard(s: Stage, figure: string, fanfare?: 'max' | 'close') {
+  s.pad.innerHTML = `
+    <div data-glass><div data-score ${fanfare ? `data-fanfare="${fanfare}"` : ''}>
+      <p data-score-points><span data-score-amount></span><span> / 1,000</span>${fanfare ? `<span data-score-badge>${fanfare}</span>` : ''}</p>
+      <div><span data-score-progress data-score-from="0.25" style="transform: scaleX(0.4)"></span></div>
+    </div></div>`;
+  const amount = s.pad.querySelector<HTMLElement>('[data-score-amount]')!;
+  amount.append('+', figure);
+  return amount;
+}
+
+function scoreScene() {
+  const scene = { burst: vi.fn(), react: vi.fn(), flareStars: vi.fn() };
+  return { ...stage(), scene: scene as unknown as NonNullable<Stage['scene']>, sceneSpies: scene };
+}
+
+const lockAt = (k: number) => SCORE.points + JACKPOT.lock + k * JACKPOT.lockStagger;
+
+describe('jackpot count', () => {
+  it('spins every digit, then lands them left to right on exactly what was rendered', async () => {
+    const s = stage();
+    const amount = scoreCard(s, '1,000');
+    const result = playScore(s);
+    let now = 0;
+    const until = async (t: number) => {
+      await vi.advanceTimersByTimeAsync(t - now);
+      now = t;
+    };
+    const digits = () => amount.textContent!.replace(/\D/g, '');
+    await until(SCORE.points + JACKPOT.spin + FRAME);
+    expect(digits()).toHaveLength(4);
+    expect(digits()).not.toBe('1000');
+    for (let k = 0; k < 4; k++) {
+      await until(lockAt(k));
+      expect(digits().slice(0, k + 1)).toBe('1000'.slice(0, k + 1));
+    }
+    await until(SCORE.done);
+    await result;
+    expect(amount.textContent).toBe('+1,000');
+    expect(amount.children).toHaveLength(0);
+    expect(amount.childNodes).toHaveLength(2);
+
+    void playScore(s);
+    finishAll('handoff');
+    expect(amount.textContent).toBe('+1,000');
+    expect(amount.children).toHaveLength(0);
+  });
+
+  it('celebrates a perfect score: badge, flash, jolt, sparks and a cheer, and hands off once they are done', async () => {
+    const s = scoreScene();
+    scoreCard(s, '1,000', 'max');
+    let handedOff = false;
+    const result = playScore(s).then(() => { handedOff = true; });
+    const landed = lockAt(3) + FRAME * 2;
+    const badge = runs.find((run) => run.element.hasAttribute('data-score-badge'));
+    expect(badge?.options.delay).toBe(landed + FANFARE.badge);
+    expect(runs.some((run) => run.element.hasAttribute('data-glass') && run.options.delay === landed + FANFARE.flash)).toBe(true);
+    expect(s.sceneSpies.burst).toHaveBeenCalledWith(expect.anything(), landed + FANFARE.sparks);
+    expect(s.sceneSpies.react).toHaveBeenCalledWith('celebrate', landed + FANFARE.sparks);
+    await vi.advanceTimersByTimeAsync(landed + FANFARE.done - 1);
+    expect(handedOff).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await result;
+    expect(handedOff).toBe(true);
+    expect(s.fx.children).toHaveLength(0);
+  });
+
+  it('gives a close estimate its badge and a nod, without the sparks', () => {
+    const s = scoreScene();
+    scoreCard(s, '962', 'close');
+    void playScore(s);
+    expect(runs.some((run) => run.element.hasAttribute('data-score-badge'))).toBe(true);
+    expect(s.sceneSpies.react).toHaveBeenCalledWith('nod', expect.any(Number));
+    expect(s.sceneSpies.burst).not.toHaveBeenCalled();
+  });
+
+  it('plays an ordinary score with no fanfare, on time', async () => {
+    const s = scoreScene();
+    scoreCard(s, '640');
+    let handedOff = false;
+    const result = playScore(s).then(() => { handedOff = true; });
+    expect(s.sceneSpies.react).not.toHaveBeenCalled();
+    expect(s.sceneSpies.burst).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SCORE.done);
+    await result;
+    expect(handedOff).toBe(true);
+  });
+});
+
+describe('full scan', () => {
+  it('opens the wide beam over the glass and flashes each row as the line crosses it, top to bottom', async () => {
+    const s = stage();
+    const scene = { beamAt: vi.fn(), react: vi.fn(), flareStars: vi.fn(), rimMode: vi.fn() };
+    const glass = s.pad.querySelector<HTMLElement>('[data-glass]')!;
+    glass.getBoundingClientRect = () => new DOMRect(0, 100, 300, 200);
+    s.pad.querySelectorAll<HTMLElement>('[data-slot]').forEach((row, i) => {
+      row.getBoundingClientRect = () => new DOMRect(0, 140 + i * 30, 300, 24);
+    });
+    const result = playFullScan({ ...s, scene: scene as unknown as NonNullable<Stage['scene']> });
+    expect(scene.beamAt).toHaveBeenCalledWith('wide', expect.objectContaining({ top: 100, height: 200 }), FULL_SCAN.beamOn, FULL_SCAN.beamOff + FRAME * 4);
+    const flashes = runs.filter((run) => run.element.hasAttribute('data-slot')).map((run) => Number(run.options.delay));
+    expect(flashes).toHaveLength(5);
+    expect(flashes[0]).toBeGreaterThanOrEqual(FULL_SCAN.scan);
+    for (let i = 1; i < flashes.length; i++) expect(flashes[i]!).toBeGreaterThan(flashes[i - 1]!);
+    expect(flashes.at(-1)!).toBeLessThanOrEqual(FULL_SCAN.beamOff);
+    expect(runs.find((run) => run.element.hasAttribute('data-hint'))?.options.delay).toBe(FULL_SCAN.verified);
+    expect(scene.react).toHaveBeenCalledWith('celebrate', FULL_SCAN.beamOff);
+    expect(s.fx.children).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(FULL_SCAN.done);
+    await expect(result).resolves.toBeUndefined();
+    expect(s.fx.children).toHaveLength(0);
   });
 });
 
