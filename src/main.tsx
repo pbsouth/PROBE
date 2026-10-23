@@ -13,6 +13,24 @@ for (const [name, duration] of Object.entries(UI_MOTION)) {
   document.documentElement.style.setProperty(`--motion-${name}`, `${duration}ms`);
 }
 
+/**
+ * Settles once every stylesheet in the page has loaded (or failed). Safari can run this module before the
+ * stylesheet arrives, and the scene reads its palette and pixel unit from the tokens once, as it starts:
+ * without them it paints the whole sky in its magenta fallback until the page is reloaded.
+ */
+function stylesheetsLoaded(): Promise<unknown> {
+  const pending = [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((link) => !link.sheet);
+  return Promise.all(
+    pending.map(
+      (link) =>
+        new Promise((settle) => {
+          link.addEventListener('load', settle, { once: true });
+          link.addEventListener('error', settle, { once: true });
+        }),
+    ),
+  );
+}
+
 const mount = document.getElementById('root');
 if (!mount) throw new Error('PROBE: #root is missing from index.html');
 const root = createRoot(mount);
@@ -43,9 +61,11 @@ if (import.meta.env.DEV && location.pathname.replace(/\/+$/, '') === '/dev/kit')
     ),
   );
 } else {
-  root.render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
+  void stylesheetsLoaded().then(() =>
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
   );
 }
