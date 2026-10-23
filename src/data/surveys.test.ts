@@ -22,7 +22,7 @@ describe('the validator catches', () => {
   const items = good.items;
 
   it.each<[string, Partial<Survey>, RegExp]>([
-    ['a long question', { question: 'An extremely long survey question here' }, /question must be/],
+    ['a long question', { question: 'An extremely long survey question that runs on and on' }, /question must be/],
     ['a non-ASCII question', { question: 'Biggest países' }, /printable ASCII/],
     ['a long qualifier', { qualifier: 'by a qualifier that goes on far too long for the pad' }, /qualifier/],
     ['a missing source', { source: undefined }, /missing source/],
@@ -50,7 +50,7 @@ describe('the validator catches', () => {
   });
 
   it('a close pair only when it is not marked alike', () => {
-    const continents = SURVEYS.find((x) => x.question === 'Biggest continents') as Survey;
+    const continents = SURVEYS.find((x) => x.id === 43) as Survey;
     expect(validate([continents])).toEqual([]);
     const unmarked = continents.items.map(({ alike: _alike, ...item }) => item) as unknown as Survey['items'];
     expect(validate([{ ...continents, items: unmarked }]).join('\n')).toMatch(/northamerica.*within \d edits.*southamerica|southamerica.*within \d edits.*northamerica/);

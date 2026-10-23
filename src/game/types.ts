@@ -129,9 +129,9 @@ export interface SurveyItem {
 
 export interface Survey {
   readonly id: number;
-  /** Short, under 32 characters, plain ASCII: "Biggest countries". */
+  /** The only text players see, so it names the measure and what ranks #1. At most 44 characters, plain ASCII: "Biggest countries by land area". */
   readonly question: string;
-  /** The precise measure, shown smaller, under 40 characters: "by land area". */
+  /** The precise measure for reviewers, under 40 characters: "by land area". Players never see it. */
   readonly qualifier?: string;
   /** Unit for the revealed values, e.g. "km²". */
   readonly unit?: string;
@@ -213,7 +213,7 @@ export interface Estimate {
   readonly id: number;
   /** Under 72 characters, plain ASCII. */
   readonly question: string;
-  /** The exact measure: mean, maximum, which year. */
+  /** The exact measure for reviewers: mean, maximum, which year. Players never see it. */
   readonly qualifier?: string;
   /** What the answer is counted in, shown under the question: "million km³". */
   readonly unit: string;

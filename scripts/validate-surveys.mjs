@@ -8,7 +8,7 @@
  */
 import { fileURLToPath } from 'node:url';
 
-const QUESTION_MAX = 31;
+const QUESTION_MAX = 44;
 const QUALIFIER_MAX = 39;
 const PRINTABLE_ASCII = /^[\x20-\x7E]+$/;
 

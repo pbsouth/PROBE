@@ -16,7 +16,8 @@ description: Write new PROBE prompts (rank surveys and estimates) into the pool 
 
 ## Rank surveys (`src/data/surveys.ts`)
 
-- `question`: 1 to 31 characters, plain ASCII, e.g. "Biggest countries". `qualifier`: at most 39 characters, the exact measure, e.g. "by land area".
+- Players see only the `question`, never the `qualifier`. The question alone must say what is ranked, by what measure where it matters, and what goes in slot #1: "Biggest countries by land area", "Faces on US bills, $1 to $20", "Last states to join the US, latest first". A superlative ("Biggest", "First", "Oldest") already says #1; a list with no natural top ("Faces on US paper money") needs its direction spelled out. Do not give an answer away in the question ("Zodiac signs, from Aries" hands over #1; "from March 21" does not).
+- `question`: 1 to 44 characters, plain ASCII. `qualifier`: at most 39 characters, the exact measure for reviewers, e.g. "by land area".
 - Exactly five `items` in rank order, each with a canonical `name`, survey-specific `aliases`, and an optional display `value` with the survey's `unit`.
 - `category` picks the lexicon pool of plausible wrong answers in `src/data/lexicon.ts`. Every item name must be there, plus near misses a player might type. A new category means adding it to `Category` in `src/game/types.ts` and to the lexicon.
 - `theme`, `difficulty` (easy: most people know it; hard: few will), `source` a reviewer can check, `asOf`.
@@ -24,7 +25,7 @@ description: Write new PROBE prompts (rank surveys and estimates) into the pool 
 
 ## Estimates (`src/data/estimates.ts`)
 
-- `question` under 72 characters, plain ASCII, with a `qualifier` for the exact measure and a `unit` that keeps the answer a short typed number.
+- `question` under 72 characters, plain ASCII, with a `qualifier` for the exact measure and a `unit` that keeps the answer a short typed number. Players see the question and "In {unit}" only, so anything the answer depends on goes in the question: "How many legs does a lobster have, claws included?", "How long is a football field, end zones included?".
 - `answer` greater than 0; `decimals` 0 for anything counted whole.
 - `min` and `max` set a log-scale slider. Each end must be a guess a person might actually make, and never past a hard limit the thing has: pH stops at 14, Russia cannot have more time zones than Earth has, Africa cannot hold more than the world's 195 countries. A 1-to-1,000 slider for time zones is the mistake to avoid.
 - `scaleProblems` in `src/game/round.ts` checks the rest, and `npm test` runs it on every estimate:

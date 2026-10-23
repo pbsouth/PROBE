@@ -10,7 +10,7 @@ import type { Survey } from '../game/types';
 export const SURVEYS: readonly Survey[] = [
   {
     id: 1,
-    question: 'Biggest countries',
+    question: 'Biggest countries by land area',
     qualifier: 'by land area',
     unit: 'sq mi',
     category: 'country',
@@ -28,7 +28,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 2,
-    question: 'Longest rivers',
+    question: 'Longest rivers in the world',
     qualifier: 'by river system length',
     unit: 'mi',
     category: 'river',
@@ -47,7 +47,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 3,
-    question: 'Biggest planets',
+    question: 'Biggest planets by diameter',
     qualifier: 'by equatorial diameter',
     unit: 'mi',
     category: 'planet',
@@ -83,7 +83,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 5,
-    question: 'Highest mountains',
+    question: 'Highest mountains on Earth',
     qualifier: 'by summit elevation',
     unit: 'ft',
     category: 'mountain',
@@ -102,7 +102,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 6,
-    question: 'Most populous US cities',
+    question: 'Most populous US cities, city limits only',
     qualifier: 'by population within city limits',
     category: 'city',
     theme: 'geography',
@@ -120,7 +120,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 7,
-    question: 'Longest bones in the body',
+    question: 'Longest bones in the human body',
     qualifier: 'by typical adult length',
     unit: 'in',
     category: 'bone',
@@ -139,7 +139,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 8,
-    question: 'Biggest islands',
+    question: 'Biggest islands, Australia excluded',
     qualifier: 'by area, not counting continents',
     unit: 'sq mi',
     category: 'island',
@@ -158,7 +158,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 9,
-    question: 'Biggest US states',
+    question: 'Biggest US states by area',
     qualifier: 'by total area',
     unit: 'sq mi',
     category: 'us-state',
@@ -176,7 +176,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 10,
-    question: 'Biggest moons',
+    question: 'Biggest moons in the solar system',
     qualifier: 'in the solar system, by diameter',
     unit: 'mi',
     category: 'moon',
@@ -194,7 +194,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 11,
-    question: 'Smallest countries',
+    question: 'Smallest countries by area',
     qualifier: 'by total area, smallest first',
     unit: 'sq mi',
     category: 'country',
@@ -212,7 +212,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 12,
-    question: 'Biggest lakes',
+    question: 'Biggest lakes by area (Caspian counts)',
     qualifier: 'by surface area, Caspian Sea included',
     unit: 'sq mi',
     category: 'lake',
@@ -231,7 +231,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 13,
-    question: 'Most common gases in air',
+    question: 'Most common gases in dry air',
     qualifier: 'in dry air, by volume',
     unit: '%',
     category: 'element',
@@ -250,7 +250,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 14,
-    question: 'Biggest countries in Africa',
+    question: 'Biggest African countries by area',
     qualifier: 'by total area',
     unit: 'sq mi',
     category: 'country',
@@ -285,7 +285,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 16,
-    question: 'Brightest stars at night',
+    question: 'Brightest stars in the night sky',
     qualifier: 'by apparent magnitude, brightest first',
     unit: 'mag',
     category: 'star',
@@ -304,7 +304,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 17,
-    question: 'Longest-running Broadway shows',
+    question: 'Longest-running Broadway shows ever',
     qualifier: 'by performances',
     category: 'musical',
     theme: 'culture',
@@ -322,7 +322,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 18,
-    question: 'Biggest countries in S. America',
+    question: 'Biggest South American countries by area',
     qualifier: 'by total area',
     unit: 'sq mi',
     category: 'country',
@@ -340,7 +340,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 19,
-    question: 'Lowest atomic numbers',
+    question: 'Elements 1 to 5 on the periodic table',
     qualifier: "the periodic table's first elements",
     category: 'element',
     theme: 'science',
@@ -357,7 +357,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 20,
-    question: 'First US presidents',
+    question: 'First five US presidents, in order',
     qualifier: 'in order of taking office',
     category: 'president',
     theme: 'history',
@@ -375,7 +375,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 21,
-    question: 'Most common US surnames',
+    question: 'Most common surnames in the US',
     qualifier: 'by people, 2010 census',
     category: 'surname',
     theme: 'everyday',
@@ -392,7 +392,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 22,
-    question: 'Hottest planets',
+    question: 'Hottest planets by surface temperature',
     qualifier: 'by mean surface temperature',
     unit: 'deg F',
     category: 'planet',
@@ -411,7 +411,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 23,
-    question: 'Canada: most populous provinces',
+    question: 'Most populous Canadian provinces',
     qualifier: 'by population, 2024',
     category: 'province',
     theme: 'geography',
@@ -428,7 +428,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 24,
-    question: 'Top of the Mohs hardness scale',
+    question: 'Mohs scale minerals, hardest first',
     qualifier: 'its reference minerals, hardest first',
     category: 'mineral',
     theme: 'science',
@@ -445,7 +445,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 25,
-    question: 'First Summer Olympics hosts',
+    question: 'First Summer Olympic host cities, in order',
     qualifier: 'host cities, in order',
     category: 'city',
     theme: 'sports',
@@ -479,7 +479,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 27,
-    question: 'Biggest Great Lakes',
+    question: 'Great Lakes by area, biggest first',
     qualifier: 'by surface area',
     unit: 'sq mi',
     category: 'lake',
@@ -498,7 +498,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 28,
-    question: "Most men's Grand Slam titles",
+    question: 'Most Grand Slam singles titles, men',
     qualifier: 'singles, all time',
     category: 'tennis-player',
     theme: 'sports',
@@ -515,7 +515,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 29,
-    question: 'Smallest US states',
+    question: 'Smallest US states by area',
     qualifier: 'by total area, smallest first',
     unit: 'sq mi',
     category: 'us-state',
@@ -552,7 +552,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 31,
-    question: 'Biggest dwarf planets',
+    question: 'Biggest dwarf planets by diameter',
     qualifier: 'the five the IAU names, by diameter',
     unit: 'mi',
     category: 'planet',
@@ -571,7 +571,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 32,
-    question: 'Highest peaks by continent',
+    question: "Each continent's highest peak, tallest first",
     qualifier: "each continent's highest summit",
     unit: 'ft',
     category: 'mountain',
@@ -590,7 +590,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 33,
-    question: 'First states to join the US',
+    question: 'First states to ratify the Constitution',
     qualifier: 'by ratifying the Constitution',
     category: 'us-state',
     theme: 'history',
@@ -607,7 +607,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 34,
-    question: "South America's most populous",
+    question: 'Most populous South American countries',
     qualifier: 'countries, by population, 2024',
     category: 'country',
     theme: 'geography',
@@ -624,7 +624,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 35,
-    question: 'Biggest Canadian provinces',
+    question: 'Biggest Canadian provinces by area',
     qualifier: 'by total area; territories not counted',
     unit: 'sq mi',
     category: 'province',
@@ -642,7 +642,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 36,
-    question: 'Biggest Australian states',
+    question: 'Biggest Australian states by area',
     qualifier: 'by area; territories not counted',
     category: 'province',
     theme: 'geography',
@@ -659,7 +659,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 37,
-    question: 'States with the highest peaks',
+    question: 'US states with the highest peaks',
     qualifier: "by each state's highest point",
     unit: 'ft',
     category: 'us-state',
@@ -677,7 +677,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 38,
-    question: 'Longest US state coastlines',
+    question: 'US states with the longest coastlines',
     qualifier: 'general coastline, as NOAA measures it',
     unit: 'mi',
     category: 'us-state',
@@ -714,7 +714,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 40,
-    question: 'Biggest US national parks',
+    question: 'Biggest US national parks by area',
     qualifier: 'by area',
     unit: 'acres',
     category: 'park',
@@ -733,7 +733,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 41,
-    question: "Central America's biggest",
+    question: 'Biggest Central American countries',
     qualifier: 'countries, by area',
     unit: 'sq mi',
     category: 'country',
@@ -769,7 +769,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 43,
-    question: 'Biggest continents',
+    question: 'Biggest continents by area',
     qualifier: 'by area',
     unit: 'sq mi',
     category: 'continent',
@@ -804,7 +804,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 45,
-    question: 'Biggest lakes in Canada',
+    question: 'Biggest lakes entirely in Canada',
     qualifier: 'lakes wholly in Canada, by area',
     unit: 'sq mi',
     category: 'lake',
@@ -823,7 +823,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 46,
-    question: 'Biggest countries in Oceania',
+    question: 'Biggest countries in Oceania by area',
     qualifier: 'by total area',
     unit: 'sq mi',
     category: 'country',
@@ -858,7 +858,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 48,
-    question: 'Biggest EU countries',
+    question: 'Biggest EU countries by area',
     qualifier: 'by area',
     category: 'country',
     theme: 'geography',
@@ -875,7 +875,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 49,
-    question: "California's biggest cities",
+    question: 'Most populous California cities',
     qualifier: 'by population, 2024',
     category: 'city',
     theme: 'geography',
@@ -893,7 +893,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 50,
-    question: 'Longest coastlines',
+    question: 'Countries with the longest coastlines',
     qualifier: 'countries, by coastline length',
     unit: 'mi',
     category: 'country',
@@ -949,7 +949,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 53,
-    question: 'Strongest surface gravity',
+    question: 'Planets with the strongest surface gravity',
     qualifier: 'planets, by gravity at the surface',
     unit: 'g',
     category: 'planet',
@@ -968,7 +968,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 54,
-    question: 'First people on the Moon',
+    question: 'First people to walk on the Moon, in order',
     qualifier: 'in the order they stepped onto it',
     category: 'astronaut',
     theme: 'space',
@@ -985,7 +985,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 55,
-    question: 'First people in space',
+    question: 'First people in space, in order',
     qualifier: 'in order of first flight',
     category: 'astronaut',
     theme: 'space',
@@ -1002,7 +1002,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 56,
-    question: 'Biggest moons of Saturn',
+    question: "Saturn's biggest moons",
     qualifier: 'by diameter',
     unit: 'mi',
     category: 'moon',
@@ -1021,7 +1021,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 57,
-    question: 'Biggest in the asteroid belt',
+    question: 'Biggest objects in the asteroid belt',
     qualifier: 'objects, by diameter',
     unit: 'mi',
     category: 'planet',
@@ -1040,7 +1040,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 58,
-    question: 'First space shuttles to fly',
+    question: 'Space shuttles in order of first flight',
     qualifier: 'by first launch',
     category: 'spacecraft',
     theme: 'space',
@@ -1058,7 +1058,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 59,
-    question: "Solar system's biggest objects",
+    question: 'Biggest objects in the solar system',
     qualifier: 'by diameter',
     unit: 'mi',
     category: 'planet',
@@ -1077,7 +1077,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 60,
-    question: 'Smallest planets',
+    question: 'Smallest planets by diameter',
     qualifier: 'by diameter, smallest first',
     unit: 'mi',
     category: 'planet',
@@ -1096,7 +1096,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 61,
-    question: "Most common in Earth's crust",
+    question: "Most common elements in Earth's crust",
     qualifier: 'elements, by mass',
     unit: '%',
     category: 'element',
@@ -1114,7 +1114,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 62,
-    question: 'Most common in the human body',
+    question: 'Most common elements in the body by mass',
     qualifier: 'elements, by mass',
     unit: '%',
     category: 'element',
@@ -1132,7 +1132,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 63,
-    question: 'Most common in the universe',
+    question: 'Most common elements in the universe',
     qualifier: 'elements, by mass',
     unit: '%',
     category: 'element',
@@ -1201,7 +1201,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 67,
-    question: 'Colors of the rainbow',
+    question: 'Colors of the rainbow, from red',
     qualifier: 'from the outside in',
     category: 'color',
     theme: 'science',
@@ -1218,7 +1218,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 68,
-    question: 'Longest-wavelength radiation',
+    question: 'Electromagnetic waves, longest first',
     qualifier: 'the electromagnetic spectrum',
     category: 'wave',
     theme: 'science',
@@ -1236,7 +1236,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 69,
-    question: 'Layers of the atmosphere',
+    question: 'Layers of the atmosphere, ground up',
     qualifier: 'from the ground up',
     category: 'layer',
     theme: 'science',
@@ -1253,7 +1253,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 70,
-    question: 'Most common in seawater',
+    question: 'Most common elements in seawater',
     qualifier: 'elements, by mass',
     unit: '%',
     category: 'element',
@@ -1271,7 +1271,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 71,
-    question: 'Biggest big cats',
+    question: 'Biggest big cat species by weight',
     qualifier: 'species, by typical adult weight',
     category: 'animal',
     theme: 'nature',
@@ -1306,7 +1306,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 73,
-    question: 'Faces on US paper money',
+    question: 'Faces on US bills, $1 to $20',
     qualifier: 'smallest bill first',
     category: 'president',
     theme: 'history',
@@ -1324,7 +1324,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 74,
-    question: 'Faces on US coins',
+    question: 'Faces on US coins, penny to half dollar',
     qualifier: 'smallest value first',
     category: 'president',
     theme: 'history',
@@ -1342,7 +1342,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 75,
-    question: "Britain's longest reigns",
+    question: 'Longest-reigning British monarchs',
     qualifier: 'monarchs of England and the UK',
     unit: 'years',
     category: 'monarch',
@@ -1361,7 +1361,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 76,
-    question: 'First Roman emperors',
+    question: 'First Roman emperors, in order',
     qualifier: 'in order',
     category: 'monarch',
     theme: 'history',
@@ -1379,7 +1379,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 77,
-    question: 'Wives of Henry VIII',
+    question: "Henry VIII's first five wives, in order",
     qualifier: 'in order of marriage',
     category: 'monarch',
     theme: 'history',
@@ -1414,7 +1414,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 79,
-    question: 'Last states to join the US',
+    question: 'Last states to join the US, latest first',
     qualifier: 'most recent first',
     category: 'us-state',
     theme: 'history',
@@ -1431,7 +1431,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 80,
-    question: 'First US vice presidents',
+    question: 'First US vice presidents, in order',
     qualifier: 'in order',
     category: 'president',
     theme: 'history',
@@ -1449,7 +1449,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 81,
-    question: 'First to land on the Moon',
+    question: 'First countries to land on the Moon',
     qualifier: 'countries, by first soft landing',
     category: 'country',
     theme: 'history',
@@ -1466,7 +1466,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 82,
-    question: 'First women in space',
+    question: 'First women in space, in order',
     qualifier: 'in order of first flight',
     category: 'astronaut',
     theme: 'history',
@@ -1483,7 +1483,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 83,
-    question: 'Youngest US presidents',
+    question: 'Youngest US presidents when sworn in',
     qualifier: 'by age when sworn in',
     category: 'president',
     theme: 'history',
@@ -1501,7 +1501,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 84,
-    question: 'Oldest US presidents',
+    question: 'Oldest US presidents when sworn in',
     qualifier: 'by age when sworn in',
     category: 'president',
     theme: 'history',
@@ -1537,7 +1537,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 86,
-    question: 'Harry Potter films by release',
+    question: 'First five Harry Potter films released',
     qualifier: 'the first five',
     category: 'film',
     theme: 'culture',
@@ -1555,7 +1555,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 87,
-    question: 'Star Wars films by release',
+    question: 'First five Star Wars films released',
     qualifier: 'the first five',
     category: 'film',
     theme: 'culture',
@@ -1573,7 +1573,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 88,
-    question: 'Do re mi, in order',
+    question: 'Solfege notes, from the bottom up',
     qualifier: 'the first five notes of the scale',
     category: 'note',
     theme: 'culture',
@@ -1590,7 +1590,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 89,
-    question: 'First Disney animated films',
+    question: 'First Disney animated features, in order',
     qualifier: 'feature films, by release',
     category: 'film',
     theme: 'culture',
@@ -1607,7 +1607,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 90,
-    question: 'James Bond actors in order',
+    question: 'James Bond actors, in order',
     qualifier: 'in the official films',
     category: 'actor',
     theme: 'culture',
@@ -1624,7 +1624,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 91,
-    question: 'Greek alphabet, first letters',
+    question: 'First five Greek letters, in order',
     qualifier: 'in order',
     category: 'letter',
     theme: 'culture',
@@ -1641,7 +1641,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 92,
-    question: 'Chinese zodiac, in order',
+    question: 'Chinese zodiac animals, in order',
     qualifier: 'the first five animals',
     category: 'animal',
     theme: 'culture',
@@ -1658,7 +1658,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 93,
-    question: 'Signs of the zodiac, in order',
+    question: 'Zodiac signs in order, from March 21',
     qualifier: 'starting from Aries',
     category: 'zodiac',
     theme: 'culture',
@@ -1675,7 +1675,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 94,
-    question: 'First books of the Bible',
+    question: 'First five books of the Bible, in order',
     qualifier: 'in order',
     category: 'book',
     theme: 'culture',
@@ -1693,7 +1693,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 95,
-    question: 'First Pokemon in the Pokedex',
+    question: 'Pokemon #1 to #5 in the Pokedex',
     qualifier: 'by National Pokedex number',
     category: 'pokemon',
     theme: 'culture',
@@ -1710,7 +1710,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 96,
-    question: 'Twelve Days of Christmas gifts',
+    question: 'Twelve Days of Christmas, days 1 to 5',
     qualifier: 'days one to five',
     category: 'gift',
     theme: 'culture',
@@ -1727,7 +1727,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 97,
-    question: 'Taylor Swift albums in order',
+    question: "Taylor Swift's first five albums, in order",
     qualifier: 'studio albums, the first five',
     category: 'album',
     theme: 'culture',
@@ -1744,7 +1744,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 98,
-    question: 'First Disney princesses',
+    question: 'First Disney princesses, in order',
     qualifier: 'in the official lineup, by film',
     category: 'character',
     theme: 'culture',
@@ -1761,7 +1761,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 99,
-    question: 'First Monopoly properties',
+    question: 'First Monopoly properties after Go',
     qualifier: 'from Go, on the US board',
     category: 'game-space',
     theme: 'sports',
@@ -1779,7 +1779,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 100,
-    question: 'Best poker hands',
+    question: 'Best poker hands, highest first',
     qualifier: 'highest first',
     category: 'poker-hand',
     theme: 'sports',
@@ -1796,7 +1796,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 101,
-    question: 'Best golf scores on a hole',
+    question: 'Golf scores on a hole, best first',
     qualifier: 'fewest strokes under par first',
     category: 'golf-score',
     theme: 'sports',
@@ -1813,7 +1813,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 102,
-    question: 'Most Summer Olympic golds',
+    question: 'Most Summer Olympic golds, by country',
     qualifier: 'countries, all time, through Paris 2024',
     category: 'country',
     theme: 'sports',
@@ -1830,7 +1830,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 103,
-    question: 'First world chess champions',
+    question: 'First world chess champions, in order',
     qualifier: 'undisputed, in order',
     category: 'chess-player',
     theme: 'sports',
@@ -1847,7 +1847,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 104,
-    question: 'Highest playing cards',
+    question: 'Playing cards, highest rank first',
     qualifier: 'card ranks in most games',
     category: 'game-piece',
     theme: 'sports',
@@ -1898,7 +1898,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 107,
-    question: 'First Winter Olympics hosts',
+    question: 'First five Winter Olympic host cities',
     qualifier: 'host cities in order, each once',
     category: 'city',
     theme: 'sports',
@@ -1915,7 +1915,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 108,
-    question: 'Chess back row, left to right',
+    question: "White's chess back row, left to right",
     qualifier: "white's first rank, from a1",
     category: 'game-piece',
     theme: 'sports',
@@ -1932,7 +1932,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 109,
-    question: 'Biggest coffee growers',
+    question: 'Biggest coffee-producing countries',
     qualifier: 'countries, by production',
     category: 'country',
     theme: 'everyday',
@@ -2001,7 +2001,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 113,
-    question: 'Biggest US retailers',
+    question: 'Biggest US retailers by sales',
     qualifier: 'by US retail sales, 2024',
     category: 'company',
     theme: 'everyday',
@@ -2072,7 +2072,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 117,
-    question: 'Biggest US coins',
+    question: 'Biggest US coins by diameter',
     qualifier: 'by diameter',
     unit: 'mm',
     category: 'coin',
@@ -2090,7 +2090,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 118,
-    question: 'NATO alphabet, first words',
+    question: 'NATO phonetic alphabet, A to E',
     qualifier: 'in order',
     category: 'letter',
     theme: 'everyday',
@@ -2143,7 +2143,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 121,
-    question: 'Tallest towers',
+    question: 'Tallest TV and observation towers',
     qualifier: 'TV and observation towers',
     unit: 'ft',
     category: 'building',
@@ -2181,7 +2181,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 123,
-    question: 'Biggest hydroelectric dams',
+    question: 'Most powerful hydroelectric dams',
     qualifier: 'by power capacity',
     unit: 'MW',
     category: 'dam',
@@ -2200,7 +2200,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 124,
-    question: "Food's path through the body",
+    question: "Food's path through the body, in order",
     qualifier: 'organs of the digestive tract, in order',
     category: 'anatomy',
     theme: 'body',
@@ -2235,7 +2235,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 126,
-    question: 'Regions of the spine',
+    question: 'Regions of the spine, top down',
     qualifier: 'from the top down',
     unit: 'vertebrae',
     category: 'bone',
@@ -2254,7 +2254,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 127,
-    question: 'Most-transplanted organs',
+    question: 'Most-transplanted organs in the US',
     qualifier: 'transplants in the US, 2024',
     category: 'anatomy',
     theme: 'body',
@@ -2271,7 +2271,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 128,
-    question: "Blood's route from the heart",
+    question: "Blood's path from the heart, in order",
     qualifier: 'the vessels it flows through, in order',
     category: 'anatomy',
     theme: 'body',
@@ -2289,7 +2289,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 129,
-    question: 'First cranial nerves',
+    question: 'Cranial nerves I to V, in order',
     qualifier: 'in numbered order',
     category: 'anatomy',
     theme: 'body',
@@ -2307,7 +2307,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 130,
-    question: 'Vertebrates with most species',
+    question: 'Vertebrate groups with the most species',
     qualifier: 'by number of described species',
     unit: 'species',
     category: 'animal',
@@ -2325,7 +2325,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 131,
-    question: 'Ranks of life, top down',
+    question: 'Linnaean ranks, broadest first',
     qualifier: 'taxonomic ranks, starting from kingdom',
     category: 'taxon',
     theme: 'nature',
@@ -2342,7 +2342,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 132,
-    question: 'Oldest geologic periods',
+    question: 'Paleozoic periods, oldest first',
     qualifier: 'of the Paleozoic Era, oldest first',
     category: 'era',
     theme: 'nature',
@@ -2360,7 +2360,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 133,
-    question: 'Beaufort scale, from calm',
+    question: 'Beaufort wind scale, force 0 to 4',
     qualifier: 'wind forces 0 to 4',
     category: 'wind',
     theme: 'nature',
@@ -2378,7 +2378,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 134,
-    question: 'IUCN Red List categories',
+    question: 'Red List categories, lowest risk first',
     qualifier: 'from lowest extinction risk up',
     category: 'status',
     theme: 'nature',
@@ -2395,7 +2395,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 135,
-    question: 'Phases of the Moon',
+    question: 'Phases of a waxing Moon, in order',
     qualifier: 'in order, starting from the new moon',
     category: 'phase',
     theme: 'space',
@@ -2413,7 +2413,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 136,
-    question: 'Layers of the Sun',
+    question: 'Layers of the Sun, center outward',
     qualifier: 'from the center outward',
     category: 'layer',
     theme: 'space',
@@ -2448,7 +2448,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 138,
-    question: 'Biggest Roman numerals',
+    question: 'Roman numeral letters, biggest first',
     qualifier: 'the single letters, by value',
     category: 'letter',
     theme: 'everyday',
@@ -2466,7 +2466,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 139,
-    question: 'Metric prefixes, growing',
+    question: 'Metric prefixes from a thousand up',
     qualifier: 'from a thousand upward',
     category: 'prefix',
     theme: 'science',
@@ -2483,7 +2483,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 140,
-    question: 'Simplest alkanes',
+    question: 'Alkanes, fewest carbons first',
     qualifier: 'by number of carbon atoms',
     category: 'compound',
     theme: 'science',
@@ -2500,7 +2500,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 141,
-    question: 'Biggest US companies',
+    question: 'Biggest US companies by revenue',
     qualifier: 'by revenue, Fortune 500 of 2026',
     category: 'company',
     theme: 'records',
@@ -2517,7 +2517,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 142,
-    question: 'Biggest oil producers',
+    question: 'Biggest oil-producing countries',
     qualifier: 'countries, by output, 2023',
     unit: 'million barrels a day',
     category: 'country',
@@ -2570,7 +2570,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 145,
-    question: 'Top US baby names: boys',
+    question: 'Top US baby names for boys, 2025',
     qualifier: 'Social Security data, 2025',
     category: 'first-name',
     theme: 'everyday',
@@ -2587,7 +2587,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 146,
-    question: 'Top US baby names: girls',
+    question: 'Top US baby names for girls, 2025',
     qualifier: 'Social Security data, 2025',
     category: 'first-name',
     theme: 'everyday',
@@ -2604,7 +2604,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 147,
-    question: 'Best-selling US vehicles',
+    question: 'Best-selling vehicles in the US, 2025',
     qualifier: 'by 2025 sales, any body style',
     category: 'car',
     theme: 'everyday',
@@ -2621,7 +2621,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 148,
-    question: 'Biggest US fast-food chains',
+    question: 'Biggest US fast-food chains by sales',
     qualifier: 'by 2025 US systemwide sales',
     category: 'company',
     theme: 'everyday',
@@ -2638,7 +2638,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 149,
-    question: 'Most common US bills',
+    question: 'Most common US bills in circulation',
     qualifier: 'notes in circulation, end of 2025',
     unit: 'notes',
     category: 'banknote',
@@ -2657,7 +2657,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 150,
-    question: 'First Pixar films',
+    question: 'First five Pixar films, in order',
     qualifier: 'feature films, by release',
     category: 'film',
     theme: 'culture',
@@ -2674,7 +2674,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 151,
-    question: 'First Marvel Studios films',
+    question: 'First five MCU films, in order',
     qualifier: 'the MCU, by release',
     category: 'film',
     theme: 'culture',
@@ -2708,7 +2708,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 153,
-    question: 'Narnia books, as published',
+    question: 'Narnia books in publication order',
     qualifier: 'the first five, by publication date',
     category: 'book',
     theme: 'culture',
@@ -2725,7 +2725,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 154,
-    question: 'First Beatles albums',
+    question: 'First five Beatles UK albums, in order',
     qualifier: 'UK studio albums, by release',
     category: 'album',
     theme: 'culture',
@@ -2760,7 +2760,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 156,
-    question: 'Most NFL receiving yards',
+    question: 'Most NFL career receiving yards',
     qualifier: 'career, regular season',
     unit: 'yards',
     category: 'football-player',
@@ -2795,7 +2795,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 158,
-    question: 'Most NBA championships',
+    question: 'NBA teams with the most championships',
     qualifier: 'by franchise, through 2026',
     unit: 'titles',
     category: 'team',
@@ -2813,7 +2813,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 159,
-    question: 'Snooker balls by value',
+    question: 'Snooker colours, most points first',
     qualifier: 'the colours, highest first',
     unit: 'points',
     category: 'snooker-ball',
@@ -2832,7 +2832,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 160,
-    question: 'Dartboard, clockwise',
+    question: 'Dartboard numbers, clockwise from the top',
     qualifier: 'its numbers, from 20 at the top',
     category: 'number',
     theme: 'sports',
@@ -2849,7 +2849,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 161,
-    question: "Baseball's numbered positions",
+    question: 'Baseball positions numbered 1 to 5',
     qualifier: 'as scorekeepers number them, 1 to 5',
     category: 'position',
     theme: 'sports',
@@ -2866,7 +2866,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 162,
-    question: 'Decathlon, day one',
+    question: "Decathlon's first five events, in order",
     qualifier: 'its first five events, in order',
     category: 'event',
     theme: 'sports',
@@ -2883,7 +2883,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 163,
-    question: 'First World Cup hosts',
+    question: "First men's World Cup hosts, in order",
     qualifier: "men's FIFA World Cup, in order",
     category: 'country',
     theme: 'sports',
@@ -2900,7 +2900,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 164,
-    question: 'First UN Secretaries-General',
+    question: 'First UN Secretaries-General, in order',
     qualifier: 'in order of taking office',
     category: 'leader',
     theme: 'history',
@@ -2917,7 +2917,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 165,
-    question: 'Latest British monarchs',
+    question: 'Latest British monarchs, newest first',
     qualifier: 'most recent first',
     category: 'monarch',
     theme: 'history',
@@ -2934,7 +2934,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 166,
-    question: 'First Chinese dynasties',
+    question: 'First Chinese dynasties, in order',
     qualifier: 'in order, from the earliest',
     category: 'dynasty',
     theme: 'history',
@@ -2952,7 +2952,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 167,
-    question: 'First countries to orbit',
+    question: 'First countries to launch a satellite',
     qualifier: 'satellites on their own rockets',
     category: 'country',
     theme: 'history',
@@ -2969,7 +2969,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 168,
-    question: 'Latest popes',
+    question: 'Most recent popes, newest first',
     qualifier: 'most recent first',
     category: 'leader',
     theme: 'history',
@@ -2987,7 +2987,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 169,
-    question: 'First US Chief Justices',
+    question: 'First US Chief Justices, in order',
     qualifier: 'in order of taking office',
     category: 'leader',
     theme: 'history',
@@ -3004,7 +3004,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 170,
-    question: 'Most-visited national parks',
+    question: 'Most-visited US national parks',
     qualifier: 'by recreation visits, 2025',
     category: 'park',
     theme: 'records',
@@ -3022,45 +3022,45 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 171,
-    question: 'Biggest moons of Uranus',
+    question: "Uranus's biggest moons",
     qualifier: 'by diameter',
-    unit: 'km',
+    unit: 'mi',
     category: 'moon',
     theme: 'space',
     difficulty: 'hard',
     noise: ['moon'],
     items: [
-      { name: 'Titania', aliases: [], value: '1,578' },
-      { name: 'Oberon', aliases: [], value: '1,523' },
-      { name: 'Umbriel', aliases: [], value: '1,169' },
-      { name: 'Ariel (moon)', aliases: [], value: '1,158' },
-      { name: 'Miranda', aliases: [], value: '471' },
+      { name: 'Titania', aliases: [], value: '981' },
+      { name: 'Oberon', aliases: [], value: '946' },
+      { name: 'Umbriel', aliases: [], value: '726' },
+      { name: 'Ariel (moon)', aliases: [], value: '720' },
+      { name: 'Miranda', aliases: [], value: '293' },
     ],
-    source: 'NASA NSSDC, Uranian Satellite Fact Sheet (mean radius doubled): https://nssdc.gsfc.nasa.gov/planetary/factsheet/uraniansatfact.html',
+    source: 'NASA NSSDC, Uranian Satellite Fact Sheet (mean radius doubled, converted from km): https://nssdc.gsfc.nasa.gov/planetary/factsheet/uraniansatfact.html',
     asOf: '2024',
   },
   {
     id: 172,
     question: 'Densest planets',
     qualifier: 'by mean density',
-    unit: 'kg per cubic meter',
+    unit: 'g per cubic cm',
     category: 'planet',
     theme: 'space',
     difficulty: 'medium',
     noise: ['planet'],
     items: [
-      { name: 'Earth', aliases: [], value: '5,514' },
-      { name: 'Mercury', aliases: [], value: '5,429' },
-      { name: 'Venus', aliases: [], value: '5,243' },
-      { name: 'Mars', aliases: [], value: '3,934' },
-      { name: 'Neptune', aliases: [], value: '1,638' },
+      { name: 'Earth', aliases: [], value: '5.51' },
+      { name: 'Mercury', aliases: [], value: '5.43' },
+      { name: 'Venus', aliases: [], value: '5.24' },
+      { name: 'Mars', aliases: [], value: '3.93' },
+      { name: 'Neptune', aliases: [], value: '1.64' },
     ],
     source: 'NASA NSSDC, Planetary Fact Sheet: https://nssdc.gsfc.nasa.gov/planetary/factsheet/',
     asOf: '2024',
   },
   {
     id: 173,
-    question: 'First James Bond films',
+    question: 'First five James Bond films, in order',
     qualifier: 'the official Eon series, by release',
     category: 'film',
     theme: 'culture',
@@ -3077,7 +3077,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 174,
-    question: 'Hunger Games books',
+    question: 'Hunger Games books in publication order',
     qualifier: 'by publication date',
     category: 'book',
     theme: 'culture',
@@ -3094,7 +3094,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 175,
-    question: 'Nintendo consoles after the NES',
+    question: 'Nintendo home consoles after the NES',
     qualifier: 'home consoles, by release',
     category: 'console',
     theme: 'culture',
@@ -3111,7 +3111,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 176,
-    question: "Holst's The Planets",
+    question: "Holst's The Planets, in order",
     qualifier: 'its movements, in order',
     category: 'planet',
     theme: 'culture',
@@ -3128,7 +3128,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 177,
-    question: "Air's path into the lungs",
+    question: "Air's path to the lungs, after the mouth",
     qualifier: 'after the nose and mouth, in order',
     category: 'anatomy',
     theme: 'body',
@@ -3145,7 +3145,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 178,
-    question: "Sound's path into the ear",
+    question: "Sound's path into the ear, in order",
     qualifier: 'from outside, up to the cochlea',
     category: 'anatomy',
     theme: 'body',
@@ -3180,7 +3180,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 180,
-    question: 'Where humans sit in the tree',
+    question: 'Human taxonomy, kingdom to family',
     qualifier: 'Linnaean ranks, kingdom to family',
     category: 'taxon',
     theme: 'nature',
@@ -3197,7 +3197,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 181,
-    question: "Santa's reindeer, in order",
+    question: "Santa's first five reindeer, in order",
     qualifier: 'as the 1823 poem names them',
     category: 'character',
     theme: 'everyday',
