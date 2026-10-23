@@ -467,17 +467,30 @@ export class Scene {
       this.layout === 'side' ? H - 12 : Math.min(H - 16, Math.max(this.topLimit + SAUCER_H + 12, Math.round(H * GROUND_SHARE)));
     this.actorsFit = this.layout === 'side' || this.groundY - this.topLimit >= SAUCER_H + 6;
 
-    // Sky: flat bands of night joined by two rows of checker dither.
+    // Sky: one continuous gradient through the night's four tones, ordered-dithered
+    // below a whole channel step so no row of it reads as a band.
     this.sky = new Uint32Array(W * H);
-    const bands = [this.col('void-0'), this.col('void-1'), this.col('void-2'), this.col('void-3')];
-    const starts = [0, 0.45, 0.7, 0.88].map((s) => Math.round(s * this.groundY));
+    const tones = ['void-0', 'void-1', 'void-2', 'void-3'].map((k) => {
+      const c = this.col(k);
+      return [c & 255, (c >>> 8) & 255, (c >>> 16) & 255] as const;
+    });
+    const stops = [0, 0.45, 0.7, 0.88].map((s) => s * Math.max(1, this.groundY));
+    const last = stops.length - 1;
     for (let y = 0; y < H; y++) {
-      let band = 0;
-      for (let i = 0; i < starts.length; i++) if (y >= (starts[i] ?? 0)) band = i;
-      const start = starts[band] ?? 0;
+      let i = 0;
+      while (i < last - 1 && y >= (stops[i + 1] ?? 0)) i++;
+      const a = tones[i] ?? [0, 0, 0];
+      const b = tones[i + 1] ?? a;
+      const s0 = stops[i] ?? 0;
+      const s1 = stops[i + 1] ?? s0 + 1;
+      const t = clamp01((y - s0) / (s1 - s0));
+      const r = a[0] + (b[0] - a[0]) * t;
+      const g = a[1] + (b[1] - a[1]) * t;
+      const bl = a[2] + (b[2] - a[2]) * t;
       for (let x = 0; x < W; x++) {
-        const dither = band > 0 && y - start < 2 && (x + y) % 2 === 0;
-        this.sky[y * W + x] = bands[dither ? band - 1 : band] ?? 0;
+        const d = bayer(x, y);
+        this.sky[y * W + x] =
+          ((255 << 24) | (Math.floor(bl + d) << 16) | (Math.floor(g + d) << 8) | Math.floor(r + d)) >>> 0;
       }
     }
 
