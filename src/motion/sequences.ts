@@ -270,9 +270,12 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
   const u = unitOf();
   const A = ARRIVAL;
 
-  // The pad grows out of the alien's hands to where it rests.
+  // The pad grows out of the alien's hands to where it rests. Measure the pad
+  // and its glass at rest first: once the grow is applied, its first frame
+  // shrinks them to a speck on the alien's suit.
   const hands = scene?.anchor('hands');
   const box = pad.getBoundingClientRect();
+  const g = q(pad, '[data-glass]')?.getBoundingClientRect();
   const from = hands
     ? { x: hands.x - (box.left + box.width / 2), y: hands.y - (box.top + box.height / 2) }
     : { x: 0, y: box.height / 2 };
@@ -288,9 +291,7 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
   animate(scope, pad, held(grow), { duration: A.padLanded - A.padGrow, delay: A.padGrow });
 
   // The glass warms up row by row from the top.
-  const glass = q(pad, '[data-glass]');
-  if (glass) {
-    const g = glass.getBoundingClientRect();
+  if (g) {
     const cover = document.createElement('div');
     cover.className = 'fx-box';
     Object.assign(cover.style, {
