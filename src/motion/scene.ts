@@ -1085,9 +1085,9 @@ export class Scene {
     this.at(delay, dur, (p) => (this.saucer.hover = p < 0.15 ? Math.round(p / 0.05) : p > 0.85 ? Math.round((1 - p) / 0.05) : 3));
   }
 
-  /** Strike lamps under the saucer: snap to `lit` of three. */
+  /** Strike lamps under the saucer: snap to `lit` of three, the spent ones dark from the left as on the pad. */
   setLamps(lit: number): void {
-    this.belly = [0, 1, 2].map((i) => i < lit);
+    this.belly = [0, 1, 2].map((i) => i >= 3 - lit);
     this.wake();
   }
 

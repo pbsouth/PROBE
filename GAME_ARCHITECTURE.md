@@ -26,7 +26,7 @@ Each local calendar date has one seven-prompt round: **three rank prompts and fo
 - Enter a nonnegative number or move the logarithmic slider. There are **30 seconds**.
 - Press Probe to submit early. Empty or invalid early submissions are refused; timeout scores whatever usable number is currently entered, or zero points if there is none.
 - Input allows digits, commas, and one decimal point. Signs, exponent notation, and letters are rejected. All commas are removed before parsing, including unconventional grouping; this is existing behavior.
-- Values round to the question's allowed decimal places. The slider has 1,000 intervals and offers three significant figures, limited by those decimal places. Typed values may exceed the slider range.
+- Values round to the question's allowed decimal places. The slider has 200 steps (an arrow key moves one, a Page key ten; the estimate content test samples the same grid) and offers three significant figures, limited by those decimal places. Typed values may exceed the slider range.
 - Slider ranges follow `scaleProblems` in `game/round.ts`: x20 to x1,000 wide (x100 for whole counts under 100), ends of at most two significant figures, the answer 20–80% along, and a guess left on the middle or either end worth at most 500. Ends must also be believable guesses within any hard limit; that part is reviewed by hand.
 - For positive guess `g` and answer `a`, `r = max(g,a) / min(g,a)` and points are `round(1000 * exp(-log10(r) / 0.35))`, clamped to 0–1,000. A missing/nonpositive guess scores zero. The same multiplicative error in either direction earns the same score.
 

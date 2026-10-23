@@ -169,6 +169,24 @@ describe('scene rendering', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('sets its strike lamps dark from the left, as the pad and a dying lamp do', async () => {
+    const { scene } = makeScene();
+    const lamps = () => [...(scene as unknown as { belly: boolean[] }).belly];
+    scene.setReduced(true);
+    scene.lampOut(0);
+    await vi.advanceTimersByTimeAsync(100);
+    const struck = lamps();
+    scene.setLamps(3);
+    expect(lamps()).toEqual([true, true, true]);
+    scene.setLamps(2);
+    expect(lamps()).toEqual(struck);
+    expect(lamps()).toEqual([false, true, true]);
+    scene.setLamps(1);
+    expect(lamps()).toEqual([false, false, true]);
+    scene.setLamps(0);
+    expect(lamps()).toEqual([false, false, false]);
+  });
+
   it('uploads the front only while an effect crosses the glass, then clears it', async () => {
     const { scene, back, front } = makeScene();
     scene.beamAt('sweep', new DOMRect(300, 300, 200, 40), 0, 100);

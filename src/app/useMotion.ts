@@ -52,7 +52,8 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
   useLayoutEffect(() => {
     const s = stage();
     s?.scene?.setReduced(reduced);
-    s?.scene?.setLamps(MAX_STRIKES);
+    // A rank prompt resumed after a reload keeps the strikes it already spent.
+    s?.scene?.setLamps(state.game ? remainingStrikes(state.game) : MAX_STRIKES);
     if (state.phase === 'welcome') s?.scene?.prepareArrival();
     // A finished day reopens on its results: the visitor has already gone.
     else if (state.phase === 'results') s?.scene?.settleCompletion();
