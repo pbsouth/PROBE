@@ -357,11 +357,92 @@ export const ESTIMATE = {
   stamp: 0,
   /** The slider's thumb flashes as it locks. */
   lock: 0,
+  /** Its flourish starts over the stamped readout; the readout files once it is over. */
+  flourish: FRAME * 4,
   /** The locked readout powers down off the glass. */
   fileOut: 620 - DURATION.fileOut,
   /** On to the score card. */
   done: 620,
 } as const satisfies Timeline;
+
+/** An estimate worth at least this many points earns a winning flourish; anything less, a groan. */
+export const ESTIMATE_CHEER_FROM = 500;
+
+/**
+ * Where each judged probe's flourish starts, from its host's trigger. A
+ * flourish rides on top of the verdict: the stamp and the dead lamp still
+ * carry the news, and a flourish only adds the fanfare or the groan.
+ */
+export const FLOURISH_AT = {
+  /** A lock: as the stamp lands. */
+  lock: LOCK.stamp,
+  /** A miss: as the refused letters start to fall. */
+  miss: MISS.fall,
+  /** An estimate: once its readout has stamped down. */
+  estimate: ESTIMATE.flourish,
+} as const;
+
+/** The breath a flourish leaves before the readout it played over files away. */
+export const FLOURISH_REST = FRAME * 3;
+
+/**
+ * The winning flourishes, one per lock or strong estimate, from FLOURISH_AT.
+ * Each is a timeline of its own; `done` is when its last pixel is gone.
+ */
+export const CHEER = {
+  /** Paper squares burst from both ends of the answer and flutter down past it. */
+  confetti: { burst: 0, flutter: FRAME * 6, done: FRAME * 26 },
+  /** The saucer fires flares that burst over the landing site; the surveyor cheers. */
+  fireworks: { launch: 0, flareStagger: FRAME * 5, cheer: 360, done: 1100 },
+  /** A handful of shooting stars streak across the sky together. */
+  starfall: { streak: 0, streakStagger: FRAME * 3, flare: FRAME * 4, done: FRAME * 26 },
+  /** The surveyor dances, arm up on one side and then the other, and the answer hops along. */
+  jig: { dance: 0, hop: FRAME * 2, hopAgain: FRAME * 10, done: FRAME * 24 },
+  /** The saucer hops off its skids, rocking with its lights in four colours, and lands in a puff. */
+  hop: { lift: 0, land: FRAME * 14, done: FRAME * 20 },
+  /** Pixel hearts float up off the answer, swaying as they rise. */
+  hearts: { rise: 0, riseStagger: FRAME * 2, done: FRAME * 26 },
+  /** Rings of light spread out from the answer, and the glass jolts. */
+  shockwave: { ring: 0, ringStagger: FRAME * 3, done: FRAME * 16 },
+  /** A word of praise slams down over the answer, then floats off. */
+  exclaim: { slam: 0, float: FRAME * 12, done: FRAME * 22 },
+  /** Four-point sparkles wink on and off around the answer. */
+  twinkle: { wink: 0, winkStagger: FRAME * 2, done: FRAME * 22 },
+  /** The saucer's approving beam lifts motes of light off the answer. Waits for a lock's own beam to let go. */
+  tractor: { beam: FRAME * 6, motes: FRAME * 8, done: FRAME * 28 },
+  /** A gold star sticker slaps onto the answer's end and flips once. */
+  goldStar: { slap: 0, flip: FRAME * 8, done: FRAME * 24 },
+  /** Bulbs around the answer light up and chase like a marquee. */
+  marquee: { lightsOn: 0, chase: FRAME * 2, done: FRAME * 22 },
+} as const satisfies Record<string, Timeline>;
+
+/** The groans, one per strike or weak estimate, from FLOURISH_AT. */
+export const GROAN = {
+  /** The glass tears into static for a few frames. */
+  static: { tear: 0, done: FRAME * 10 },
+  /** A small rain cloud gathers over the answer and drizzles on it; the surveyor slumps. */
+  raincloud: { gather: 0, rain: FRAME * 4, done: FRAME * 26 },
+  /** A big red cross stamps down over the answer and blinks away. */
+  cross: { stamp: 0, blink: FRAME * 12, done: FRAME * 18 },
+  /** A crack runs across the glass from the answer, then fades. */
+  crack: { split: 0, fade: FRAME * 14, done: FRAME * 20 },
+  /** Puffs of smoke rise off the answer as it fizzles; the surveyor coughs. */
+  fizzle: { puff: 0, puffStagger: FRAME * 2, done: FRAME * 24 },
+  /** The saucer's lights stutter, its hull coughs smoke, and it sags on its skids. */
+  sputter: { cough: 0, coughAgain: FRAME * 8, done: FRAME * 22 },
+  /** The surveyor shakes its head, and the answer wags along with it. */
+  headshake: { shake: 0, done: FRAME * 20 },
+  /** A buzzer: the answer flashes red, BZZT jitters beside it, the glass rattles. */
+  buzzer: { buzz: 0, done: FRAME * 14 },
+  /** The answer melts: drips gather under it and fall away. */
+  melt: { drip: 0, dripStagger: FRAME, done: FRAME * 24 },
+  /** Question marks pop up over the surveyor's head, one after another. */
+  puzzled: { pop: 0, popStagger: FRAME * 4, done: FRAME * 24 },
+  /** The answer squashes flat like a let-down balloon, puffing air, then springs back. */
+  deflate: { squash: 0, puff: FRAME * 2, done: FRAME * 14 },
+  /** A tumbleweed rolls across the desert floor. */
+  tumbleweed: { roll: 0, done: FRAME * 30 },
+} as const satisfies Record<string, Timeline>;
 
 /** A score card arriving on the glass. From its first frame. */
 export const SCORE = {
@@ -471,7 +552,20 @@ export const REDUCED: Readonly<Record<SequenceName, number>> = {
 };
 
 /** Beats that are spacings between repeated things rather than moments on the timeline. */
-export const SPACING_BEATS = new Set(['slotStagger', 'rowStagger', 'rowStaggerSlow', 'flareStagger', 'lockStagger']);
+export const SPACING_BEATS = new Set([
+  'slotStagger',
+  'rowStagger',
+  'rowStaggerSlow',
+  'flareStagger',
+  'lockStagger',
+  'streakStagger',
+  'riseStagger',
+  'ringStagger',
+  'winkStagger',
+  'puffStagger',
+  'dripStagger',
+  'popStagger',
+]);
 
 /** Printing time for `chars` letters, capped so long text never drags. */
 export function typeDuration(chars: number): number {

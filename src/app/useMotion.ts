@@ -5,11 +5,16 @@
  *
  * On a rank prompt a misplaced guess plays exactly as a miss: the shake and
  * a dead lamp, never the flag beam or the arrow.
+ *
+ * Every lock, strike and estimate also earns a flourish on top of its verdict:
+ * the cheer or groan PICKS chooses for its kind of prompt. An estimate cheers
+ * from ESTIMATE_CHEER_FROM up and groans below it.
  */
 import { useEffect, useLayoutEffect, useRef, type Dispatch, type MutableRefObject, type RefObject } from 'react';
 import { remainingStrikes } from '../game/engine';
 import { roundTotal } from '../game/round';
 import { MAX_STRIKES, type Rank } from '../game/types';
+import { estimateMood, pickedFlourish } from '../motion/flourishes';
 import { useReducedMotion } from '../motion/reducedMotion';
 import type { Scene } from '../motion/scene';
 import {
@@ -95,11 +100,11 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
     switch (o.kind) {
       case 'locked':
         lockAdvanced.current = true;
-        guessDone.current = playLock(s, { rank: o.rank, typed: last.typed, name: o.text, next: state.game.selectedRank });
+        guessDone.current = playLock(s, { rank: o.rank, typed: last.typed, name: o.text, next: state.game.selectedRank, flourish: pickedFlourish('rank', 'win') });
         break;
       case 'miss':
       case 'misplaced':
-        guessDone.current = playMiss(s, { typed: last.typed, lamp: state.game.strikes.length - 1 });
+        guessDone.current = playMiss(s, { typed: last.typed, lamp: state.game.strikes.length - 1, flourish: pickedFlourish('rank', 'miss') });
         break;
       case 'duplicate':
         guessDone.current = playNudge(s, 'duplicate');
@@ -155,7 +160,7 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
         return;
       }
       const run = (): Promise<void> => {
-        if (result.kind === 'estimate') return playEstimate(s);
+        if (result.kind === 'estimate') return playEstimate(s, { flourish: pickedFlourish('estimate', estimateMood(result.points)) });
         if (result.ended === 'time') return playTimeUp(s);
         // All five verified: the ship re-reads the whole form before it files.
         if (result.ended === 'complete') return playFullScan(s).then(() => (live ? playPromptOut(s) : undefined));

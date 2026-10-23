@@ -27,6 +27,14 @@ if (import.meta.env.DEV && location.pathname.replace(/\/+$/, '') === '/dev/kit')
       </StrictMode>,
     ),
   );
+} else if (import.meta.env.DEV && location.pathname.replace(/\/+$/, '') === '/dev/flourishes') {
+  void Promise.all([import('./dev/FlourishPreview'), stylesheetsLoaded()]).then(([{ FlourishPreview }]) =>
+    root.render(
+      <StrictMode>
+        <FlourishPreview />
+      </StrictMode>,
+    ),
+  );
 } else if (import.meta.env.DEV && location.pathname.replace(/\/+$/, '') === '/dev/tipping') {
   void import('./dev/TippingPreview').then(({ TippingPreview }) =>
     root.render(

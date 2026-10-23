@@ -149,6 +149,51 @@ export const ALIEN = {
     g.put(0, 3, 's').put(10, 3, 's');
     return g.shiftRows(-1).done();
   })(),
+  /** One arm thrown up, eyes shut with glee. Mirrored, it is the other arm: a dance. */
+  waveA: (() => {
+    const g = alienBase();
+    g.put(0, 12, '.');
+    closedEyes(g, 6);
+    for (let y = 4; y <= 10; y++) g.put(0, y, 'k');
+    g.put(0, 3, 's');
+    return g.done();
+  })(),
+  /** The raised hand dips a pixel, mid-wave. */
+  waveB: (() => {
+    const g = alienBase();
+    g.put(0, 12, '.');
+    closedEyes(g, 6);
+    for (let y = 5; y <= 10; y++) g.put(0, y, 'k');
+    g.put(0, 4, 's');
+    return g.done();
+  })(),
+  /** Eyes slid left: half of a head shake. */
+  lookL: (() => {
+    const g = alienBase();
+    for (const y of [6, 7]) g.span(2, 8, y, 's');
+    g.put(2, 6, 'w').put(3, 6, 'e').put(5, 6, 'w').put(6, 6, 'e');
+    g.span(2, 3, 7, 'e').span(5, 6, 7, 'e');
+    return g.done();
+  })(),
+  /** Eyes slid right: the other half. */
+  lookR: (() => {
+    const g = alienBase();
+    for (const y of [6, 7]) g.span(2, 8, y, 's');
+    g.put(4, 6, 'w').put(5, 6, 'e').put(7, 6, 'w').put(8, 6, 'e');
+    g.span(4, 5, 7, 'e').span(7, 8, 7, 'e');
+    return g.done();
+  })(),
+  /** Crestfallen: the head drops a pixel, lids half down, hands hanging low. */
+  slump: (() => {
+    const g = alienBase();
+    const head = new Grid(ALIEN_W, ALIEN_H);
+    for (let y = 0; y <= 9; y++) for (let x = 0; x < ALIEN_W; x++) head.put(x, y + 1, g.rows[y]?.[x] ?? '.');
+    for (let y = 0; y <= 10; y++) g.rows[y] = head.rows[y]?.slice() ?? [];
+    g.span(3, 4, 7, 'k').span(6, 7, 7, 'k').span(3, 4, 8, 'e').span(6, 7, 8, 'e');
+    handsDown(g);
+    g.put(0, 13, 's').put(10, 13, 's');
+    return g.done();
+  })(),
 } as const satisfies Record<string, Sprite>;
 
 export type AlienFrame = keyof typeof ALIEN;

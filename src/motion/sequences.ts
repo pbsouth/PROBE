@@ -10,6 +10,7 @@
  */
 import type { GameStatus, Rank } from '../game/types';
 import { animate, arcKeyframes, frameCount, held, token, unitOf } from './animate';
+import { playFlourish, type Flourish } from './flourishes';
 import { prefersReducedMotion } from './reducedMotion';
 import { after, finishAll, onEnd, openScope, type Scope } from './registry';
 import type { Scene } from './scene';
@@ -22,6 +23,8 @@ import {
   EASE,
   ESTIMATE,
   FANFARE,
+  FLOURISH_AT,
+  FLOURISH_REST,
   FRAME,
   FULL_SCAN,
   HANDOFF,
@@ -367,10 +370,12 @@ export interface LockInput {
   readonly name: string;
   /** The rank selection moved on to, if any. */
   readonly next: Rank | null;
+  /** The cheer that rides on the stamp. */
+  readonly flourish?: Flourish | null;
 }
 
 /** The right item in the right slot. */
-export function playLock(stage: Stage, { rank, typed, name, next }: LockInput): Promise<void> {
+export function playLock(stage: Stage, { rank, typed, name, next, flourish = null }: LockInput): Promise<void> {
   const scope = openScope('pad');
   const r = row(stage, rank);
   const nameEl = r && q(r, '[data-slot-name]');
@@ -426,7 +431,8 @@ export function playLock(stage: Stage, { rank, typed, name, next }: LockInput): 
       { duration: FRAME * 2, delay: T.stamp },
     );
   }
-  stage.scene?.react('nod', T.nod);
+  // A flourish brings the surveyor's own reaction.
+  if (!flourish) stage.scene?.react('nod', T.nod);
   if (rank === 1 && r) {
     const glow = token('--rare-glow');
     animate(scope, r, held([{ backgroundColor: 'transparent' }, { backgroundColor: glow }, { backgroundColor: glow }, { backgroundColor: 'transparent' }]), {
@@ -442,7 +448,8 @@ export function playLock(stage: Stage, { rank, typed, name, next }: LockInput): 
     animate(scope, nextRow, held([{ transform: `translateY(${u}px)` }, { transform: 'none' }]), { duration: FRAME * 2, delay: T.advance, fill: 'none' });
   }
   typeIn(scope, hint, T.stamp);
-  return done(scope, T.done);
+  const end = flourish ? playFlourish(scope, stage, flourish, r, FLOURISH_AT.lock) : 0;
+  return done(scope, Math.max(T.done, end));
 }
 
 /**
@@ -517,10 +524,12 @@ export interface StrikeInput {
   readonly typed: string;
   /** Which strike lamp goes out (0-2). */
   readonly lamp: number;
+  /** The groan that rides on the fall. */
+  readonly flourish?: Flourish | null;
 }
 
 /** Not on the list. */
-export function playMiss(stage: Stage, { typed, lamp }: StrikeInput): Promise<void> {
+export function playMiss(stage: Stage, { typed, lamp, flourish = null }: StrikeInput): Promise<void> {
   const scope = openScope('pad');
   const lampEl = q(stage.pad, `[data-lamp="${lamp}"]`);
   const hint = q(stage.pad, '[data-hint]');
@@ -560,9 +569,11 @@ export function playMiss(stage: Stage, { typed, lamp }: StrikeInput): Promise<vo
   });
   lampDies(scope, lampEl, T.lampFlicker);
   stage.scene?.lampOut(lamp, T.saucerLamp);
-  stage.scene?.react('recoil', T.recoil);
+  if (!flourish) stage.scene?.react('recoil', T.recoil);
   typeIn(scope, hint, T.hint);
-  return done(scope, T.done);
+  const field = q(stage.pad, '[data-field]')?.parentElement ?? null;
+  const end = flourish ? playFlourish(scope, stage, flourish, field, FLOURISH_AT.miss) : 0;
+  return done(scope, Math.max(T.done, end));
 }
 
 export interface MisplacedInput extends StrikeInput {
@@ -807,8 +818,13 @@ export function playTimeUp(stage: Stage): Promise<void> {
   return done(scope, TIME_UP.done);
 }
 
+export interface EstimateOptions {
+  /** The cheer or groan the estimate earned, played over its readout before it files away. */
+  readonly flourish?: Flourish | null;
+}
+
 /** An estimate locks in: the readout stamps down and the slider's thumb flashes. */
-export function playEstimate(stage: Stage): Promise<void> {
+export function playEstimate(stage: Stage, { flourish = null }: EstimateOptions = {}): Promise<void> {
   const scope = openScope('ending');
   const { pad } = stage;
   const readout = q(pad, '[data-estimate-readout]');
@@ -817,6 +833,8 @@ export function playEstimate(stage: Stage): Promise<void> {
     return done(scope, REDUCED.ESTIMATE);
   }
   const u = unitOf();
+  // The flourish finds the readout where it rests, before the stamp's overshoot scales it.
+  const end = flourish ? playFlourish(scope, stage, flourish, readout, ESTIMATE.flourish) + FLOURISH_REST : 0;
   slam(scope, readout, ESTIMATE.stamp);
   const phos = token('--phos');
   const lit = token('--ink-bright');
@@ -826,9 +844,10 @@ export function playEstimate(stage: Stage): Promise<void> {
     fill: 'none',
   });
   shake(scope, q(pad, '[data-glass]'), ESTIMATE.stamp + FRAME * 3, u);
-  stage.scene?.react('nod', ESTIMATE.stamp);
-  fileOut(scope, stage, ESTIMATE.fileOut);
-  return done(scope, ESTIMATE.done);
+  if (flourish?.mood !== 'miss') stage.scene?.react('nod', ESTIMATE.stamp);
+  const out = Math.max(ESTIMATE.fileOut, end);
+  fileOut(scope, stage, out);
+  return done(scope, out + (ESTIMATE.done - ESTIMATE.fileOut));
 }
 
 /**

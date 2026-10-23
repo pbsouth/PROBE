@@ -469,6 +469,95 @@ async function watchSky(scene: Scene, ms: number) {
   return { world, seen };
 }
 
+describe('flourish effects', () => {
+  interface Stagecraft {
+    saucer: { hover: number; wobble: number; squash: boolean };
+    alien: { lift: number };
+    rim: string;
+    reaction: unknown;
+    tweens: unknown[];
+    particles: Array<{ x: number; y: number }>;
+    pad: { x: number };
+    layout: string;
+    groundY: number;
+  }
+  const rest = (w: Stagecraft) => [w.saucer.hover, w.saucer.wobble, w.saucer.squash, w.alien.lift, w.rim, w.reaction];
+  const RESTING = [0, 0, false, 0, 'chase', null];
+
+  function busyScene() {
+    const { scene } = makeScene();
+    scene.settle();
+    scene.bounce(0);
+    scene.sputter(0);
+    scene.hop(0);
+    scene.react('dance', 0);
+    return { scene, world: scene as unknown as Stagecraft };
+  }
+
+  it('lift, rock, cough and dance, then come back to rest on their own', async () => {
+    const { world } = busyScene();
+    await vi.advanceTimersByTimeAsync(FRAME * 4);
+    expect(world.saucer.hover).toBeGreaterThan(0);
+    expect(world.alien.lift).toBeGreaterThan(0);
+    expect(world.rim).toBe('flicker');
+    expect(world.reaction).not.toBeNull();
+    expect(world.particles.length).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(rest(world)).toEqual(RESTING);
+  });
+
+  it('come back to rest at once when the moment is skipped', async () => {
+    const { scene, world } = busyScene();
+    await vi.advanceTimersByTimeAsync(FRAME * 2);
+    scene.finish();
+    expect(rest(world)).toEqual(RESTING);
+    expect(world.tweens).toHaveLength(0);
+  });
+
+  it('keep fireworks and shooting stars in the open sky over the cast, clear of the pad', async () => {
+    vi.stubGlobal('innerWidth', 1024);
+    vi.stubGlobal('innerHeight', 768);
+    vi.stubGlobal('devicePixelRatio', 1);
+    document.documentElement.style.setProperty('--px', '2px');
+    try {
+      const { scene } = makeScene();
+      scene.resize();
+      scene.setLayout(new DOMRect(400, 200, 400, 500), new DOMRect(400, 30, 400, 100));
+      scene.settle();
+      const world = scene as unknown as Stagecraft;
+      expect(world.layout).toBe('side');
+      scene.fireworks(0, 3, FRAME * 5);
+      scene.shower(0, 6, FRAME * 3);
+      await vi.advanceTimersByTimeAsync(SALUTE.burst - SALUTE.launch + FRAME * 12);
+      expect(world.particles.length).toBeGreaterThan(50);
+      for (const p of world.particles) {
+        expect(p.x).toBeLessThan(world.pad.x);
+        expect(p.y).toBeLessThan(world.groundY);
+      }
+    } finally {
+      document.documentElement.style.removeProperty('--px');
+    }
+  });
+
+  it('do nothing with reduced motion', async () => {
+    const { scene } = makeScene();
+    scene.settle();
+    scene.setReduced(true);
+    const world = scene as unknown as Stagecraft;
+    scene.bounce(0);
+    scene.sputter(0);
+    scene.hop(0);
+    scene.fireworks(0);
+    scene.shower(0);
+    scene.smoke(new DOMRect(10, 10, 40, 20));
+    scene.react('headshake');
+    await vi.advanceTimersByTimeAsync(FRAME * 4);
+    expect(world.tweens).toHaveLength(0);
+    expect(world.particles).toHaveLength(0);
+    expect(rest(world)).toEqual(RESTING);
+  });
+});
+
 describe('the night sky', () => {
   it('sends a shooting star every so often, always across the open sky', async () => {
     const { scene } = makeScene();

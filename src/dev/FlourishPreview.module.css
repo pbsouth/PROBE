@@ -1,0 +1,110 @@
+/* The keys float over the world's right side, clear of a centred datapad on a wide screen. */
+.panel {
+  position: fixed;
+  z-index: 20;
+  top: var(--gutter);
+  right: var(--gutter);
+  display: grid;
+  align-content: start;
+  gap: calc(var(--px) * 6);
+  width: min(calc(var(--px) * 184), calc(100% - var(--gutter) * 2));
+  max-height: calc(100% - var(--gutter) * 2);
+  overflow-y: auto;
+  padding: calc(var(--px) * 6);
+  color: var(--ink);
+}
+
+.closed {
+  width: auto;
+}
+
+/* With the keys open and room for both, the world's column moves over so the keys never cover the pad. */
+@media (min-width: 720px) {
+  .beside {
+    margin-right: calc(var(--px) * 184 + var(--gutter) * 2);
+  }
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--px) * 6);
+}
+
+.mark {
+  color: var(--phos);
+  --shadow: var(--phos-soft);
+}
+
+.note {
+  color: var(--ink-dim);
+}
+
+.hosts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--px) * 2);
+}
+
+.set {
+  display: grid;
+  gap: calc(var(--px) * 3);
+}
+
+.setHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--px) * 4);
+}
+
+.setHead h2 {
+  font-weight: 400;
+  color: var(--ink-bright);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+.setHead h2 span {
+  color: var(--ink-dim);
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--px) * 2);
+}
+
+.key {
+  justify-content: flex-start;
+  overflow: hidden;
+}
+
+.index {
+  opacity: 0.6;
+}
+
+/* The pair a rank answer plays: a lit lamp on its key. */
+.pick {
+  flex: none;
+  width: calc(var(--px) * 3);
+  height: calc(var(--px) * 3);
+  margin-left: calc(var(--px) * 3);
+  background: var(--phos);
+  box-shadow: 0 0 0 var(--px) var(--phos-soft);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--px) * 4);
+  min-height: calc(var(--px) * 18);
+}
+
+.now {
+  color: var(--phos);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}

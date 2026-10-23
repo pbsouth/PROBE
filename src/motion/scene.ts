@@ -242,7 +242,7 @@ const THANKS: Sprite = [
 
 /* ------------------------------------------------------------------ scene */
 
-export type Reaction = 'nod' | 'recoil' | 'shrug' | 'tilt' | 'glance' | 'celebrate';
+export type Reaction = 'nod' | 'recoil' | 'shrug' | 'tilt' | 'glance' | 'celebrate' | 'dance' | 'wave' | 'headshake' | 'slump';
 
 /** Canvas is decorative; callers can keep the game playable when 2D rendering is unavailable. */
 export class CanvasUnavailableError extends Error {
@@ -298,8 +298,9 @@ export class Scene {
   private planetRise = 0;
   private starBoost = 0;
   private saucer = { x: 0, y: 0, restY: 0, visible: true, squash: false, hatch: 1, hover: 0, wobble: 0 };
-  private alien = { x: 0, y: 0, homeX: 0, visible: true, frame: 'idleA' as AlienFrame | 'auto', flip: false, walking: false };
-  private reaction: { frame: AlienFrame; flip: boolean; until: number; alternate?: AlienFrame } | null = null;
+  private alien = { x: 0, y: 0, homeX: 0, visible: true, frame: 'idleA' as AlienFrame | 'auto', flip: false, walking: false, lift: 0 };
+  /** A pose held until `until`; with `alternate` it swaps poses on a beat, and `mirror` flips the alternate. */
+  private reaction: { frame: AlienFrame; flip: boolean; until: number; alternate?: AlienFrame; mirror?: boolean } | null = null;
   private rim: RimMode = 'chase';
   private belly = [true, true, true];
   private bellyFlicker: Array<number | null> = [null, null, null];
@@ -507,8 +508,11 @@ export class Scene {
     return { x, y, w: Math.ceil((r.x + r.width) / this.cssPer) - x, h: Math.ceil((r.y + r.height) / this.cssPer) - y };
   }
 
-  /** CSS px point for a named spot in the world. */
-  anchor(name: 'hands' | 'emitter'): { x: number; y: number } {
+  /** CSS px point for a named spot in the world: the alien's hands, the top of its head, the ground at its feet, or the beam emitter. */
+  anchor(name: 'hands' | 'head' | 'ground' | 'emitter'): { x: number; y: number } {
+    const standY = this.saucer.restY + SAUCER_H - ALIEN_H;
+    if (name === 'head') return { x: (this.alien.homeX + ALIEN_W / 2) * this.cssPer, y: (standY + 3) * this.cssPer };
+    if (name === 'ground') return { x: (this.alien.homeX + ALIEN_W / 2) * this.cssPer, y: (standY + ALIEN_H) * this.cssPer };
     if (name === 'hands') {
       return {
         x: (this.alien.homeX + ALIEN_HANDS.x) * this.cssPer,
@@ -928,6 +932,7 @@ export class Scene {
     this.alien.frame = 'auto';
     this.alien.flip = false;
     this.alien.walking = false;
+    this.alien.lift = 0;
     this.rim = 'chase';
     this.dirty = true;
     this.wake();
@@ -993,6 +998,7 @@ export class Scene {
     this.alien.walking = false;
     this.alien.flip = false;
     this.alien.frame = 'auto';
+    this.alien.lift = 0;
     this.rim = 'off';
     this.starBoost = 0.4;
   }
@@ -1052,7 +1058,11 @@ export class Scene {
     this.at(delay + A.padGrow + 250, 1, () => (this.alien.frame = 'auto'));
   }
 
-  /** A short pose: nod, recoil, shrug, tilt (a mirrored nod), glance, or the two-frame celebration. */
+  /**
+   * A short pose: nod, recoil, shrug, tilt (a mirrored nod), glance, the
+   * two-frame celebration, a dance (one arm up, then the other), a wave, a
+   * head shake, or a slump.
+   */
   react(kind: Reaction, delay = 0): void {
     if (this.reduced || !this.alien.visible) return;
     const hold: Record<Reaction, number> = {
@@ -1062,13 +1072,111 @@ export class Scene {
       tilt: 280,
       glance: FRAME * 3,
       celebrate: 150 * 4,
+      dance: 150 * 5,
+      wave: 150 * 4,
+      headshake: 150 * 4,
+      slump: 640,
     };
     this.at(delay, 1, () => {
       const until = performance.now() + hold[kind];
       if (kind === 'celebrate') this.reaction = { frame: 'cheerA', alternate: 'cheerB', flip: false, until };
+      else if (kind === 'dance') this.reaction = { frame: 'waveA', alternate: 'waveA', mirror: true, flip: false, until };
+      else if (kind === 'wave') this.reaction = { frame: 'waveA', alternate: 'waveB', flip: false, until };
+      else if (kind === 'headshake') this.reaction = { frame: 'lookL', alternate: 'lookR', flip: false, until };
       else if (kind === 'tilt') this.reaction = { frame: 'nod', flip: true, until };
       else if (kind === 'glance') this.reaction = { frame: 'hold', flip: false, until };
       else this.reaction = { frame: kind, flip: false, until };
+    });
+  }
+
+  /** The surveyor jumps `height` world pixels and lands again. */
+  hop(delay = 0, height = 3): void {
+    if (this.reduced) return;
+    this.at(delay, FRAME * 6, (p) => (this.alien.lift = Math.round(Math.sin(Math.PI * p) * height)));
+  }
+
+  /** The saucer hops off its skids, rocking as it goes, and lands in a puff of dust. */
+  bounce(delay = 0, dur = FRAME * 14): void {
+    if (this.reduced) return;
+    this.at(delay, dur, (p) => {
+      this.saucer.hover = Math.round(Math.sin(Math.PI * p) * 5);
+      this.saucer.wobble = p < 1 ? Math.round(Math.sin(p * Math.PI * 4)) : 0;
+    });
+    this.at(delay + dur, 1, () => this.dust());
+  }
+
+  /** The saucer coughs: its lights stutter, the hull squashes onto its skids and puffs smoke. */
+  sputter(delay = 0): void {
+    if (this.reduced) return;
+    this.rimMode('flicker', delay);
+    this.at(delay, FRAME * 4, (p) => (this.saucer.squash = p < 1 && Math.floor(p * 4) % 2 === 0));
+    this.at(delay, 1, () => this.puffs({ x: this.saucer.x + 6, y: this.saucer.y + 1, w: SAUCER_W - 12, h: 2 }, 10, false));
+    this.rimMode('chase', delay + FRAME * 14);
+  }
+
+  /** Grey smoke rising off a rect (CSS px), drifting as it thins. */
+  smoke(from: CssRect, delay = 0, count = 14): void {
+    if (this.reduced) return;
+    const r = this.toWorld(from);
+    this.at(delay, 1, () => this.puffs(r, count, true));
+  }
+
+  private puffs(r: WRect, count: number, front: boolean): void {
+    const t0 = performance.now();
+    for (let i = 0; i < count; i++) {
+      this.particles.push({
+        x: r.x + this.rand() * r.w,
+        y: r.y + this.rand() * r.h,
+        vx: (this.rand() - 0.5) * 0.012,
+        vy: -0.008 - this.rand() * 0.014,
+        t0: t0 + this.rand() * 160,
+        life: 520 + this.rand() * 360,
+        color: this.col(this.rand() < 0.5 ? 'ink-faint' : 'ink-dim'),
+        gravity: 0,
+        front,
+      });
+    }
+  }
+
+  /** The open sky over the landing site, clear of the pad: where the ship's own displays go. */
+  private skyOverCast(): WRect {
+    const floor = this.groundY - SAUCER_H - 12;
+    const top = Math.max(this.topLimit + 6, floor - 80);
+    const right = this.layout === 'side' ? Math.max(12, this.pad.x - 6) : this.W - 6;
+    return { x: 6, y: top, w: Math.max(1, right - 6), h: Math.max(1, floor - top) };
+  }
+
+  /** The saucer fires `count` flares into the sky over the cast, `stagger` apart, each bursting in its colour. */
+  fireworks(delay = 0, count = 3, stagger = FRAME * 5): void {
+    if (this.reduced || !this.saucer.visible) return;
+    const sky = this.skyOverCast();
+    const cx = this.saucer.x + SAUCER_W / 2;
+    const colors = ['ok', 'phos', 'scan', 'rare'];
+    for (let i = 0; i < count; i++) {
+      const x = Math.round(Math.max(sky.x, Math.min(sky.x + sky.w, cx + (i - (count - 1) / 2) * 24 + (this.rand() - 0.5) * 8)));
+      const y = Math.round(sky.y + sky.h * (0.15 + this.rand() * 0.45));
+      this.at(delay + i * stagger, 1, () => this.flare(i % 3, x, y, colors[i % colors.length] ?? 'ok'));
+    }
+  }
+
+  /** A shower of shooting stars across the open sky over the cast, `stagger` apart. */
+  shower(delay = 0, count = 5, stagger = FRAME * 3): void {
+    if (this.reduced) return;
+    const sky = this.skyOverCast();
+    for (let i = 0; i < count; i++) {
+      const x = Math.round(sky.x + this.rand() * Math.max(1, sky.w - 40));
+      const y = Math.round(sky.y + this.rand() * sky.h * 0.6);
+      this.at(delay + i * stagger, 1, () => this.streak(x, y));
+    }
+  }
+
+  /** One falling star: a bright head with a fading tail on the same path, down and to the right. */
+  private streak(x: number, y: number): void {
+    const t0 = performance.now();
+    const life = 420 + this.rand() * 160;
+    const v = 0.07 + this.rand() * 0.03;
+    ['ink-bright', 'ink-bright', 'ink', 'ink-dim', 'ink-faint'].forEach((c, k) => {
+      this.particles.push({ x, y, vx: v, vy: v / 2, gravity: 0, t0: t0 + k * 16, life: life - k * 16, color: this.col(c), front: false, steady: k < 2 });
     });
   }
 
@@ -1821,8 +1929,9 @@ export class Scene {
     let flip = a.flip;
     const r = this.reaction;
     if (r) {
-      frame = r.alternate && Math.floor(now / 150) % 2 ? r.alternate : r.frame;
-      flip = r.flip;
+      const second = Boolean(r.alternate) && Math.floor(now / 150) % 2 === 1;
+      frame = second && r.alternate ? r.alternate : r.frame;
+      flip = second && r.mirror ? !r.flip : r.flip;
     } else if (a.walking) {
       frame = Math.floor(now / 120) % 2 ? 'walkB' : 'walkA';
     } else if (a.frame === 'auto') {
@@ -1831,7 +1940,7 @@ export class Scene {
     const hop = a.walking && Math.floor(now / 120) % 2 ? -1 : 0;
     const tucked = smooth(this.boarding);
     const boardDip = Math.round(tucked * 9);
-    const y = a.y + hop + boardDip;
+    const y = a.y + hop + boardDip - a.lift;
     // Keep the same layer throughout the hatch transition. Its lower edge
     // reveals the body a row at a time instead of the hull hiding the whole
     // torso until boarding reaches exactly zero.

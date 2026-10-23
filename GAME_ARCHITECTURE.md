@@ -113,6 +113,8 @@ The live app uses `guessAnywhere`, with `selectedRank: null`. The exported `gues
 
 `motion/tokens.ts` centralizes durations and timeline offsets, generally on a 33 ms stepped frame cadence. `useMotion` responds to phase changes and numbered guess outcomes. `registry.ts` groups animations, delayed beats, and temporary nodes in named scopes that can finish or cancel together. `animate.ts` wraps Web Animations and resolves cancelled animation promises so interruption does not strand the flow.
 
+Every lock, strike and estimate also plays a flourish from `motion/flourishes.ts` on top of its verdict, from twelve cheers and twelve groans. `PICKS` names the one cheer and one groan each kind of prompt plays every time: on rank, a cheer on each verified answer and a groan on each strike (currently Shockwave and Static); on an estimate, a cheer from `ESTIMATE_CHEER_FROM` (500 points) up and a groan below it. Any other cheer or groan can be named there instead; the rest stay in the sets and the `/dev/flourishes` preview. `pickFlourish` (a seeded rotation through a whole set) is kept for going back to rotating, but the game does not use it. A flourish is decoration only: it never changes state or points, reduced motion skips it, and its timeline lives in `CHEER` or `GROAN` in `tokens.ts`. A lock or strike holds its scope open until its flourish ends; an estimate files its readout only after its flourish (`FLOURISH_AT`, `FLOURISH_REST`).
+
 `SceneLayer` creates and destroys a `Scene` in a layout effect, measures the pad/header, and observes resizing. `Scene` draws the seeded sky/terrain/sprites on back and front canvases. It schedules frames around active motion and ambient changes instead of continuously redrawing an unchanged world. Canvas pixels, bitmap icons, stamps, CSS bevels, and caret positions align to the existing pixel grid. Shared seeded randomness preserves the original scene and stamp patterns.
 
 All four scene Canvas 2D contexts are checked before rendering or listeners start. If the browser cannot provide a context, `SceneLayer` handles that specific failure and leaves the scene null: the DOM game continues over the existing CSS background. Unexpected initialization errors still propagate. Supported-device visuals and choreography are unchanged.
@@ -205,10 +207,10 @@ Sharing produces spoiler-free five-cell summaries and scores. Touch-first device
 | `src/data/` | Authored surveys/estimates/lexicon, curated JSON schedule, daily resolution. |
 | `src/components/` | Datapad, opening/ending, rank slots/strikes/input, estimate panels, score/results/distribution, header, modal/help/stats/support/toast. |
 | `src/ui/` | Button/Panel/Field/Slider/Lamp/Stamp, pixel art/icons, bitmap/raster helpers, class-name helper, CSS Modules. |
-| `src/motion/` | Tokens, sequences, scope registry, WAAPI runner, scene/sprites, reduced-motion preference, animation CSS. |
+| `src/motion/` | Tokens, sequences, flourishes, scope registry, WAAPI runner, scene/sprites, reduced-motion preference, animation CSS. |
 | `src/styles/`, `public/` | Design tokens/reset, licensed local fonts, favicon/touch icon/social image. |
 | `src/storage.ts`, `src/online/` | Validated local persistence, anonymous authentication, Firestore REST transport, idempotent score outbox. |
-| `src/dev/` | Isolated component/motion kit and support/icon previews; excluded from production branches. |
+| `src/dev/` | Isolated component/motion kit, flourish preview and support/icon previews; excluded from production branches. |
 | `scripts/` | Emoji check, survey validator, schedule CLI, localhost-only Firestore rules tests and TypeScript declarations. |
 | `**/*.test.ts` | Vitest unit and jsdom React interaction/lifecycle tests beside the modules they exercise. |
 | `vite.config.ts`, `tsconfig.json` | Build/test/coverage setup and strict TypeScript options. |
@@ -235,7 +237,7 @@ npm run dev
 Developer routes:
 
 - `/?day=2026-10-21` previews a valid date in development. It still uses that date's local save; use a separate browser profile when testing recovery.
-- `/dev/kit` reviews components and motion; `/dev/tipping` and `/dev/tip-icons` review support UI.
+- `/dev/kit` reviews components and motion; `/dev/flourishes` plays every cheer and groan over a rank guess or an estimate on the real scene and pad; `/dev/tipping` and `/dev/tip-icons` review support UI.
 - Development exposes `window.probeScene` for scene inspection. These routes/branches are absent in production.
 
 ```sh

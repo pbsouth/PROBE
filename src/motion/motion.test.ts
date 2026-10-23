@@ -17,6 +17,7 @@ import {
   type Stage,
 } from './sequences';
 import {
+  CHEER,
   COMPLETION,
   COMPLETION_SALUTE,
   DURATION,
@@ -24,6 +25,7 @@ import {
   FANFARE,
   FRAME,
   FULL_SCAN,
+  GROAN,
   JACKPOT,
   LOCK,
   NESTED,
@@ -39,7 +41,7 @@ import {
 } from './tokens';
 
 const NAMES = Object.keys(TIMELINES) as SequenceName[];
-const EVERY_TIMELINE: Record<string, Record<string, number>> = { ...TIMELINES, ...NESTED };
+const EVERY_TIMELINE: Record<string, Record<string, number>> = { ...TIMELINES, ...NESTED, ...CHEER, ...GROAN };
 const CHANNELS = ['arrival', 'select', 'pad', 'ending', 'completion', 'handoff', 'intro', 'casing'];
 
 /** A datapad with every hook the sequences look for. */
