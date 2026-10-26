@@ -1041,8 +1041,8 @@ function rollDigits(scope: Scope, el: HTMLElement | null, at: number, u: number)
 
 /**
  * A close or perfect score, from its last digit landing: the badge slams down
- * and a shine crosses the points, then the bar. A perfect score also flashes,
- * jolts the pad and throws sparks off the end of the bar. Returns its end.
+ * and a shine crosses the points, then the bar. A perfect score also flashes
+ * and jolts the pad, and the surveyor cheers. Returns its end.
  */
 function playFanfare(scope: Scope, stage: Stage, kind: 'max' | 'close', roll: Roll, u: number): number {
   const F = FANFARE;
@@ -1079,9 +1079,8 @@ function playFanfare(scope: Scope, stage: Stage, kind: 'max' | 'close', roll: Ro
       fill: 'none',
     });
     shake(scope, q(pad, '[data-glass]'), t0 + F.flash, u * 2);
-    if (bar) scene?.burst({ x: bar.left + lit - u * 6, y: bar.top, width: u * 6, height: bar.height }, t0 + F.sparks);
-    scene?.react('celebrate', t0 + F.sparks);
-    scene?.flareStars(t0 + F.sparks);
+    scene?.react('celebrate', t0 + F.cheer);
+    scene?.flareStars(t0 + F.cheer);
   } else {
     scene?.react('nod', t0 + F.badge);
   }

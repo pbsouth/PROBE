@@ -492,8 +492,8 @@ export const FANFARE = {
   badge: FRAME * 2,
   /** A shine crosses the points, then the bar. */
   shine: FRAME * 4,
-  /** Perfect: sparks fly off the end of the bar, and the surveyor cheers. */
-  sparks: FRAME * 6,
+  /** Perfect: the stars flare and the surveyor cheers. */
+  cheer: FRAME * 6,
   done: FRAME * 18,
 } as const satisfies Timeline;
 

@@ -576,7 +576,7 @@ describe('jackpot count', () => {
     expect(amount.children).toHaveLength(0);
   });
 
-  it('celebrates a perfect score: badge, flash, jolt, sparks and a cheer, and hands off once they are done', async () => {
+  it('celebrates a perfect score: badge, flash, jolt and a cheer, with no sparks, and hands off once they are done', async () => {
     const s = scoreScene();
     scoreCard(s, '1,000', 'max');
     let handedOff = false;
@@ -585,8 +585,8 @@ describe('jackpot count', () => {
     const badge = runs.find((run) => run.element.hasAttribute('data-score-badge'));
     expect(badge?.options.delay).toBe(landed + FANFARE.badge);
     expect(runs.some((run) => run.element.hasAttribute('data-glass') && run.options.delay === landed + FANFARE.flash)).toBe(true);
-    expect(s.sceneSpies.burst).toHaveBeenCalledWith(expect.anything(), landed + FANFARE.sparks);
-    expect(s.sceneSpies.react).toHaveBeenCalledWith('celebrate', landed + FANFARE.sparks);
+    expect(s.sceneSpies.burst).not.toHaveBeenCalled();
+    expect(s.sceneSpies.react).toHaveBeenCalledWith('celebrate', landed + FANFARE.cheer);
     await vi.advanceTimersByTimeAsync(landed + FANFARE.done - 1);
     expect(handedOff).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
