@@ -1,7 +1,7 @@
 /**
  * The daily round: the seven prompts each local date serves, in the order
  * they are played. Everyone on the same date plays the same seven, and a
- * new round unlocks at local midnight.
+ * new round unlocks at midnight in New York.
  *
  * Lineups live in schedule.json. 20-23 October 2026 were hand-mixed; after
  * that, `npm run tomorrow` picks each next day from the unplayed prompts the

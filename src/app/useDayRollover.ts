@@ -1,5 +1,5 @@
 /**
- * Watches for local midnight. True once the calendar date is no longer
+ * Watches for midnight in New York. True once the calendar date is no longer
  * `today`: the day's round is over and tomorrow's is ready. Background tabs
  * may sleep through a timer, so returning to the page checks again.
  */

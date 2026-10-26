@@ -1,7 +1,8 @@
 /**
- * The daily lineup. Day 1 is the launch date; each new day starts at the
- * player's local midnight. Every calculation goes through local calendar
- * dates rather than 24-hour multiples, so days that are 23 or 25 hours long
+ * The daily lineup. Day 1 is the launch date; each new day starts at midnight
+ * in New York, wherever the player is, so everyone is on the same day at the
+ * same moment. Every calculation goes through New York calendar dates rather
+ * than 24-hour multiples, so days that are 23 or 25 hours long
  * (daylight-saving changes) still count as exactly one day.
  */
 
@@ -15,29 +16,57 @@ export interface LocalDate {
 /** Day 1: the first public probe. */
 export const LAUNCH: LocalDate = { year: 2026, month: 10, day: 20 };
 
+/** The time zone whose midnight starts each day, for every player. */
+export const ZONE = 'America/New_York';
+
 const MS_PER_DAY = 86_400_000;
 
-/** Days between two local calendar dates, ignoring clock time and DST. */
+const zoneParts = new Intl.DateTimeFormat('en-US', {
+  timeZone: ZONE,
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: 'numeric',
+  second: 'numeric',
+});
+
+/** The wall clock in New York at `ms`, read back as if it were UTC. */
+function zoneWallClock(ms: number): number {
+  const part = Object.fromEntries(zoneParts.formatToParts(ms).map((p) => [p.type, Number(p.value)]));
+  return Date.UTC(part.year!, part.month! - 1, part.day!, part.hour!, part.minute!, part.second!) + (ms % 1000 + 1000) % 1000;
+}
+
+/** The instant New York's clock reads `wall` (a wall time written as UTC). */
+function zoneInstant(wall: number): number {
+  const guess = wall - (zoneWallClock(wall) - wall);
+  return wall - (zoneWallClock(guess) - guess);
+}
+
+/** Days between two calendar dates, ignoring clock time and DST. */
 function calendarDaysBetween(from: LocalDate, to: LocalDate): number {
   return Math.round(
     (Date.UTC(to.year, to.month - 1, to.day) - Date.UTC(from.year, from.month - 1, from.day)) / MS_PER_DAY,
   );
 }
 
+/** The New York calendar date at `now`. */
 export function localDate(now: Date): LocalDate {
-  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+  const wall = new Date(zoneWallClock(now.getTime()));
+  return { year: wall.getUTCFullYear(), month: wall.getUTCMonth() + 1, day: wall.getUTCDate() };
 }
 
-/** The local calendar date as "YYYY-MM-DD": the key a day's round, save and scores are filed under. */
+/** The New York calendar date as "YYYY-MM-DD": the key a day's round, save and scores are filed under. */
 export function dateKey(now: Date): string {
   const { year, month, day } = localDate(now);
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
-/** Local noon on the date a key names: a moment safely inside that day. */
+/** Noon in New York on the date a key names: a moment safely inside that day. */
 export function dateFromKey(key: string): Date {
   const [year, month, day] = key.split('-').map(Number) as [number, number, number];
-  return new Date(year, month - 1, day, 12);
+  return new Date(zoneInstant(Date.UTC(year, month - 1, day, 12)));
 }
 
 /** The date key `days` calendar days after `key` (negative goes back). */
@@ -66,10 +95,10 @@ export function todaySlot(now: Date, count: number, launch: LocalDate = LAUNCH):
   return (dayNumber(now, launch) - 1) % count;
 }
 
-/** Milliseconds from `now` until the next local midnight. */
+/** Milliseconds from `now` until the next midnight in New York. */
 export function msUntilMidnight(now: Date): number {
-  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
-  return next.getTime() - now.getTime();
+  const { year, month, day } = localDate(now);
+  return zoneInstant(Date.UTC(year, month - 1, day + 1)) - now.getTime();
 }
 
 /** Time left until the next round, as a clock: "6:04:09", or "0:00:59" in the last minute. */

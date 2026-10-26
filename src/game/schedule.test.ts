@@ -82,6 +82,31 @@ describe('dateKey', () => {
   });
 });
 
+describe('New York time on any device', () => {
+  const inZone = <T,>(tz: string, run: () => T): T => {
+    const was = process.env.TZ;
+    process.env.TZ = tz;
+    try {
+      return run();
+    } finally {
+      process.env.TZ = was;
+    }
+  };
+
+  it.each(['Asia/Tokyo', 'America/Los_Angeles', 'UTC'])('keeps New York\'s date and midnight in %s', (tz) => {
+    inZone(tz, () => {
+      expect(new Date('2026-10-26T03:30:00Z').getTimezoneOffset()).not.toBe(240);
+      // 11:30pm on the 25th in New York, whatever the device's own date.
+      expect(dateKey(new Date('2026-10-26T03:30:00Z'))).toBe('2026-10-25');
+      expect(msUntilMidnight(new Date('2026-10-26T03:30:00Z'))).toBe(0.5 * HOUR);
+      expect(dateKey(new Date('2026-10-26T04:00:00Z'))).toBe('2026-10-26');
+      // Clocks go back on 1 November: that day runs 25 hours.
+      expect(msUntilMidnight(new Date('2026-11-01T04:00:00Z'))).toBe(25 * HOUR);
+      expect(dateKey(dateFromKey('2026-11-01'))).toBe('2026-11-01');
+    });
+  });
+});
+
 describe('dateFromKey', () => {
   it('lands inside the named local day, so it round-trips', () => {
     for (const key of ['2026-10-20', '2026-11-01', '2027-03-14', '2028-02-29']) expect(dateKey(dateFromKey(key))).toBe(key);

@@ -106,7 +106,7 @@ function Row({ row, open, onToggle }: { row: ResultsRow; open: boolean; onToggle
 }
 
 export interface ResultsDockProps {
-  /** Local midnight has passed since the page opened: today's round is waiting. */
+  /** Midnight in New York has passed since the page opened: today's round is waiting. */
   rolled: boolean;
   onShare: () => void;
   onNewDay: () => void;
@@ -137,7 +137,7 @@ export function ResultsDock({ rolled, onShare, onNewDay }: ResultsDockProps) {
   );
 }
 
-/** Hours, minutes and seconds to local midnight, ticking on the second. */
+/** Hours, minutes and seconds to midnight in New York, ticking on the second. */
 function Countdown() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

@@ -89,7 +89,7 @@ export const RANK_ENDING: Readonly<Record<RankEnding, string>> = {
 export const FANFARE_LABEL = { max: 'Max', close: 'Close' } as const;
 
 export const HOW_TO = {
-  lead: 'A visiting alien is surveying Earth. One round a day, seven prompts, the same for everyone. A new round arrives at midnight.',
+  lead: 'A visiting alien is surveying Earth. One round a day, seven prompts, the same for everyone. A new round arrives at midnight Eastern.',
   rules: [
     'Rank prompts: name the top five. Type a guess and probe. 60 seconds.',
     'Anything in the top five drops into its own slot. Anything else is a strike. Three strikes ends the prompt.',
