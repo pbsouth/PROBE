@@ -137,15 +137,15 @@ export const ARRIVAL = {
   padGrow: 3250,
   /** The datapad is in your hands. */
   padLanded: 3700,
-  /** The glass powers on row by row, like a tube warming up. */
+  /** The glass, dark in flight, powers on row by row, like a tube warming up. */
   powerOn: 3700,
-  /** The question starts printing. */
+  /** The title starts printing. */
   question: 4050,
-  /** The five slots slide in from the right, one after another. */
+  /** The pad's rows slide in from the right, one after another. */
   slots: 4400,
-  /** Delay between one slot and the next. */
+  /** Delay between one row and the next. */
   slotStagger: 70,
-  /** Slot 1 is selected and its caret blinks. Arrival is over. */
+  /** The Begin key is live. Arrival is over. */
   done: 5000,
 } as const satisfies Timeline;
 

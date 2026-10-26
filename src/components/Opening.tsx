@@ -31,8 +31,8 @@ export function ReadyGlass({ resumeAt }: { resumeAt?: string }) {
     <div className={readyStyles.ready} data-ready>
       <QuestionHead question={resumeAt ? `Resume at ${resumeAt}` : OPENING.readyTitle} />
       <div className={readyStyles.protocols}>
-        <div><span className={readyStyles.count}>03</span><b>Rank</b><span className={readyStyles.time}>60s</span></div>
-        <div><span className={readyStyles.count}>04</span><b>Estimate</b><span className={readyStyles.time}>30s</span></div>
+        <div data-protocol><span className={readyStyles.count}>03</span><b>Rank</b><span className={readyStyles.time}>60s</span></div>
+        <div data-protocol><span className={readyStyles.count}>04</span><b>Estimate</b><span className={readyStyles.time}>30s</span></div>
       </div>
     </div>
   );

@@ -296,6 +296,9 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
     grow.push({ transform: `translate(${x}px, ${y}px) scale(${s.toFixed(3)})`, opacity: 1 });
   }
   animate(scope, pad, held(grow), { duration: A.padLanded - A.padGrow, delay: A.padGrow });
+  // The glass is dark while the pad is in flight. Its screen comes up under
+  // the cover, so no text shows, vanishes and shows again as it lands.
+  holdBack(scope, q(pad, '[data-screen]'), A.powerOn);
 
   // The glass warms up row by row from the top.
   if (g) {
@@ -326,11 +329,8 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
   typeIn(scope, question, A.question);
   holdBack(scope, q(pad, '[data-question] p'), A.slots);
 
-  // The five slots slide in from the right, one after another.
-  qa(pad, '[data-slot]').forEach((el, i) => {
-    const frames = [6, 4, 2, 1, 0].map((k) => ({ transform: `translateX(${k * 8 * u}px)`, opacity: k === 6 ? 0 : 1 }));
-    animate(scope, el, held(frames), { duration: FRAME * 5, delay: A.slots + i * A.slotStagger });
-  });
+  // The rows slide in from the right, one after another, once the title has printed.
+  qa(pad, '[data-slot], [data-protocol]').forEach((el, i) => slideIn(scope, el, A.slots + i * A.slotStagger, u));
 
   void done(scope, A.done).then(onDone);
   return scope;
