@@ -1253,7 +1253,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 70,
-    question: 'Most common elements in seawater',
+    question: 'Top elements in seawater, by mass',
     qualifier: 'elements, by mass',
     unit: '%',
     category: 'element',
@@ -1396,7 +1396,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 78,
-    question: 'Oldest US universities',
+    question: 'Oldest US universities, by claimed founding',
     qualifier: 'by founding date',
     category: 'university',
     theme: 'history',
