@@ -1904,6 +1904,13 @@ const COMPANIES: LexiconEntry[] = [
   e('Jack in the Box'),
   e('Little Caesars'),
   e("Raising Cane's", 'Raising Canes'),
+  e('State Grid', 'State Grid Corporation of China', 'State Grid of China'),
+  e('Saudi Aramco', 'Aramco'),
+  e('Sinopec', 'China Petrochemical'),
+  e('China National Petroleum', 'CNPC', 'PetroChina'),
+  e('Toyota', 'Toyota Motor'),
+  e('Volkswagen', 'VW'),
+  e('Shell'),
 ];
 
 const COINS: LexiconEntry[] = [
@@ -2208,6 +2215,15 @@ const FOOTBALL_PLAYERS: LexiconEntry[] = [
   e('Walter Payton', 'Payton'),
   e('Tom Brady', 'Brady'),
   e('Peyton Manning'),
+  e('LaDainian Tomlinson', 'Tomlinson', 'LT', 'Ladanian Tomlinson'),
+  e('Marcus Allen'),
+  e('Marshall Faulk', 'Faulk'),
+  e('Barry Sanders'),
+  e('Jim Brown'),
+  e('Adrian Peterson'),
+  e('Derrick Henry'),
+  e('Drew Brees', 'Brees'),
+  e('Brett Favre', 'Favre'),
 ];
 
 const TEAMS: LexiconEntry[] = [
