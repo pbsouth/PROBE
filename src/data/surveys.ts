@@ -3264,4 +3264,21 @@ export const SURVEYS: readonly Survey[] = [
     source: 'KeepTrack, the 10 countries with the most satellites (October 2026): https://keeptrack.space/top-10/10-countries-with-the-most-satellites',
     asOf: '2026',
   },
+  {
+    id: 185,
+    question: 'Restaurant chains by locations worldwide',
+    qualifier: 'by number of locations, 2025',
+    category: 'company',
+    theme: 'everyday',
+    difficulty: 'medium',
+    items: [
+      { name: "McDonald's", aliases: [] },
+      { name: 'Starbucks', aliases: [] },
+      { name: 'Subway', aliases: [] },
+      { name: 'KFC', aliases: [] },
+      { name: "Domino's", aliases: [] },
+    ],
+    source: 'Fortune, Starbucks passes Subway (Technomic, 2023): https://fortune.com/2024/03/18/starbucks-subway-worlds-largest-restaurant-chain/; Yum! Brands 2025 (KFC 33,897); Domino\'s FY2025 10-K (22,142)',
+    asOf: '2025',
+  },
 ];
