@@ -89,6 +89,9 @@ export const AMBIENT = {
   mastBlink: 700,
   /** The three star layers drift one pixel left every so often, far ones slowest. */
   drift: [9000, 4500, 2200] as const,
+  /** The little blue planet turns and drifts on a slow, pixel-stepped orbit. */
+  planetStep: 600,
+  planetFrames: 40,
   /** Quiet time between shooting stars, before a seeded random extra of up to the same again. */
   meteorGap: 11_000,
   /** A shooting star's quickest streak across the sky... */

@@ -130,19 +130,19 @@ describe('scene rendering', () => {
         [
           {
             "height": 384,
-            "pixels": "f72e472759bcec110ebd695248e85c09a958b6424dca25885e298d18a17a6e65",
+            "pixels": "3c879116899f0e68684ca39d5deb0cc5637bcba5a0689e84c66bcfb8493cc974",
             "seed": 0,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "4781b5c7eaf9388755ceabac9101705e49edac0875f5a1241a5185edea3f1bbc",
+            "pixels": "ad838ae81f6b42e390bff746e9e2029e2da4e7693518d3319eff1952910b0a75",
             "seed": 42,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "d1d53d0a91c14ee59ea66b2858b4bbb316da904f9916f4f29e07a188e6f870e5",
+            "pixels": "2d24970277895da01e55c1db66ea51f53e5219539bdf71f9101cc5e0d65522ca",
             "seed": 4294967295,
             "width": 512,
           },
@@ -198,6 +198,110 @@ describe('scene rendering', () => {
     expect(back.drawImage.mock.calls.length).toBeGreaterThan(backUploads);
     expect(front.drawImage).toHaveBeenCalledTimes(frontUploads);
     expect(front.clearRect).toHaveBeenCalledTimes(frontUploads);
+  });
+});
+
+describe('the companion planet', () => {
+  type Pixel = [number, number, number];
+  interface World {
+    companion: { r: number; halo: Pixel[]; frames: Pixel[][] };
+    planet: { x: number; r: number };
+    b32: Uint32Array;
+    W: number;
+    topLimit: number;
+    groundY: number;
+    pad: { x: number };
+    layout: string;
+  }
+
+  let previousStyle: string | null;
+  beforeEach(() => {
+    previousStyle = document.documentElement.getAttribute('style');
+    vi.stubGlobal('innerWidth', 1024);
+    vi.stubGlobal('innerHeight', 768);
+    vi.stubGlobal('devicePixelRatio', 1);
+    document.documentElement.style.setProperty('--px', '2px');
+    for (const [, name, value] of palette.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|rgb\([^;]+\))\s*;/g)) {
+      document.documentElement.style.setProperty(name!, value!);
+    }
+  });
+  afterEach(() => {
+    if (previousStyle === null) document.documentElement.removeAttribute('style');
+    else document.documentElement.setAttribute('style', previousStyle);
+  });
+
+  function placedScene() {
+    const result = makeScene();
+    result.scene.setLayout(new DOMRect(400, 200, 400, 500), new DOMRect(400, 30, 400, 100));
+    result.scene.settle();
+    result.scene.paint();
+    return result;
+  }
+
+  /** Its distinct palette isolates the planet from twinkling stars and ship lights. */
+  function renderedPlanet(scene: Scene) {
+    const world = scene as unknown as World;
+    const colors = new Set([...world.companion.halo, ...world.companion.frames.flat()].map((pixel) => pixel[2]));
+    const pixels: Pixel[] = [];
+    world.b32.forEach((color, i) => {
+      if (colors.has(color)) pixels.push([i % world.W, Math.floor(i / world.W), color]);
+    });
+    expect(pixels.length).toBeGreaterThan(world.companion.r ** 2);
+    const left = Math.min(...pixels.map(([x]) => x));
+    const right = Math.max(...pixels.map(([x]) => x));
+    const top = Math.min(...pixels.map(([, y]) => y));
+    const bottom = Math.max(...pixels.map(([, y]) => y));
+    return { left, right, top, bottom, surface: pixels.map(([x, y, color]) => [x - left, y - top, color]) };
+  }
+
+  it('drifts across the sky while its cloud formations rotate', async () => {
+    const { scene } = placedScene();
+    const initial = renderedPlanet(scene);
+    await vi.advanceTimersByTimeAsync(AMBIENT.planetStep * 5 + FRAME * 2);
+    const later = renderedPlanet(scene);
+    expect([later.left, later.top]).not.toEqual([initial.left, initial.top]);
+    expect(later.surface).not.toEqual(initial.surface);
+  });
+
+  it('holds a fixed planet with reduced motion and lets the scene sleep', async () => {
+    const { scene, back } = placedScene();
+    scene.setReduced(true);
+    await vi.advanceTimersByTimeAsync(100);
+    const initial = renderedPlanet(scene);
+    const uploads = back.drawImage.mock.calls.length;
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(AMBIENT.planetStep * 8);
+    expect(back.drawImage).toHaveBeenCalledTimes(uploads);
+    // An unrelated repaint must also keep the same surface and position.
+    scene.paint();
+    expect(renderedPlanet(scene)).toEqual(initial);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(['desktop', 'mobile'] as const)('keeps its whole orbit in the open %s sky', async (viewport) => {
+    const { scene } = placedScene();
+    if (viewport === 'mobile') {
+      vi.stubGlobal('innerWidth', 390);
+      vi.stubGlobal('innerHeight', 844);
+      vi.stubGlobal('devicePixelRatio', 3);
+      document.documentElement.style.setProperty('--px', '1.6667px');
+      scene.resize();
+      scene.setLayout(new DOMRect(14, 400, 362, 360), new DOMRect(14, 16, 362, 56));
+      scene.paint();
+    }
+    const world = scene as unknown as World;
+    expect(world.layout).toBe(viewport === 'desktop' ? 'side' : 'top');
+    expect(world.companion.r).toBeGreaterThan(0);
+    for (let i = 0; i < 8; i++) {
+      const planet = renderedPlanet(scene);
+      expect(planet.left).toBeGreaterThanOrEqual(0);
+      expect(planet.right).toBeLessThan(world.W);
+      expect(planet.top).toBeGreaterThanOrEqual(world.topLimit + 8);
+      expect(planet.bottom).toBeLessThan(world.groundY);
+      if (viewport === 'desktop') expect(planet.right).toBeLessThan(world.pad.x);
+      else expect(planet.left).toBeGreaterThan(world.planet.x + world.planet.r);
+      await vi.advanceTimersByTimeAsync(AMBIENT.planetStep * AMBIENT.planetFrames / 8);
+    }
   });
 });
 

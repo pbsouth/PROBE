@@ -112,6 +112,7 @@
     planet-*  the ringed giant: four warm bands, a storm, a lit limb and a
               thin halo against the cold sky, its night side, and an icy
               ring in two tones
+    companion-* the smaller blue planet: oceans, cloud bands and a cold lit rim
     alien-*   the surveyor's skin and its shadow
     hill      the near hills in silhouette, and the day's fence or mast
     ridge-*   the far desert range behind them, paler with distance: worn
@@ -133,6 +134,11 @@
   --planet-glow: #3a2c6e;
   --planet-ring: #c3d2ff;
   --planet-ring-dim: #6f78b9;
+  --companion-ocean: #507eac;
+  --companion-cloud: #a4c9d5;
+  --companion-lit: #d4e9e8;
+  --companion-dark: #111c3d;
+  --companion-glow: #263e66;
   --alien-skin: #a6e8c8;
   --alien-shade: #6db59a;
   --hill: #0b0924;

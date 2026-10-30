@@ -3,13 +3,13 @@
  * scale: one world pixel is round(--px x devicePixelRatio) device pixels, so
  * the scene shares the DOM's grid.
  *
- *   back   sky, stars, planet, horizon, saucer, alien      (behind the DOM)
+ *   back   sky, stars, planets, horizon, saucer, alien     (behind the DOM)
  *   front  the scan beam and sparks, which cross the pad   (over the DOM)
  *
  * Both render into a pixel buffer at world resolution and are scaled up with
  * smoothing off. One requestAnimationFrame loop drives everything; it draws
  * only when an animation is live or an ambient loop reaches its next tick,
- * and it stops while the tab is hidden. The starfield, planet and horizon are
+ * and it stops while the tab is hidden. The starfield, planets and horizon are
  * seeded per day, so everyone sees the same landing site.
  */
 import { mulberry32 } from '../game/random';
@@ -200,6 +200,16 @@ interface Planet {
   front: Pixel[];
 }
 
+interface CompanionPlanet {
+  x: number;
+  y: number;
+  r: number;
+  phase: number;
+  halo: Pixel[];
+  /** Surface rotation is baked at layout time; ambient ticks only copy pixels. */
+  frames: Pixel[][];
+}
+
 interface Meteor {
   t0: number;
   dur: number;
@@ -276,6 +286,7 @@ export class Scene {
 
   private stars: Star[] = [];
   private planet: Planet = { x: 0, y: 0, r: 0, back: [], body: [], front: [] };
+  private companion: CompanionPlanet = { x: 0, y: 0, r: 0, phase: 0, halo: [], frames: [] };
   private hills: number[] = [];
   /** The far range behind the hills: worn peaks, and a mesa or two. */
   private ridge: number[] = [];
@@ -391,6 +402,7 @@ export class Scene {
       'void-0', 'void-1', 'void-2', 'void-3', 'pad-edge', 'pad-lo', 'pad', 'pad-hi', 'pad-hi-2', 'ink-faint', 'ink-dim',
       'ink', 'ink-bright', 'phos', 'phos-soft', 'scan', 'scan-soft', 'warn', 'ok', 'rare', 'planet-lit', 'planet-1',
       'planet-2', 'planet-3', 'planet-4', 'planet-storm', 'planet-dark', 'planet-glow', 'planet-ring', 'planet-ring-dim',
+      'companion-ocean', 'companion-cloud', 'companion-lit', 'companion-dark', 'companion-glow',
       'alien-skin', 'alien-shade', 'hill', 'ridge', 'ridge-hi', 'dirt', 'dirt-hi', 'cactus', 'cactus-hi', 'bloom',
       'scrub',
     ];
@@ -522,7 +534,7 @@ export class Scene {
     return { x: (this.saucer.x + EMITTER.x) * this.cssPer, y: (this.saucer.restY + EMITTER.y) * this.cssPer };
   }
 
-  /** Seeds the sky, planet and horizon for today, and places the cast around the pad. */
+  /** Seeds the sky, planets and horizon for today, and places the cast around the pad. */
   private buildWorld(): void {
     const { W, H } = this;
     const rand = mulberry32(this.seed * 2654435761);
@@ -582,6 +594,7 @@ export class Scene {
     // sky, the planet hides whole rather than leaving a sliver above the pad.
     const py = Math.round(this.topLimit + Math.ceil(r * 1.1) + PLANET_CLEARANCE + rand() * Math.max(0, skyH * 0.5 - r * 2));
     this.planet = { x: px, y: py, r, ...this.planetPixels(r, rand) };
+    this.companion = this.buildCompanion();
 
     // Hills: two seeded waves; then a prop on some days.
     const f1 = 0.05 + rand() * 0.05;
@@ -694,6 +707,69 @@ export class Scene {
     return { back, body, front };
   }
 
+  /** A smaller, ringless world across the sky from the warm giant. */
+  private buildCompanion(): CompanionPlanet {
+    // Its own seed keeps the established landscape and giant exactly where they were.
+    const rand = mulberry32(this.seed ^ 0x6c8e9cf5);
+    const driftX = 4;
+    const driftY = 2;
+    const room = this.layout === 'side' ? this.pad.x : this.W * 0.34;
+    const skyH = Math.max(0, this.groundY - this.topLimit - PLANET_CLEARANCE * 2);
+    const r = Math.max(0, Math.min(14, Math.floor(this.planet.r * 0.55), Math.floor(room / 4), Math.floor(skyH / 4)));
+    const margin = r + driftX + 2;
+    const x = Math.round(Math.max(margin, Math.min(this.W - margin,
+      this.layout === 'side' ? room * (0.44 + rand() * 0.12) : this.W * (0.72 + rand() * 0.04),
+    )));
+    const top = this.topLimit + PLANET_CLEARANCE + r + driftY + 2;
+    const bottom = this.groundY - r - driftY - 10;
+    const y = Math.round(Math.max(top, Math.min(bottom, this.planet.y - this.planet.r * 0.45)));
+    const phase = Math.floor(rand() * AMBIENT.planetFrames);
+    const halo: Pixel[] = [];
+    const frames: Pixel[][] = [];
+    if (r < 3 || top > bottom || room < margin * 2) return { x, y, r: 0, phase, halo, frames };
+
+    const ocean = this.col('companion-ocean');
+    const cloud = this.col('companion-cloud');
+    const lit = this.col('companion-lit');
+    const dark = this.col('companion-dark');
+    const ramp = (base: RGBA) => [mix(base, dark, 0.85), mix(base, dark, 0.5), base, mix(base, lit, 0.4)];
+    const oceans = ramp(ocean);
+    const clouds = ramp(cloud);
+    const weather = rand() * Math.PI * 2;
+    const surface: Array<{ dx: number; dy: number; longitude: number; latitude: number; level: number; rim: boolean }> = [];
+    for (let dy = -r - 1; dy <= r + 1; dy++) {
+      for (let dx = -r - 1; dx <= r + 1; dx++) {
+        const d = Math.hypot(dx, dy);
+        const nx = dx / r;
+        const ny = dy / r;
+        if (d > r) {
+          if (d <= r + 1 && nx * -0.6 + ny * -0.45 > 0.2) halo.push([dx, dy, this.col('companion-glow')]);
+          continue;
+        }
+        const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+        const light = nx * -0.6 + ny * -0.45 + nz * 0.66;
+        surface.push({
+          dx, dy,
+          longitude: Math.atan2(nx, nz),
+          latitude: Math.asin(ny),
+          level: Math.round(clamp01(light * (0.6 + 0.4 * nz) + 0.1) * 3),
+          rim: d > r - 1 && light > 0.45,
+        });
+      }
+    }
+    for (let frame = 0; frame < AMBIENT.planetFrames; frame++) {
+      const turn = (frame / AMBIENT.planetFrames) * Math.PI * 2;
+      frames.push(surface.map(({ dx, dy, longitude, latitude, level, rim }): Pixel => {
+        const lon = longitude + turn;
+        // Wrapped longitude makes cloud formations roll naturally around the shaded globe.
+        const band = latitude * 7 + Math.sin(lon * 2 + weather) * 0.8;
+        const cloudy = Math.sin(band) + Math.cos(lon * 3 - latitude * 2 + weather) * 0.45 > 0.5;
+        return [dx, dy, rim ? lit : (cloudy ? clouds : oceans)[level] as RGBA];
+      }));
+    }
+    return { x, y, r, phase, halo, frames };
+  }
+
   /* --------------------------------------------------------------- timing */
 
   private at(delay: number, dur: number, step: (p: number) => void): void {
@@ -779,6 +855,7 @@ export class Scene {
     if (this.reaction) pending.push(Math.max(1, this.reaction.until - now));
     if (!this.reduced) {
       const periods: number[] = [AMBIENT.twinkle, AMBIENT.breath, ...AMBIENT.drift];
+      if (this.companion.r) periods.push(AMBIENT.planetStep);
       const rimStep = this.rimPeriod();
       if (rimStep) periods.push(rimStep);
       if (this.prop === 'mast') periods.push(AMBIENT.mastBlink);
@@ -888,6 +965,7 @@ export class Scene {
       rimStep ? Math.floor(now / rimStep) : 0,
       Math.floor(now / AMBIENT.twinkle),
       Math.floor(now / AMBIENT.breath),
+      this.companion.r ? Math.floor(now / AMBIENT.planetStep) : 0,
       this.prop === 'mast' ? Math.floor(now / AMBIENT.mastBlink) : 0,
       ...AMBIENT.drift.map((d) => Math.floor(now / d)),
     ].join(',');
@@ -1405,6 +1483,7 @@ export class Scene {
     if (hasFront || this.frontVisible) f32.fill(0);
 
     this.drawStars(now);
+    this.drawCompanion(now);
     this.drawPlanet();
     this.drawFlyby(now);
     this.drawMeteor(now);
@@ -1541,6 +1620,21 @@ export class Scene {
         const py = y + dy + rise;
         if (py >= this.groundY - (this.skyline[x + dx] ?? 0)) continue;
         this.set(this.b32, x + dx, py, c);
+      }
+    }
+  }
+
+  private drawCompanion(now: number): void {
+    const planet = this.companion;
+    if (!planet.r || this.planetRise >= 1) return;
+    const frame = ((this.reduced ? 0 : Math.floor(now / AMBIENT.planetStep)) + planet.phase) % AMBIENT.planetFrames;
+    const angle = (frame / AMBIENT.planetFrames) * Math.PI * 2;
+    const x = planet.x + (this.reduced ? 0 : Math.round(Math.cos(angle) * 4));
+    const y = planet.y + (this.reduced ? 0 : Math.round(Math.sin(angle) * 2)) + Math.round(this.planetRise * 14);
+    for (const layer of [planet.halo, planet.frames[frame] ?? []]) {
+      for (const [dx, dy, color] of layer) {
+        if (y + dy >= this.groundY - (this.skyline[x + dx] ?? 0)) continue;
+        this.set(this.b32, x + dx, y + dy, color);
       }
     }
   }
