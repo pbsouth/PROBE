@@ -193,6 +193,12 @@
 }
 
 /* Lets /dev/kit (and anything else) pin a subtree to one unit for review. */
+[data-px='1.5'] {
+  --px: 1.5px;
+}
+[data-px='1.6667'] {
+  --px: 1.6667px;
+}
 [data-px='2'] {
   --px: 2px;
 }

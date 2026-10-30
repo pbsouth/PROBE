@@ -45,6 +45,17 @@
   .liveMark[data-unit='2'] {
     display: none;
   }
+  .liveMark[data-unit='1.5'] {
+    display: inline;
+  }
+}
+@media (max-width: 599px) and (min-resolution: 2.5dppx), (max-width: 599px) and (-webkit-min-device-pixel-ratio: 2.5) {
+  .liveMark[data-unit='1.5'] {
+    display: none;
+  }
+  .liveMark[data-unit='1.6667'] {
+    display: inline;
+  }
 }
 @media (min-width: 600px) and (min-height: 940px) {
   .liveMark[data-unit='2'] {
@@ -124,6 +135,19 @@
 .panelSample {
   width: calc(var(--px) * 40);
   height: calc(var(--px) * 20);
+}
+
+/* The reveal's tag hangs below the slider's box. */
+.sliderSample {
+  margin-bottom: calc(var(--px) * 16);
+}
+
+/* The real plate, held on the sheet: fixed and timed out in the game. */
+.toastSample [role='status'] {
+  position: static;
+}
+.toastSample [data-toast] {
+  animation: none;
 }
 
 .lampGrid {

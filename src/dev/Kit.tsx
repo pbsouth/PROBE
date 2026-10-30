@@ -1,19 +1,29 @@
 import { useState, type ReactNode } from 'react';
+import { SHARE_TOAST } from '../app/shareResult';
 import { ScoreDistribution } from '../components/ScoreDistribution';
+import { Toast } from '../components/Toast';
 import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
 import { Lamp, type LampState, type LampTone } from '../ui/Lamp';
 import { Panel, type PanelTone } from '../ui/Panel';
 import { PixelIcon, PixelText } from '../ui/PixelArt';
+import { Slider, type SliderReveal } from '../ui/Slider';
 import { Stamp } from '../ui/Stamp';
 import { ICONS, type IconName } from '../ui/icons';
 import styles from './Kit.module.css';
 
-const UNITS = [2, 3, 4] as const;
+const UNITS = [1.5, 1.6667, 2, 3, 4] as const;
 const PANEL_TONES: PanelTone[] = ['raised', 'casing', 'sunken', 'plate'];
 const LAMP_TONES: LampTone[] = ['phos', 'scan', 'warn', 'ok', 'rare'];
 const LAMP_STATES: LampState[] = ['lit', 'dim', 'dead'];
 const FORCED = ['idle', 'hover', 'focus', 'pressed'] as const;
+const SLIDER_FORCED = ['idle', 'hover', 'focus', 'active'] as const;
+const SLIDER_MARKS = [0.2, 0.4, 0.6, 0.8];
+const REVEALS: Array<[string, SliderReveal]> = [
+  ['reveal near', { at: 0.42, label: '8,849', near: true }],
+  ['reveal far', { at: 0.8, label: '1,104,300', near: false }],
+];
+const TOASTS = [SHARE_TOAST.copied, SHARE_TOAST.failed].filter((message) => message !== null);
 const SWATCHES = [
   'void-0', 'void-1', 'void-2', 'void-3',
   'pad-edge', 'pad-lo', 'pad', 'pad-hi', 'pad-hi-2', 'pad-hi-3',
@@ -22,8 +32,10 @@ const SWATCHES = [
   'phos', 'phos-soft', 'scan', 'scan-soft', 'warn', 'warn-soft', 'ok', 'ok-soft', 'rare', 'rare-soft',
 ];
 
+const ignore = () => {};
+
 /** A review fixture for the chart's drawing only; the game shows recorded rounds. */
-const SAMPLE_COUNTS = { 400: 2, 1250: 5, 1900: 9, 2350: 14, 2800: 21, 3300: 17, 3700: 12, 4100: 8, 4650: 4, 5200: 2, 6900: 1 };
+export const SAMPLE_COUNTS = { 400: 2, 1250: 5, 1900: 9, 2350: 14, 2800: 21, 3300: 17, 3700: 12, 4100: 8, 4650: 4, 5200: 2, 6900: 1 };
 
 /** Dev-only review sheet: every primitive, in every state, at every unit. */
 export function Kit() {
@@ -68,7 +80,7 @@ export function Kit() {
             ))}
           </Group>
 
-          {(['pad', 'phos'] as const).map((tone) => (
+          {(['pad', 'phos', 'warn'] as const).map((tone) => (
             <Group key={tone} title={`Button ${tone}`}>
               {FORCED.map((state) => (
                 <Sample key={state} label={state} force={state}>
@@ -78,6 +90,16 @@ export function Kit() {
               <Sample label="disabled">
                 <Button tone={tone} disabled>
                   Probe #3
+                </Button>
+              </Sample>
+              <Sample label="small">
+                <Button tone={tone} small>
+                  Skip
+                </Button>
+              </Sample>
+              <Sample label="small disabled">
+                <Button tone={tone} small disabled>
+                  Skip
                 </Button>
               </Sample>
             </Group>
@@ -93,6 +115,11 @@ export function Kit() {
             ))}
             <Sample label="pressed" force="pressed">
               <Button icon aria-label="help">
+                <PixelIcon name="help" />
+              </Button>
+            </Sample>
+            <Sample label="disabled">
+              <Button icon disabled aria-label="help">
                 <PixelIcon name="help" />
               </Button>
             </Sample>
@@ -114,6 +141,25 @@ export function Kit() {
             <Sample label="live: type here" wide>
               <Field label="Live" value={live} onChange={(e) => setLive(e.target.value)} placeholder="Caret test" />
             </Sample>
+            <Sample label="with icon" wide>
+              <Field label="With icon" icon={<PixelIcon name="search" />} placeholder="Type a guess" />
+            </Sample>
+          </Group>
+
+          <Group title="Slider">
+            {SLIDER_FORCED.map((state) => (
+              <Sample key={state} label={state} wide force={state}>
+                <Slider value={0.3} onChange={ignore} label={state} valueText="30" marks={SLIDER_MARKS} />
+              </Sample>
+            ))}
+            <Sample label="disabled" wide>
+              <Slider value={0.3} onChange={ignore} label="disabled" valueText="30" marks={SLIDER_MARKS} disabled />
+            </Sample>
+            {REVEALS.map(([label, reveal]) => (
+              <Sample key={label} label={label} wide>
+                <Slider value={0.3} onChange={ignore} label={label} valueText="30" marks={SLIDER_MARKS} reveal={reveal} disabled className={styles.sliderSample} />
+              </Sample>
+            ))}
           </Group>
 
           <Group title="Lamp">
@@ -126,6 +172,9 @@ export function Kit() {
                   ))}
                   {LAMP_STATES.map((state) => (
                     <Lamp key={`sm-${state}`} tone={tone} state={state} size="sm" />
+                  ))}
+                  {LAMP_STATES.map((state) => (
+                    <Lamp key={`lg-${state}`} tone={tone} state={state} size="lg" />
                   ))}
                 </div>
               ))}
@@ -154,6 +203,16 @@ export function Kit() {
             <Sample label="outcome x2" wide>
               <Stamp text={"Survey\nabandoned"} tone="ink" angle={-7} size={2} />
             </Sample>
+          </Group>
+
+          <Group title="Toast">
+            {TOASTS.map((message, seq) => (
+              <Sample key={message} label={message}>
+                <span className={styles.toastSample}>
+                  <Toast toast={{ seq, message }} onDone={ignore} />
+                </span>
+              </Sample>
+            ))}
           </Group>
 
           <Group title="Score chart">
