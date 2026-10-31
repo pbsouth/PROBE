@@ -1138,9 +1138,7 @@ export function playScore(stage: Stage): Promise<void> {
   const roll = revealScore(scope, stage.pad, T.points, true);
   typeIn(scope, q(stage.pad, '[data-score-total]'), T.total);
   qa(stage.pad, '[data-score] [data-result-row]').forEach((el, i) => {
-    const at = T.rows + i * T.rowStagger;
-    holdBack(scope, el, at);
-    slam(scope, q(el, 'canvas'), at + FRAME * 2);
+    holdBack(scope, el, T.rows + i * T.rowStagger);
   });
   const fanfare = card?.dataset.fanfare;
   const end = roll && (fanfare === 'max' || fanfare === 'close') ? playFanfare(scope, stage, fanfare, roll, u) : 0;
