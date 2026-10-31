@@ -30,6 +30,11 @@
   inherits: false;
   initial-value: transparent;
 }
+@property --lip {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
 @property --edge {
   syntax: '<color>';
   inherits: false;

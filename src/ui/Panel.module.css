@@ -24,7 +24,8 @@
   background: var(--screen);
   --tl: var(--screen-lo);
   --br: var(--screen-hi);
-  --edge: var(--pad-lo);
+  --lip: var(--screen-lip);
+  --edge: var(--pad-edge);
 }
 
 /* A flat recessed plate for printed labels. */

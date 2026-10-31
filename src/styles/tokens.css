@@ -47,7 +47,9 @@
 
   --screen-lo: #020309;
   --screen: #080d1a;
-  --screen-hi: #18213a;
+  --screen-hi: #2a3556;
+  /* The lit lip under the glass's top bevel: --ink-faint at 40%. */
+  --screen-lip: rgb(59 54 102 / 0.4);
   /* Hover on the glass, and the lit bevel of a slot lifted off it. */
   --screen-hover: #0e1527;
   --screen-raise: #2c3a5e;
