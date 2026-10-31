@@ -56,6 +56,11 @@ export function estimateHint(refused: number): HintView {
 
 export const KIND_LABEL = { rank: 'Rank', estimate: 'Estimate' } as const;
 
+/** The stamp on the finished round: the share text's own header. */
+export function resultsStamp(day: number): string {
+  return `PROBE #${day}`;
+}
+
 /** A power of ten on the estimate slider's scale, short enough to print under its tick. */
 export function decadeLabel(value: number): string {
   if (value >= 1e9) return `${value / 1e9}B`;

@@ -1,10 +1,23 @@
+/* The round's tier: its total, and the stamp that files it. */
 .results {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  --tier: var(--ok);
+}
+
+.results[data-results-tier='ink'] { --tier: var(--ink); }
+.results[data-results-tier='rare'] { --tier: var(--rare); }
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--px) * 2) calc(var(--px) * 4);
+  margin-bottom: calc(var(--px) * 2);
 }
 
 .title {
-  margin-bottom: calc(var(--px) * 2);
   font-family: var(--font-text);
   font-size: var(--fs-title);
   line-height: var(--lh-title);
@@ -235,7 +248,7 @@
   composes: readout from '../ui/type.module.css';
   font-size: var(--fs-display);
   line-height: var(--lh-display);
-  color: var(--ok);
+  color: var(--tier);
 }
 
 .totalMax {

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Dialog } from '../app/reducer';
-import type { ResultsRow, RoundResultsView } from '../app/selectors';
+import { resultsTier, type ResultsRow, type RoundResultsView } from '../app/selectors';
 import { Datapad } from '../components/Datapad';
 import { Header } from '../components/Header';
 import { HowToPlay } from '../components/HowToPlay';
@@ -33,7 +33,8 @@ const rows: ResultsRow[] = dailyPrompts('2026-10-20').map((prompt, index) => {
       truth: formatNumber(answer), unit, closeness: closeness(guess, answer) },
   };
 });
-const view: RoundResultsView = { rows, total: rows.reduce((sum, row) => sum + row.points, 0), max: ROUND_MAX };
+const total = rows.reduce((sum, row) => sum + row.points, 0);
+const view: RoundResultsView = { rows, total, max: ROUND_MAX, stamp: 'PROBE #1', tier: resultsTier(total) };
 
 /** An isolated local preview of the production results and Stripe tip link. */
 export function TippingPreview() {

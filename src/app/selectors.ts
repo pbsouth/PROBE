@@ -17,7 +17,8 @@ import {
 } from '../game/round';
 import type { RankEnding } from '../game/round';
 import { MAX_STRIKES, type Rank } from '../game/types';
-import { estimateHint, KIND_LABEL, RANK_ENDING, RANK_HINT, rankHint, type HintView } from './copy';
+import { SALUTE_ABOVE } from '../motion/tokens';
+import { estimateHint, KIND_LABEL, RANK_ENDING, RANK_HINT, rankHint, resultsStamp, type HintView } from './copy';
 import { currentPrompt, type AppState } from './reducer';
 
 export type { HintTone, HintView } from './copy';
@@ -317,10 +318,23 @@ export interface ResultsRow {
   readonly detail: ResultDetail;
 }
 
+export type ResultsTier = 'ink' | 'ok' | 'rare';
+
+/** A round from this total up reads as banked rather than plain. */
+const RESULTS_OK_FROM = 2500;
+
+export function resultsTier(total: number): ResultsTier {
+  if (total > SALUTE_ABOVE) return 'rare';
+  return total >= RESULTS_OK_FROM ? 'ok' : 'ink';
+}
+
 export interface RoundResultsView {
   readonly rows: readonly ResultsRow[];
   readonly total: number;
   readonly max: number;
+  /** Printed on the stamp that files the round. */
+  readonly stamp: string;
+  readonly tier: ResultsTier;
 }
 
 export function selectRoundResults(state: AppState): RoundResultsView {
@@ -356,5 +370,6 @@ export function selectRoundResults(state: AppState): RoundResultsView {
     };
   });
 
-  return { rows, total: roundTotal(state.results), max: ROUND_MAX };
+  const total = roundTotal(state.results);
+  return { rows, total, max: ROUND_MAX, stamp: resultsStamp(state.day), tier: resultsTier(total) };
 }

@@ -500,13 +500,19 @@ export const SCORE = {
 
 /** The round results arriving. From their first frame. */
 export const RESULTS = {
-  /** The seven rows come up in the order they were played. */
+  /** The seven rows are filed, in the order they were played. */
   rows: 0,
-  rowStagger: 70,
-  /** The total prints. */
-  total: 180,
-  /** The score and result rows have settled. */
-  done: 900,
+  rowStagger: FRAME * 2,
+  /** The total rolls in once the last row is down. */
+  total: FRAME * 18,
+  /** The chart rises beneath them. */
+  chart: FRAME * 34,
+  /** The stamp comes down on the round. */
+  stamp: FRAME * 36,
+  /** A strong round: a shine crosses the bar. */
+  shine: FRAME * 38,
+  /** The score, the rows and the chart have settled. */
+  done: FRAME * 50,
 } as const satisfies Timeline;
 
 /** A score card's points rolling in like an odometer. From the points printing (SCORE.points). */

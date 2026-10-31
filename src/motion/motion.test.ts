@@ -484,7 +484,7 @@ describe('score reveal', () => {
 });
 
 describe('score count', () => {
-  it('rolls the round total up to exactly what was rendered, and restores it however it ends', async () => {
+  it('rolls the round total in like an odometer, and restores what was rendered however it ends', async () => {
     const s = stage();
     s.pad.innerHTML = `
       <div data-results>
@@ -493,23 +493,18 @@ describe('score count', () => {
       </div>`;
     const amount = s.pad.querySelector<HTMLElement>('[data-score-amount]')!;
     const result = playResults(s);
-    expect(amount.textContent).toBe('0');
-    const seen: number[] = [];
-    for (let t = 0; t < RESULTS.total + DURATION.count + FRAME; t += FRAME) {
-      await vi.advanceTimersByTimeAsync(FRAME);
-      seen.push(Number(amount.textContent!.replace(/\D/g, '')));
-    }
-    expect(amount.textContent).toBe('6,420');
-    expect(seen.some((v) => v > 0 && v < 6420)).toBe(true);
-    for (let i = 1; i < seen.length; i++) expect(seen[i]!).toBeGreaterThanOrEqual(seen[i - 1]!);
-    expect(amount.style.minWidth).toBe('');
+    // The digits ride in cells of their own while React's text node stands empty.
+    expect(amount.firstChild?.textContent).toBe('');
+    expect(amount.children).toHaveLength(5);
     await vi.advanceTimersByTimeAsync(RESULTS.done);
     await result;
+    expect(amount.textContent).toBe('6,420');
+    expect(amount.children).toHaveLength(0);
 
     void playResults(s);
-    expect(amount.textContent).toBe('0');
     finishAll('handoff');
     expect(amount.textContent).toBe('6,420');
+    expect(amount.children).toHaveLength(0);
   });
 
   it('fills the round bar from its total before this prompt', () => {

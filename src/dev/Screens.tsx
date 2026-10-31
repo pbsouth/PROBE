@@ -2,7 +2,7 @@ import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'r
 import { RANK_ENDING } from '../app/copy';
 import type { Dialog } from '../app/reducer';
 import type { ResultsRow, RoundResultsView, ScoreCardView } from '../app/selectors';
-import { fanfareFor, scoreTier } from '../app/selectors';
+import { fanfareFor, resultsTier, scoreTier } from '../app/selectors';
 import { Datapad } from '../components/Datapad';
 import { HowToPlay } from '../components/HowToPlay';
 import { OpeningDialog, ReadyDock, ReadyGlass } from '../components/Opening';
@@ -116,7 +116,8 @@ function resultRows(points: readonly number[]): ResultsRow[] {
 
 function resultsView(points: readonly number[]): RoundResultsView {
   const rows = resultRows(points);
-  return { rows, total: rows.reduce((sum, row) => sum + row.points, 0), max: ROUND_MAX };
+  const total = rows.reduce((sum, row) => sum + row.points, 0);
+  return { rows, total, max: ROUND_MAX, stamp: 'PROBE #1', tier: resultsTier(total) };
 }
 
 /** Scores fall on the prompt's kind, so each list follows the lineup's order. */

@@ -130,6 +130,12 @@
   fill: var(--ink-dim);
 }
 
+/* Held back until the results sequence reaches them. */
+.root[data-held] .bars,
+.root[data-held] .you {
+  visibility: hidden;
+}
+
 .root[data-animate] .bars {
   animation: grow var(--motion-chart, 528ms) steps(16, end) both;
 }

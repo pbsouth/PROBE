@@ -4,14 +4,18 @@ import type { ResultsRow, RoundResultsView } from '../app/selectors';
 import { formatCountdown, msUntilMidnight } from '../game/schedule';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
+import { Stamp } from '../ui/Stamp';
 import styles from './RoundResults.module.css';
 
 /** The whole round, in the order played: each prompt's points, opening to its detail; then the total. */
 export function RoundResults({ view, distribution }: { view: RoundResultsView; distribution?: ReactNode }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
-    <div className={styles.results} data-results>
-      <h2 className={styles.title}>Round results</h2>
+    <div className={styles.results} data-results data-results-tier={view.tier}>
+      <div className={styles.head}>
+        <h2 className={styles.title}>Round results</h2>
+        <Stamp text={view.stamp} tone={view.tier} size={2} angle={-3} data-results-stamp />
+      </div>
       <p className={styles.total} data-results-total>
         <span className={styles.totalLabel}>Total</span>
         <span className={styles.totalValue} data-score-amount>{view.total.toLocaleString('en-US')}</span>
@@ -27,15 +31,15 @@ export function RoundResults({ view, distribution }: { view: RoundResultsView; d
       >
         <span data-score-progress style={{ transform: `scaleX(${view.total / view.max})` }} />
       </div>
-      {distribution && <div className={styles.distribution}>
-        <h3 className={styles.distributionTitle}>Score distribution</h3>
-        {distribution}
-      </div>}
       <ol className={styles.rows}>
         {view.rows.map((row) => (
           <Row key={row.index} row={row} open={open === row.index} onToggle={() => setOpen(open === row.index ? null : row.index)} />
         ))}
       </ol>
+      {distribution && <div className={styles.distribution}>
+        <h3 className={styles.distributionTitle}>Score distribution</h3>
+        {distribution}
+      </div>}
     </div>
   );
 }
@@ -54,7 +58,7 @@ function Row({ row, open, onToggle }: { row: ResultsRow; open: boolean; onToggle
         <span className={styles.number}>{row.index + 1}</span>
         <span className={styles.kind}>{row.kind}</span>
         <span className={styles.question}>{row.question}</span>
-        <span className={styles.points}>{row.points.toLocaleString('en-US')}</span>
+        <span className={styles.points} data-result-value>{row.points.toLocaleString('en-US')}</span>
         <span className={cx(styles.chevron, open && styles.chevronOpen)} aria-hidden="true" />
       </button>
       {open && (

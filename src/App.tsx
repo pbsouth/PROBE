@@ -187,7 +187,7 @@ export function App() {
     glass = <ReadyGlass {...(resuming ? { resumeAt: `${state.index + 1} / ${ROUND_SIZE}` } : {})} />;
     dock = <ReadyDock enabled={state.phase === 'ready'} resuming={resuming} onBegin={() => dispatch({ type: 'begin' })} />;
   } else if (state.phase === 'results') {
-    glass = <RoundResults view={selectRoundResults(state)} distribution={<ScoreDistribution scores={shared.scores} mine={shared.mine} onRetry={shared.retry} />} />;
+    glass = <RoundResults view={selectRoundResults(state)} distribution={<ScoreDistribution scores={shared.scores} mine={shared.mine} onRetry={shared.retry} animate={false} />} />;
     dock = <ResultsDock rolled={rolled} onShare={() => void onShare()} onNewDay={() => window.location.reload()} />;
   } else if ((state.phase === 'score' || state.phase === 'finish') && card) {
     glass = <ScoreCard view={card} />;

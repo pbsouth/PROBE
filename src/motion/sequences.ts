@@ -1108,6 +1108,25 @@ function rollDigits(scope: Scope, el: HTMLElement | null, at: number, u: number,
   return { cells, landed: last + FRAME * 2 };
 }
 
+/** A bright stripe crosses the lit part of the score's bar. */
+function shineBar(scope: Scope, stage: Stage, delay: number, u: number): void {
+  const progress = q(stage.pad, '[data-score-progress]');
+  const bar = progress?.parentElement?.getBoundingClientRect();
+  const lit = bar ? bar.width * Number(progress?.style.transform.match(/scaleX\(([\d.]+)\)/)?.[1] ?? 1) : 0;
+  if (!bar || lit <= u * 2) return;
+  const stripe = document.createElement('div');
+  stripe.className = 'fx-box';
+  Object.assign(stripe.style, { left: `${bar.left}px`, top: `${bar.top}px`, width: `${u * 2}px`, height: `${bar.height}px`, background: token('--ink-bright'), opacity: '0' });
+  stage.fx.append(stripe);
+  onEnd(scope, () => stripe.remove());
+  const n = 6;
+  const frames = Array.from({ length: n + 1 }, (_, i) => ({
+    transform: `translateX(${Math.round(((lit - u * 2) * i) / n / u) * u}px)`,
+    opacity: i < n ? 1 : 0,
+  }));
+  animate(scope, stripe, held(frames), { duration: FRAME * n, delay, fill: 'forwards' });
+}
+
 /**
  * A close or perfect score, from its last digit landing: the badge slams down
  * and a shine crosses the points, then the bar. A perfect score also flashes
@@ -1123,22 +1142,7 @@ function playFanfare(scope: Scope, stage: Stage, kind: 'max' | 'close', roll: Ro
   roll.cells.forEach((cell, i) =>
     animate(scope, cell, [{ color: bright }, { color: bright }], { duration: FRAME * 2, delay: t0 + F.shine + i * FRAME, easing: EASE.step, fill: 'none' }),
   );
-  const progress = q(pad, '[data-score-progress]');
-  const bar = progress?.parentElement?.getBoundingClientRect();
-  const lit = bar ? bar.width * Number(progress?.style.transform.match(/scaleX\(([\d.]+)\)/)?.[1] ?? 1) : 0;
-  if (bar && lit > u * 2) {
-    const stripe = document.createElement('div');
-    stripe.className = 'fx-box';
-    Object.assign(stripe.style, { left: `${bar.left}px`, top: `${bar.top}px`, width: `${u * 2}px`, height: `${bar.height}px`, background: bright, opacity: '0' });
-    stage.fx.append(stripe);
-    onEnd(scope, () => stripe.remove());
-    const n = 6;
-    const frames = Array.from({ length: n + 1 }, (_, i) => ({
-      transform: `translateX(${Math.round(((lit - u * 2) * i) / n / u) * u}px)`,
-      opacity: i < n ? 1 : 0,
-    }));
-    animate(scope, stripe, held(frames), { duration: FRAME * n, delay: t0 + F.shine + roll.cells.length * FRAME, fill: 'forwards' });
-  }
+  shineBar(scope, stage, t0 + F.shine + roll.cells.length * FRAME, u);
 
   if (kind === 'max') {
     const top = token('--rare');
@@ -1161,7 +1165,7 @@ function playFanfare(scope: Scope, stage: Stage, kind: 'max' | 'close', roll: Ro
 function revealScore(scope: Scope, root: ParentNode, at: number, roll = false): Roll | null {
   const amount = q(root, '[data-score-amount]');
   const u = unitOf();
-  const rolled = roll ? rollDigits(scope, amount, at, u, token(q(root, '[data-score-tier="max"]') ? '--rare-hi' : '--ok-hi')) : null;
+  const rolled = roll ? rollDigits(scope, amount, at, u, token(q(root, '[data-score-tier="max"], [data-results-tier="rare"]') ? '--rare-hi' : '--ok-hi')) : null;
   if (!roll) countUp(scope, amount, at);
   animate(scope, amount, held([
     { transform: `translateY(${u * 5}px)`, opacity: 0 },
@@ -1232,10 +1236,29 @@ export function playResults(stage: Stage): Promise<void> {
     return done(scope, REDUCED.RESULTS);
   }
   const u = unitOf();
-  qa(stage.pad, '[data-results] [data-result-row]').forEach((el, i) => slideIn(scope, el, RESULTS.rows + i * RESULTS.rowStagger, u));
-  holdBack(scope, q(stage.pad, '[data-results-total]'), RESULTS.total);
-  revealScore(scope, stage.pad, RESULTS.total);
-  return done(scope, RESULTS.done);
+  const T = RESULTS;
+  // One by one the rows are filed, each printing its points as it lands.
+  qa(stage.pad, '[data-results] [data-result-row]').forEach((el, i) => {
+    const at = T.rows + i * T.rowStagger;
+    slideIn(scope, el, at, u);
+    typeIn(scope, q(el, '[data-result-value]'), at + FRAME * 3);
+  });
+  holdBack(scope, q(stage.pad, '[data-results-total]'), T.total);
+  revealScore(scope, stage.pad, T.total, true);
+  const chart = q(stage.pad, '[data-chart]');
+  if (chart) {
+    chart.dataset.held = '';
+    const rise = () => {
+      delete chart.dataset.held;
+      chart.dataset.animate = '';
+    };
+    after(scope, T.chart, rise);
+    onEnd(scope, () => delete chart.dataset.held);
+  }
+  slam(scope, q(stage.pad, '[data-results-stamp]'), T.stamp);
+  stage.scene?.brighten(T.stamp, 0.6);
+  if (results?.dataset.resultsTier === 'rare') shineBar(scope, stage, T.shine, u);
+  return done(scope, T.done);
 }
 
 /** Which function stages each timeline. The motion test runs every one with motion reduced. */

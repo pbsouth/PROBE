@@ -174,6 +174,7 @@ export function ScoreDistribution({ scores, mine, onRetry, animate = true }: Sco
       aria-describedby={message ? id : undefined}
       aria-busy={scores.status === 'loading'}
       data-loading={scores.status === 'loading' ? '' : undefined}
+      data-chart
       data-animate={animate ? '' : undefined}
     >
       <dl className={styles.figures}>
