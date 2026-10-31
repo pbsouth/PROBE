@@ -7,7 +7,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  height: calc(var(--px) * 22);
+  height: var(--key-h);
   padding: 0 calc(var(--px) * 4);
   background: var(--screen);
   cursor: text;
@@ -60,7 +60,7 @@
 /* Spans cap height plus descenders, so it reads as a cursor rather than an I-beam. */
 .caret {
   position: absolute;
-  top: calc(var(--px) * 6);
+  top: calc((var(--key-h) - var(--px) * 10) / 2);
   left: 0;
   width: var(--px);
   height: calc(var(--px) * 12);
@@ -73,7 +73,7 @@
   display: flex;
   flex: none;
   align-self: flex-start;
-  margin-top: calc(var(--px) * 8);
+  margin-top: calc((var(--key-h) - var(--px) * 6) / 2);
   margin-right: calc(var(--px) * 4);
   color: var(--ink-dim);
 }
@@ -98,7 +98,7 @@
   composes: label from './type.module.css';
   position: absolute;
   /* explicit, not centred: centring a 9-unit line in 18 units would land on a half unit */
-  top: calc(var(--px) * 6);
+  top: calc((var(--key-h) - var(--px) * 10) / 2);
   left: calc(var(--px) * 4);
 }
 

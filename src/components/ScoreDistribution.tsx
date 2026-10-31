@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import type { ScoresState } from '../app/useRoundScores';
 import { histogram, standing, totalRounds, type Counts } from '../game/distribution';
 import { ROUND_MAX } from '../game/round';
@@ -78,6 +78,7 @@ function Histogram({ counts, mine }: { counts: Counts | null; mine: number | nul
 function Plot({ cols, unit, counts, mine }: { cols: number; unit: number; counts: Counts | null; mine: number | null }) {
   const bins = counts ? histogram(counts) : [];
   const max = Math.max(1, ...bins.map((bin) => bin.count));
+  const slots = Array.from({ length: BINS }, (_, i) => bins[i] ?? null);
   const left = 0;
   const right = cols;
   const edge = (i: number) => left + Math.round((i * (right - left)) / BINS);
@@ -96,26 +97,30 @@ function Plot({ cols, unit, counts, mine }: { cols: number; unit: number; counts
     >
       <path className={styles.guide} d={`M${left} ${guideY + 0.5}H${right}`} />
       <g className={styles.bars} style={{ transformOrigin: `0 ${BASE}px` }}>
-        {bins.map((bin, i) => {
-          if (bin.count === 0) return null;
-          const height = Math.max(2, Math.round((bin.count / max) * (BASE - TOP)));
+        {slots.map((bin, i) => {
           const x = edge(i) + 1;
           const width = edge(i + 1) - edge(i) - 2;
+          // No rounds yet, or none in this range: a one-unit stub on the axis.
+          if (!bin || bin.count === 0) return <rect key={i} className={styles.stub} x={x} y={BASE - 1} width={width} height={1} />;
+          const height = Math.max(2, Math.round((bin.count / max) * (BASE - TOP)));
           const isYou = mine !== null && mine >= bin.from && mine <= bin.to;
           // Inset half a unit, so the one-unit outline covers whole units rather than straddling them.
           return (
-            <rect
-              key={bin.from}
-              className={isYou ? styles.yourBar : styles.bar}
-              x={x + 0.5}
-              y={BASE - height + 0.5}
-              width={width - 1}
-              height={height - 1}
-            />
+            <Fragment key={bin.from}>
+              {isYou && <rect className={styles.glow} x={x - 1} y={BASE - height - 1} width={width + 2} height={height + 1} />}
+              <rect
+                className={isYou ? styles.yourBar : styles.bar}
+                x={x + 0.5}
+                y={BASE - height + 0.5}
+                width={width - 1}
+                height={height - 1}
+              />
+            </Fragment>
           );
         })}
       </g>
       <rect className={styles.axis} x={left} y={BASE} width={right - left} height={1} />
+      {!counts && <rect className={styles.seek} x={left} y={BASE} width={3} height={1} style={{ '--travel': `${right - left - 3}px` } as CSSProperties} />}
       {youX !== null && (
         <g className={styles.you}>
           <path className={styles.marker} d={`M${youX + 0.5} ${TOP - 3}V${BASE + 3}`} />
@@ -181,8 +186,8 @@ export function ScoreDistribution({ scores, mine, onRetry, animate = true }: Sco
       </dl>
       {message && (
         <div className={styles.status}>
-          <p id={id} className={styles.caption} role="status">{message}</p>
-          {scores.status === 'error' && onRetry && <Button small onClick={onRetry}>Retry</Button>}
+          <p id={id} className={scores.status === 'error' ? `${styles.caption} ${styles.failed}` : styles.caption} role="status">{message}</p>
+          {scores.status === 'error' && onRetry && <Button small tone="warn" onClick={onRetry}>Retry</Button>}
         </div>
       )}
       <Histogram counts={counts} mine={mine} />

@@ -43,23 +43,31 @@
   display: grid;
   grid-template-columns: calc(var(--px) * 7) minmax(0, 1fr) auto calc(var(--px) * 7);
   grid-template-areas:
-    'num kind points chevron'
-    '. question question chevron';
+    'question question question chevron'
+    'num kind points chevron';
   align-items: start;
   gap: calc(var(--px) * 2) calc(var(--px) * 3);
   width: 100%;
-  padding: calc(var(--px) * 4) calc(var(--px) * 3);
+  padding: calc(var(--px) * 3) calc(var(--px) * 4) calc(var(--px) * 4);
+  background: var(--screen-hover);
   text-align: left;
   color: var(--ink);
   letter-spacing: var(--track-ui);
+  --tl: var(--screen-raise);
+  --br: var(--screen-lo);
   transition: background-color var(--motion-hover, 99ms) steps(3, end), color var(--motion-hover, 99ms) steps(3, end);
 }
 
 @media (hover: hover) {
   .row:hover {
-    background: var(--screen-hover);
+    background: var(--screen-hi);
     color: var(--phos);
   }
+}
+
+.row:active {
+  --tl: var(--screen-lo);
+  --br: var(--screen-raise);
 }
 
 .open {
@@ -88,6 +96,10 @@
 .question {
   grid-area: question;
   min-width: 0;
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  letter-spacing: 0;
   color: var(--ink-bright);
   overflow-wrap: anywhere;
 }
@@ -152,8 +164,19 @@
 
 .pairs td {
   padding: calc(var(--px) * 2) calc(var(--px) * 3) calc(var(--px) * 2) 0;
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  letter-spacing: 0;
   vertical-align: top;
   overflow-wrap: anywhere;
+}
+
+/* A true item's figure, small under its name. */
+.value {
+  composes: label from '../ui/type.module.css';
+  display: block;
+  text-transform: none;
 }
 
 .pairs td:first-child,
@@ -180,6 +203,13 @@
 .factLabel {
   composes: label from '../ui/type.module.css';
   white-space: nowrap;
+}
+
+.facts dd {
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  letter-spacing: 0;
 }
 
 .facts dd {
@@ -243,9 +273,17 @@
   composes: label from '../ui/type.module.css';
 }
 
+/* A clock readout on a small plate, so it stops competing with the total. */
 .countdown {
+  composes: box from '../ui/pixel.module.css';
   composes: readout from '../ui/type.module.css';
+  justify-self: start;
+  padding: var(--px) calc(var(--px) * 3);
+  background: var(--screen);
   color: var(--phos);
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
+  --edge: var(--pad-edge);
 }
 
 .keys {

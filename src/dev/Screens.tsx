@@ -98,7 +98,7 @@ function resultRows(points: readonly number[]): ResultsRow[] {
       const found = scored / 200;
       return {
         index, kind: 'Rank', question: prompt.survey.question, points: scored,
-        detail: { kind: 'rank', pairs: prompt.survey.items.map((item, i) => ({ rank: (i + 1) as Rank, yours: i < found ? item.name : null, truth: item.name })) },
+        detail: { kind: 'rank', pairs: prompt.survey.items.map((item, i) => ({ rank: (i + 1) as Rank, yours: i < found ? item.name : null, truth: item.name, value: item.value ?? null })) },
       };
     }
     const { answer, question, unit } = prompt.estimate;

@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { UI_MOTION } from '../motion/tokens';
 import { cx } from './cx';
 import { PixelIcon } from './PixelArt';
+import type { IconName } from './icons';
 import styles from './Button.module.css';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -10,10 +11,13 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: boolean;
   /** Compact key for secondary actions on the casing. */
   small?: boolean;
+  /** The glyph after the label. The acting key points forward unless it says otherwise. */
+  glyph?: IconName;
   children?: ReactNode;
 }
 
-export function Button({ tone = 'pad', icon = false, small = false, type = 'button', className, children, onPointerDown, ...rest }: ButtonProps) {
+export function Button({ tone = 'pad', icon = false, small = false, glyph, type = 'button', className, children, onPointerDown, ...rest }: ButtonProps) {
+  const shown = glyph ?? (tone === 'phos' && !icon ? 'forward' : undefined);
   return (
     <button
       type={type}
@@ -25,7 +29,7 @@ export function Button({ tone = 'pad', icon = false, small = false, type = 'butt
       }}
       {...rest}
     >
-      <span className={styles.content}>{children}{tone === 'phos' && !icon && <PixelIcon name="forward" className={styles.arrow} />}</span>
+      <span className={styles.content}>{children}{shown && <PixelIcon name={shown} className={styles.arrow} />}</span>
     </button>
   );
 }

@@ -278,7 +278,7 @@ export function selectScoreCard(state: AppState): ScoreCardView | null {
 /* --------------------------------------------------------- round results */
 
 export type ResultDetail =
-  | { readonly kind: 'rank'; readonly pairs: ReadonlyArray<{ readonly rank: Rank; readonly yours: string | null; readonly truth: string }> }
+  | { readonly kind: 'rank'; readonly pairs: ReadonlyArray<{ readonly rank: Rank; readonly yours: string | null; readonly truth: string; readonly value: string | null }> }
   | {
       readonly kind: 'estimate';
       readonly guess: string;
@@ -314,7 +314,7 @@ export function selectRoundResults(state: AppState): RoundResultsView {
         points: result.points,
         detail: {
           kind: 'rank',
-          pairs: spec.survey.items.map((item, i) => ({ rank: (i + 1) as Rank, yours: result.slots[i] ?? null, truth: item.name })),
+          pairs: spec.survey.items.map((item, i) => ({ rank: (i + 1) as Rank, yours: result.slots[i] ?? null, truth: item.name, value: item.value ?? null })),
         },
       };
     }

@@ -43,7 +43,7 @@
 }
 
 .root[data-loading] .figure dd {
-  color: var(--ink-dim);
+  color: var(--scan-soft);
 }
 
 .status {
@@ -57,6 +57,10 @@
 .caption {
   min-height: var(--lh-ui);
   color: var(--ink-dim);
+}
+
+.failed {
+  color: var(--warn);
 }
 
 /* Reserves the chart's height before it is measured, so nothing below it moves. */
@@ -83,6 +87,21 @@
 
 .axis {
   fill: var(--ink-faint);
+}
+
+.stub {
+  fill: var(--ink-faint);
+}
+
+/* A hard-edged band of light round the player's own bar. */
+.glow {
+  fill: var(--phos-glow);
+}
+
+/* While the scores load, a caret sweeps the axis. */
+.seek {
+  fill: var(--scan);
+  animation: seek var(--motion-chart, 528ms) steps(16, end) infinite;
 }
 
 .bar {
@@ -119,9 +138,14 @@
   animation: appear var(--motion-enter, 198ms) steps(6, end) var(--motion-mark, 363ms) both;
 }
 
+/* Sixteen frames, four units a frame: the bars rise from the axis in whole units. */
 @keyframes grow {
-  from { transform: scaleY(0); opacity: 0; }
-  to { transform: scaleY(1); opacity: 1; }
+  from { clip-path: inset(72px 0 13px 0) view-box; }
+  to { clip-path: inset(8px 0 13px 0) view-box; }
+}
+
+@keyframes seek {
+  to { transform: translateX(var(--travel)); }
 }
 
 @keyframes appear {
@@ -131,7 +155,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .root[data-animate] .bars,
-  .root[data-animate] .you {
+  .root[data-animate] .you,
+  .seek {
     animation: none;
   }
 }

@@ -168,7 +168,7 @@ describe('round results', () => {
     expect(view.rows).toHaveLength(7);
     expect(view.rows[0]).toMatchObject({ kind: 'Estimate', points: 1000, detail: { kind: 'estimate', guess: '88', truth: '88', closeness: 'Exact' } });
     expect(view.rows[1]).toMatchObject({ kind: 'Rank', points: 400 });
-    expect(view.rows[1]?.detail.kind === 'rank' && view.rows[1].detail.pairs[0]).toEqual({ rank: 1, yours: 'Nile', truth: 'Nile' });
+    expect(view.rows[1]?.detail.kind === 'rank' && view.rows[1].detail.pairs[0]).toEqual({ rank: 1, yours: 'Nile', truth: 'Nile', value: '4,132' });
     expect(view.total).toBe(1400);
     expect(view.max).toBe(7000);
   });

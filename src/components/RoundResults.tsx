@@ -73,7 +73,10 @@ function Row({ row, open, onToggle }: { row: ResultsRow; open: boolean; onToggle
                   <tr key={p.rank} className={p.yours ? styles.hit : undefined}>
                     <td>{p.rank}</td>
                     <td>{p.yours ?? '--'}</td>
-                    <td>{p.truth}</td>
+                    <td>
+                      {p.truth}
+                      {p.value && <span className={styles.value}>{p.value}</span>}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -124,7 +127,7 @@ export function ResultsDock({ rolled, onShare, onNewDay }: ResultsDockProps) {
         <Countdown />
       )}
       <div className={styles.keys}>
-        <Button tone={rolled ? undefined : 'phos'} onClick={onShare} data-share>
+        <Button tone={rolled ? undefined : 'phos'} glyph="share" onClick={onShare} data-share>
           {NEXT_DAY.share}
         </Button>
         {rolled && (

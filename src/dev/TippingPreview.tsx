@@ -21,7 +21,7 @@ const rows: ResultsRow[] = dailyPrompts('2026-10-20').map((prompt, index) => {
     return {
       index, kind: 'Rank', question: prompt.survey.question, points: 600,
       detail: { kind: 'rank', pairs: prompt.survey.items.map((item, i) => ({
-        rank: (i + 1) as Rank, yours: i < 3 ? item.name : null, truth: item.name,
+        rank: (i + 1) as Rank, yours: i < 3 ? item.name : null, truth: item.name, value: item.value ?? null,
       })) },
     };
   }

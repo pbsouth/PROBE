@@ -16,7 +16,7 @@
   line-height: var(--lh-ui);
   letter-spacing: var(--track-ui);
   white-space: nowrap;
-  min-height: calc(var(--px) * 22);
+  min-height: var(--key-h);
   transition: background-color var(--motion-hover, 99ms) steps(3, end), color var(--motion-hover, 99ms) steps(3, end);
   --edge: var(--pad-edge);
   --tl: var(--lit);
@@ -85,7 +85,7 @@
 
 /* Square key for a single pixel icon: an odd 15-unit box, so odd icons centre on whole units. */
 .icon {
-  min-width: calc(var(--px) * 22);
+  min-width: var(--key-h);
   padding: calc(var(--px) * 4) calc(var(--px) * 3) calc(var(--px) * 3) calc(var(--px) * 4);
 }
 

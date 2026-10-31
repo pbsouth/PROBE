@@ -244,6 +244,8 @@
   --lh-display: calc(var(--px) * 28);
 
   --gutter: calc(var(--px) * 4);
+  /* How tall a key and a field stand. */
+  --key-h: calc(var(--px) * 22);
   /*
     A wider display gives the question and answers room to breathe:
     384 px at the phone unit, 576 px on a laptop, 768 px on a large display.
@@ -258,5 +260,10 @@
 
 /* On a phone the finer unit buys smaller type, not a narrower display: it still spans the screen. */
 @media (max-width: 599px) {
-  :root { --col-max: calc(var(--px) * 256); }
+  :root {
+    --col-max: calc(var(--px) * 256);
+    /* A finer unit needs more of them under a thumb. */
+    --gutter: calc(var(--px) * 6);
+    --key-h: calc(var(--px) * 26);
+  }
 }

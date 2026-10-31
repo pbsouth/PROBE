@@ -36,7 +36,7 @@
 }
 
 .tipLink {
-  min-height: calc(var(--px) * 22);
+  min-height: var(--key-h);
   text-decoration: none;
 }
 
