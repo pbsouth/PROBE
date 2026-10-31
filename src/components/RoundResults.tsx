@@ -7,7 +7,7 @@ import { cx } from '../ui/cx';
 import { Stamp } from '../ui/Stamp';
 import styles from './RoundResults.module.css';
 
-/** The whole round, in the order played: each prompt's points, opening to its detail; then the total. */
+/** The total and where it stands; then the whole round, in the order played: each prompt's points, opening to its detail. */
 export function RoundResults({ view, distribution }: { view: RoundResultsView; distribution?: ReactNode }) {
   const [open, setOpen] = useState<number | null>(null);
   return (
@@ -31,15 +31,15 @@ export function RoundResults({ view, distribution }: { view: RoundResultsView; d
       >
         <span data-score-progress style={{ transform: `scaleX(${view.total / view.max})` }} />
       </div>
+      {distribution && <div className={styles.distribution}>
+        <h3 className={styles.distributionTitle}>Score distribution</h3>
+        {distribution}
+      </div>}
       <ol className={styles.rows}>
         {view.rows.map((row) => (
           <Row key={row.index} row={row} open={open === row.index} onToggle={() => setOpen(open === row.index ? null : row.index)} />
         ))}
       </ol>
-      {distribution && <div className={styles.distribution}>
-        <h3 className={styles.distributionTitle}>Score distribution</h3>
-        {distribution}
-      </div>}
     </div>
   );
 }

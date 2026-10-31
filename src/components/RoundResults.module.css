@@ -43,7 +43,6 @@
 .rows {
   display: grid;
   gap: calc(var(--px) * 2);
-  margin-bottom: calc(var(--px) * 5);
 }
 
 .item {
@@ -260,7 +259,8 @@
 .distribution {
   display: grid;
   gap: calc(var(--px) * 5);
-  padding-block: calc(var(--px) * 6);
+  margin-bottom: calc(var(--px) * 5);
+  padding-bottom: calc(var(--px) * 6);
   border-bottom: var(--px) solid var(--ink-faint);
 }
 

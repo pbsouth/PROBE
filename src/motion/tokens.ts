@@ -509,7 +509,7 @@ export const RESULTS = {
   rowStagger: FRAME * 2,
   /** The total rolls in once the last row is down. */
   total: FRAME * 18,
-  /** The chart rises beneath them. */
+  /** The chart rises under the total. */
   chart: FRAME * 34,
   /** The stamp comes down on the round. */
   stamp: FRAME * 36,
