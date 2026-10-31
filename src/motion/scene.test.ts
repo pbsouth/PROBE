@@ -130,19 +130,19 @@ describe('scene rendering', () => {
         [
           {
             "height": 384,
-            "pixels": "65be0e758dc41a7624f23be9eec27e0bc47e4a467df6cbd7c819ce70bb83a92c",
+            "pixels": "91c17dcbd4a64bde78bc5e724384feb62728f5c98ad3af780dd2d09685f845ca",
             "seed": 0,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "5b373841bda8c141b548fea2b52eef4f1587e5f3ee26b9a173efafb2f27d3d6c",
+            "pixels": "8933d856c0a10433bb473d77a85ae4229bb08ad0a461bb27617dad8f4e86a88b",
             "seed": 42,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "2de6d50834bc4ad9ba904b4d7d8c824fe7dcce02bcdcdaff33ba93c5c15cc72e",
+            "pixels": "b360d40bc91d1dc0cbef62fea8e4566afa1647b188ba79290de5002553d92629",
             "seed": 4294967295,
             "width": 512,
           },

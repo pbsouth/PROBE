@@ -105,7 +105,7 @@ const GROUND_SHARE = 0.36;
  * a wide screen has), and how far below it the soil takes to ease into the dark
  * on a tall one.
  */
-const FIELD = { far: 0.27, near: 0.45, rows: 12, fade: 90, fadeShort: 48 } as const;
+const FIELD = { far: 0.27, near: 0.45, rows: 12, fadeShort: 48 } as const;
 
 /** How far to the side the saucer starts its swoop down, in world pixels. */
 const SWOOP = 40;
@@ -2147,9 +2147,11 @@ export class Scene {
     // into the dark, so the landing site stays the focus.
     const night = rgb(this.col('void-3'));
     const soil = rgb(this.col('dirt'));
-    const dark = rgb(mix(this.col('void-0'), this.col('dirt'), 0.16));
+    // A wide screen's floor runs all the way down into the dark, reaching it at the bottom edge.
     const short = this.layout === 'top';
-    const fall = (y: number) => clamp01((y - groundY - FIELD.rows) / (short ? FIELD.fadeShort : FIELD.fade));
+    const dark = rgb(mix(this.col('void-0'), this.col('dirt'), short ? 0.16 : 0.03));
+    const fade = short ? FIELD.fadeShort : Math.max(1, H - groundY - FIELD.rows);
+    const fall = (y: number) => clamp01((y - groundY - FIELD.rows) / fade);
     const lip = mix(this.col('void-3'), this.col('dirt-hi'), 0.4);
     for (let x = 0; x < W; x++) {
       const h = this.hills[x] ?? 0;
@@ -2228,8 +2230,8 @@ export class Scene {
   }
 
   /**
-   * The near plane of a wide screen, in silhouette: a dune along the bottom edge,
-   * two or three large stones and one tall saguaro, all clear of the cast and the pad.
+   * The near plane of a wide screen, in silhouette: two or three large stones and
+   * one tall saguaro, all clear of the cast and the pad, standing in the floor's dark.
    */
   private bakeForeground(saucerX: number, alienX: number): void {
     const { W, H, groundY } = this;
@@ -2237,17 +2239,6 @@ export class Scene {
     const rand = mulberry32(this.seed * 1597 + 11);
     const hill = this.col('hill');
     const rim = mix(hill, this.col('ridge-hi'), 0.5);
-    const put = (x: number, y: number, c: RGBA) => {
-      if (x >= 0 && y >= 0 && x < W && y < H) this.sky[y * W + x] = c;
-    };
-    const p1 = rand() * 6.28;
-    const p2 = rand() * 6.28;
-    const dune = (x: number) => Math.round(4 + 2 * Math.sin(x * 0.021 + p1) + Math.sin(x * 0.07 + p2));
-    for (let x = 0; x < W; x++) {
-      const top = H - dune(x);
-      for (let y = top + 1; y < H; y++) put(x, y, hill);
-      put(x, top, x % 2 ? rim : hill);
-    }
     const clear = [
       [Math.min(saucerX, alienX), Math.max(saucerX + SAUCER_W, alienX + ALIEN_W)],
       [this.pad.x, this.pad.x + this.pad.w],
@@ -2278,7 +2269,7 @@ export class Scene {
     for (let i = 2 + Math.floor(rand() * 2); i > 0; i--) {
       const stone = NEAR_STONES[i % NEAR_STONES.length] as Sprite;
       const x = spot(stone[0]?.length ?? 0);
-      if (x !== null) this.blit(this.sky, stone, x, H - dune(x) - stone.length + 2, { h: rim, r: hill }, false);
+      if (x !== null) this.blit(this.sky, stone, x, H - stone.length, { h: rim, r: hill }, false);
     }
   }
 
