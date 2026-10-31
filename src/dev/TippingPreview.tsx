@@ -64,7 +64,7 @@ export function TippingPreview() {
             progress={{ current: ROUND_SIZE, total: ROUND_SIZE, complete: true }}
             onHowTo={() => setDialog('howto')} onStats={() => setDialog('stats')} onTip={() => setDialog('tip')} />
           <main className={styles.main}>
-            <Datapad ref={padRef} lamps={['dim', 'dim', 'dim']} screenKey="tipping-preview"
+            <Datapad ref={padRef} live={false} screenKey="tipping-preview"
               glass={<RoundResults view={view} />}
               dock={<Button disabled aria-label="Example results cannot be shared">Share result</Button>} />
           </main>

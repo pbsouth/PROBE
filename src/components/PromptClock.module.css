@@ -1,15 +1,49 @@
+/* A window of glass beside the bank, its digits over a bar one row high. */
 .clock {
-  composes: label from '../ui/type.module.css';
+  composes: box from '../ui/pixel.module.css';
+  position: relative;
   display: inline-flex;
-  gap: calc(var(--px) * 3);
-  margin-left: auto;
+  flex: none;
+  justify-content: center;
+  width: calc(var(--px) * 43);
+  padding: var(--px) calc(var(--px) * 3);
+  background: var(--screen);
+  color: var(--phos);
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
+  --edge: var(--pad-edge);
 }
 
 .digits {
-  color: var(--phos);
+  composes: readout from '../ui/type.module.css';
+}
+
+/* Printed but not started. */
+.armed {
+  color: var(--ink-dim);
 }
 
 /* The last five seconds, in the warning colour. */
-.urgent .digits {
+.urgent {
   color: var(--warn);
+}
+
+/* Twelve cells for a minute, six for half of one, always the same 35 units across. */
+.bar {
+  position: absolute;
+  right: calc(var(--px) * 4);
+  bottom: calc(var(--px) * 1);
+  left: calc(var(--px) * 4);
+  display: flex;
+  gap: var(--px);
+  height: var(--px);
+}
+
+.bar i {
+  flex: 1;
+  background: var(--ink-faint);
+}
+
+.bar .lit {
+  background: currentColor;
 }

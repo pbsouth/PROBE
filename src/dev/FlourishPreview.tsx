@@ -244,8 +244,7 @@ export function FlourishPreview() {
           <main className={app.main}>
             <Datapad
               ref={padRef}
-              lamps={['lit', 'dim', 'lit']}
-              meta={take ? take.flourish.label : 'Flourishes'}
+              live
               screenKey={`${shown}:${screen}`}
               glass={glass}
               dock={dock}

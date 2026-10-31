@@ -175,6 +175,9 @@ export function App() {
   const estimate = selectEstimate(state);
   const card = selectScoreCard(state);
   const hint = selectHint(state);
+  // The result is recorded as the ending starts: the bank holds its old figure until the reveal lands.
+  const bankShown = state.phase === 'ending' ? header.total - (state.results[state.index]?.points ?? 0) : header.total;
+  const clocked = state.phase === 'intro' || live || state.phase === 'ending';
   const hintSeq = isRank ? (state.last?.seq ?? 0) : state.refused;
 
   let glass: ReactNode = null;
@@ -243,17 +246,16 @@ export function App() {
           <main className={state.phase === 'welcome' ? `${styles.main} ${styles.waiting}` : styles.main}>
             <Datapad
               ref={padRef}
-              lamps={live ? ['lit', 'dim', 'lit'] : ['dim', 'dim', 'dim']}
-              meta={state.phase === 'score' || state.phase === 'results' || cinematic ? undefined : `${header.total.toLocaleString('en-US')} pts`}
+              live={live}
+              bank={state.phase === 'score' || state.phase === 'results' || cinematic ? undefined : { shown: bankShown, to: header.total }}
+              clock={clocked ? <PromptClock seconds={seconds} total={secondsFor(spec.kind)} live={live} armed={state.phase === 'intro'} /> : undefined}
               screenKey={opening ? 'ready' : state.phase === 'results' ? 'results' : `${state.index}:${state.phase === 'score' || cinematic ? 'score' : 'prompt'}`}
               glass={glass}
               dock={dock}
             />
           </main>
 
-          <footer className={styles.footer}>
-            {live && <PromptClock seconds={seconds} live />}
-          </footer>
+          <footer className={styles.footer} />
         </div>
         {cinematic && <EndingFrame onSkip={() => dispatch({ type: 'finishDone' })} />}
       </div>

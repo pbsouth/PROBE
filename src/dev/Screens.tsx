@@ -156,14 +156,14 @@ export function Screens() {
 
           <Group title="Ready">
             <Screen label="ready">
-              <Datapad lamps={['dim', 'dim', 'dim']} meta="0 pts" glass={<ReadyGlass />} dock={<ReadyDock enabled onBegin={NOTHING} />} />
+              <Datapad live={false} bank={{ shown: 0, to: 0 }} glass={<ReadyGlass />} dock={<ReadyDock enabled onBegin={NOTHING} />} />
             </Screen>
           </Group>
 
           <Group title="Score card">
             {CARDS.map(([label, view]) => (
               <Screen key={label} label={label}>
-                <Datapad lamps={['dim', 'dim', 'dim']} glass={<ScoreCard view={view} />} dock={<ScoreDock last={false} onContinue={NOTHING} />} />
+                <Datapad live={false} glass={<ScoreCard view={view} />} dock={<ScoreDock last={false} onContinue={NOTHING} />} />
               </Screen>
             ))}
           </Group>
@@ -172,7 +172,7 @@ export function Screens() {
             {RESULTS.map(([label, view]) => (
               <Screen key={label} label={`${label}: ${view.total}`}>
                 <Datapad
-                  lamps={['dim', 'dim', 'dim']}
+                  live={false}
                   glass={<RoundResults view={view} distribution={<ScoreDistribution scores={{ status: 'ready', counts: SAMPLE_COUNTS }} mine={view.total} animate={false} />} />}
                   dock={<ResultsDock rolled={false} onShare={NOTHING} onNewDay={NOTHING} />}
                 />

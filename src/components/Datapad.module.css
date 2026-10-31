@@ -38,37 +38,50 @@
   pointer-events: none;
 }
 
+/* The bezel: a plate across the casing, holding the survey's name, its two readouts and the lamps. */
 .strip {
-  composes: label from '../ui/type.module.css';
   display: flex;
   align-items: center;
   gap: calc(var(--px) * 4);
   min-width: 0;
-  color: var(--ink);
+  padding: calc(var(--px) * 2);
   white-space: nowrap;
 }
 
 .title {
+  composes: labelBright from '../ui/type.module.css';
+  flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: var(--ink-bright);
 }
 
-.meta + .lamps {
-  margin-left: 0;
-}
-
-.meta {
+/* A small window of glass in the plate: the running total. */
+.bank {
+  composes: box from '../ui/pixel.module.css';
+  display: inline-flex;
   flex: none;
-  margin-left: auto;
+  align-items: baseline;
+  gap: calc(var(--px) * 2);
+  padding: var(--px) calc(var(--px) * 3);
+  background: var(--screen);
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
+  --edge: var(--pad-edge);
+}
+
+.total {
+  composes: readout from '../ui/type.module.css';
   color: var(--ok);
+}
+
+.unit {
+  composes: label from '../ui/type.module.css';
 }
 
 .lamps {
   display: flex;
   flex: none;
-  gap: calc(var(--px) * 3);
-  margin-left: auto;
+  gap: calc(var(--px) * 2);
   /* room for the lamp outlines */
   padding: 0 var(--px);
 }
@@ -123,12 +136,22 @@
 
 /* Keyboard up: the casing slims down to the glass and its controls. */
 :global(html[data-keyboard]) .pad {
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: calc(var(--px) * 3);
   padding: calc(var(--px) * 4);
 }
 
-:global(html[data-keyboard]) .strip,
+/* A phone player still needs the clock: the bezel slims to that one readout. */
+:global(html[data-keyboard]) .strip {
+  justify-content: flex-end;
+  padding: 0;
+  background: none;
+  --edge: transparent;
+}
+
+:global(html[data-keyboard]) .title,
+:global(html[data-keyboard]) .bank,
+:global(html[data-keyboard]) .lamps,
 :global(html[data-keyboard]) .hardware,
 :global(html[data-keyboard]) .pad::after {
   display: none;

@@ -157,6 +157,12 @@ function lampDies(scope: Scope, lamp: Element | null, delay: number): void {
   animate(scope, lamp, held(frames), { duration: DURATION.flicker, delay });
 }
 
+/** The strip's scan lamp stays lit while a beam is verifying something. */
+function scanLamp(scope: Scope, pad: HTMLElement, delay: number, duration: number): void {
+  const lit: Keyframe = { backgroundColor: token('--scan'), '--ring': token('--scan-glow') } as Keyframe;
+  animate(scope, q(pad, '[data-pad-lamp="scan"]'), [lit, lit], { duration, delay, easing: EASE.step, fill: 'none' });
+}
+
 /** Text offsets, including the end of the line, snapped to the pixel grid. */
 function letterOffsets(text: string, font: string, u: number, spacing = 0): number[] {
   const chars = [...text];
@@ -409,6 +415,7 @@ export function playLock(stage: Stage, { rank, typed, name, next, flourish = nul
   holdBack(scope, nameEl, T.landed);
   if (r) {
     stage.scene?.beamAt('sweep', r.getBoundingClientRect(), T.beamOn, T.beamOff - T.beamOn);
+    scanLamp(scope, stage.pad, T.beamOn, T.beamOff - T.beamOn);
     const fill = q(r, '[data-slot-fill]');
     animate(scope, fill, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], {
       duration: T.landed - T.sweep,
@@ -469,6 +476,7 @@ export function playFullScan(stage: Stage): Promise<void> {
   const g = q(pad, '[data-glass]')?.getBoundingClientRect();
   if (g) {
     scene?.beamAt('wide', g, T.beamOn, T.beamOff + FRAME * 4 - T.beamOn);
+    scanLamp(scope, stage.pad, T.beamOn, T.beamOff + FRAME * 4 - T.beamOn);
     // A lit line with a short band of the beam's light trailing above it.
     const band = u * 6;
     const line = document.createElement('div');
@@ -847,6 +855,7 @@ export function playEstimate(stage: Stage, { flourish = null, count = null }: Es
     fill: 'none',
   });
   shake(scope, q(pad, '[data-glass]'), E.stamp + FRAME * 3, u);
+  countBank(scope, pad, E.total);
   const rest = rollAnswer(scope, stage, count, u);
   const near = pin ? pin.dataset.sliderPin === 'near' : flourish?.mood !== 'miss';
   if (near) {
@@ -942,6 +951,20 @@ function rollAnswer(scope: Scope, stage: Stage, count: ((t: number) => string) |
   after(scope, E.land, land);
   onEnd(scope, land);
   return rest;
+}
+
+/** The strip's bank climbs to the new total. The phase change after this ending unmounts what it leaves. */
+function countBank(scope: Scope, pad: HTMLElement, delay: number): void {
+  const el = q(pad, '[data-pad-total]');
+  const digits = el?.firstChild;
+  if (!(digits instanceof Text)) return;
+  const from = Number(digits.data.replace(/,/g, ''));
+  const to = Number(el?.dataset.totalTo);
+  if (!(to > from)) return;
+  const frames = 6;
+  for (let i = 1; i <= frames; i++) {
+    after(scope, delay + i * FRAME, () => (digits.data = Math.round(from + ((to - from) * i) / frames).toLocaleString('en-US')));
+  }
 }
 
 /**

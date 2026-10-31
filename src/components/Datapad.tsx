@@ -1,24 +1,33 @@
 import { forwardRef, useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { playResize } from '../motion/sequences';
-import { Lamp, type LampState } from '../ui/Lamp';
+import { Lamp, type LampTone } from '../ui/Lamp';
 import { Panel } from '../ui/Panel';
 import styles from './Datapad.module.css';
 
+/** The strip's lamps, left to right: the pad is live, a beam is verifying, the clock is running out. */
+const LAMPS: ReadonlyArray<{ name: string; tone: LampTone }> = [
+  { name: 'power', tone: 'phos' },
+  { name: 'scan', tone: 'scan' },
+  { name: 'clock', tone: 'warn' },
+];
+
 export interface DatapadProps {
-  /** The three activity lamps on the casing strip. */
-  lamps: readonly [LampState, LampState, LampState];
+  /** A prompt is live on the glass. Off, the pad idles: a quieter raster, and the power lamp down. */
+  live: boolean;
   /** The display glass. This is the only part of the page that scrolls. */
   glass: ReactNode;
   /** Controls set into the casing below the glass. */
   dock: ReactNode;
-  /** Printed on the strip before the lamps: the round's running total. */
-  meta?: ReactNode;
+  /** The bank readout: the round's running total as shown now, and what it will count up to. */
+  bank?: { readonly shown: number; readonly to: number } | undefined;
+  /** The prompt clock's readout, set into the strip. It alone stays up with the keyboard. */
+  clock?: ReactNode;
   /** New reports and prompts start at the top of the display. */
   screenKey?: string;
 }
 
 /** The survey device the alien hands over: casing, strip, glass and dock. */
-export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ lamps, glass, dock, meta, screenKey }, ref) {
+export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ live, glass, dock, bank, clock, screenKey }, ref) {
   const casing = useRef<HTMLElement | null>(null);
   const setRef = useCallback(
     (node: HTMLElement | null) => {
@@ -32,19 +41,23 @@ export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ 
 
   return (
     <Panel ref={setRef} as="section" tone="casing" className={styles.pad} aria-label="Survey datapad" data-pad>
-      <div className={styles.strip}>
+      <Panel tone="plate" className={styles.strip}>
         <span className={styles.title}>Earth survey</span>
-        {meta && (
-          <span className={styles.meta} data-pad-meta>
-            {meta}
+        {bank && (
+          <span className={styles.bank} data-pad-meta>
+            <span className={styles.total} data-pad-total data-total-to={bank.to}>
+              {bank.shown.toLocaleString('en-US')}
+            </span>
+            <span className={styles.unit}>pts</span>
           </span>
         )}
+        {clock}
         <span className={styles.lamps} data-pad-lamps>
-          {lamps.map((state, i) => (
-            <Lamp key={i} tone="scan" size="sm" state={state} />
+          {LAMPS.map(({ name, tone }) => (
+            <Lamp key={name} tone={tone} state={name === 'power' && live ? 'lit' : 'dim'} data-pad-lamp={name} />
           ))}
         </span>
-      </div>
+      </Panel>
       <Panel tone="sunken" className={styles.glass} data-glass>
         <div key={screenKey} className={styles.scroll} data-screen>{glass}</div>
       </Panel>

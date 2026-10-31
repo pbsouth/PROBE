@@ -390,6 +390,8 @@ export const ESTIMATE = {
   launch: FRAME * 6,
   /** It comes to rest on the true answer and glows: green when near, red when far. */
   land: FRAME * 6 + DURATION.reveal,
+  /** The strip's bank starts counting up to take in the score, now that it can't spoil anything. */
+  total: FRAME * 6 + DURATION.reveal,
   /** Its flourish starts from the landed tag; the screen files once it is over. */
   flourish: FRAME * 8 + DURATION.reveal,
   /** The answered screen powers down off the glass. */
