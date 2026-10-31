@@ -46,12 +46,12 @@
 }
 
 .tipIcon {
-  color: var(--tip);
+  color: var(--ink);
 }
 
 @media (hover: hover) {
   .actions button:hover .tipIcon {
-    color: var(--tip-hover);
+    color: var(--tip);
   }
 }
 

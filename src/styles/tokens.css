@@ -20,8 +20,9 @@
   scan-*     The verification beam. Only appears while something is checked.
   warn-*     Strikes, and anything that costs the player.
   ok-*       A locked, verified slot.
-  rare-*     Rank 1 only. Used nowhere else, so it stays special.
-  tip-*      Warm yellow for the support gift icon.
+  rare-*     Rank 1, and the very top of the score scale. Nothing else, so it
+             stays special.
+  tip-*      Warm yellow for the support gift, on hover and in its dialog.
 
   Every lit colour has a -soft variant (the unlit or dim state) and, where it
   glows, a -glow variant: a flat translucent band drawn around the lit thing.

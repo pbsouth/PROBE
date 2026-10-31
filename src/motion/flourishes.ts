@@ -84,7 +84,8 @@ export type PromptKind = 'rank' | 'estimate';
  * verified answer and groan on each strike, and an estimate's cheer when it
  * is worth ESTIMATE_CHEER_FROM and groan when it is not. Name any other cheer
  * or groan here to swap it in, or null to let the verdict play alone: a rank
- * answer's own beam sweep and nod.
+ * answer's own beam sweep and nod. Gold is rank 1's: a cheer drawn in --rare
+ * can't be named for every answer, only for that one.
  */
 export const PICKS: Readonly<Record<PromptKind, { readonly win: CheerName | null; readonly miss: GroanName | null }>> = {
   rank: { win: null, miss: 'static' },
