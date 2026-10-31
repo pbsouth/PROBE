@@ -187,9 +187,30 @@ button:disabled {
   color: var(--phos-ink);
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-faint) transparent;
+/*
+  A pixel rail with a notched thumb. Chromium and Safari drop these pseudo-elements
+  from anything with a scrollbar-width or scrollbar-color, so those stay Firefox's.
+*/
+::-webkit-scrollbar {
+  width: calc(var(--px) * 4);
+  height: calc(var(--px) * 4);
+}
+
+::-webkit-scrollbar-track {
+  background: linear-gradient(var(--ink-faint), var(--ink-faint)) center / calc(var(--px) * 2) 100% no-repeat;
+}
+
+::-webkit-scrollbar-thumb {
+  background:
+    linear-gradient(var(--pad-hi), var(--pad-hi)) center / 100% calc(100% - var(--px) * 2) no-repeat,
+    linear-gradient(var(--pad-hi), var(--pad-hi)) center / calc(100% - var(--px) * 2) 100% no-repeat;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-faint) transparent;
+  }
 }
 
 .visually-hidden {
