@@ -2123,17 +2123,21 @@ export class Scene {
     }
     const p = clamp01((now - b.t0) / b.dur);
     const ex = this.saucer.x + this.saucer.wobble + EMITTER.x;
-    const ey = this.saucer.y - this.saucer.hover + EMITTER.y + 1;
+    const hull = this.saucer.y - this.saucer.hover;
     const t = b.target;
+    // A row above the ship (the landing site beside the pad) is reached from the dome, not the belly.
+    const up = t.y + t.h / 2 < hull;
+    const dir = up ? -1 : 1;
+    const ey = up ? hull - 1 : hull + EMITTER.y + 1;
     const reach = clamp01(p / 0.3);
     const sweep = b.kind === 'sweep' ? clamp01((p - 0.3) / 0.6) : 0.5;
     const cx = t.x + t.w * sweep;
     const half = Math.max(3, Math.round(t.w * (b.kind === 'flag' ? 0.5 : 0.1)));
-    const bottom = t.y + t.h;
-    const by = Math.round(ey + (bottom - ey) * reach);
+    const end = up ? t.y : t.y + t.h;
+    const by = Math.round(ey + (end - ey) * reach);
     const edge = b.kind === 'flag' ? this.col('warnEdge') : this.col('beamEdge');
-    for (let y = ey; y <= by; y++) {
-      const k = (y - ey) / Math.max(1, bottom - ey);
+    for (let y = ey; up ? y >= by : y <= by; y += dir) {
+      const k = (y - ey) / (up ? Math.min(-1, end - ey) : Math.max(1, end - ey));
       const left = Math.round(ex - 1 + (cx - half - (ex - 1)) * k);
       const right = Math.round(ex + 1 + (cx + half - (ex + 1)) * k);
       for (let x = left; x <= right; x++) {

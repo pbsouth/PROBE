@@ -187,6 +187,30 @@ describe('scene rendering', () => {
     expect(lamps()).toEqual([false, false, false]);
   });
 
+  it('reaches a row above the hull from the dome', async () => {
+    const { scene } = makeScene();
+    scene.setLayout(new DOMRect(400, 200, 400, 500), new DOMRect(400, 30, 400, 100));
+    scene.settle();
+    const world = scene as unknown as { front: ImageData; saucer: { y: number; hover: number }; beam: unknown };
+    const row = { x: 420, y: 240, w: 300, h: 24 };
+    scene.beamAt('sweep', new DOMRect(row.x, row.y, row.w, row.h), 0, 400);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(world.beam).not.toBeNull();
+    const { data, width } = world.front;
+    const lit = (y: number) => {
+      let count = 0;
+      for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3]) count++;
+      return count;
+    };
+    const dome = world.saucer.y - world.saucer.hover;
+    const top = Math.floor(row.y / 2);
+    expect(top).toBeLessThan(dome);
+    expect(lit(dome - 1)).toBeGreaterThan(0);
+    expect(lit(Math.round((dome + top) / 2))).toBeGreaterThan(0);
+    expect(lit(top)).toBeGreaterThan(0);
+    expect(lit(top - 1)).toBe(0);
+  });
+
   it('uploads the front only while an effect crosses the glass, then clears it', async () => {
     const { scene, back, front } = makeScene();
     scene.beamAt('sweep', new DOMRect(300, 300, 200, 40), 0, 100);
