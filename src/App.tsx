@@ -235,9 +235,6 @@ export function App() {
         <div className={styles.column}>
           <Header
             day={state.day}
-            label={
-              opening ? undefined : state.phase === 'results' || cinematic ? { kind: 'Round', position: `${ROUND_SIZE} / ${ROUND_SIZE}` } : header
-            }
             progress={opening ? undefined : { current: state.index + 1, total: ROUND_SIZE, complete: state.phase === 'results' || cinematic }}
             onHowTo={() => dispatch({ type: 'openDialog', dialog: 'howto' })}
             onStats={cinematic ? undefined : () => dispatch({ type: 'openDialog', dialog: 'stats' })}

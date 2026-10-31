@@ -110,6 +110,10 @@
   white-space: nowrap;
 }
 
+@media (max-height: 459px) and (min-aspect-ratio: 1/1) {
+  .footer { display: none; }
+}
+
 /* Keyboard up: the prompt and the field are all that matter; the wordmark makes way. */
 :global(html[data-keyboard]) .column {
   grid-template-rows: minmax(0, 1fr);

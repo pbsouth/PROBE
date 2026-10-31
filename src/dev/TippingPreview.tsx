@@ -60,7 +60,7 @@ export function TippingPreview() {
       <div ref={appRef} className={styles.app}>
         <SceneLayer seed={1} sceneRef={sceneRef} padRef={padRef} />
         <div className={styles.column}>
-          <Header day={1} label={{ kind: 'Round', position: `${ROUND_SIZE} / ${ROUND_SIZE}` }}
+          <Header day={1}
             progress={{ current: ROUND_SIZE, total: ROUND_SIZE, complete: true }}
             onHowTo={() => setDialog('howto')} onStats={() => setDialog('stats')} onTip={() => setDialog('tip')} />
           <main className={styles.main}>

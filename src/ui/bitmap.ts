@@ -116,3 +116,43 @@ export function bitmapToPath(bitmap: Bitmap, value = 1): string {
   }
   return parts.join('');
 }
+
+/** A bitmap with every pixel drawn `scale` pixels square, on a one-pixel margin all round. */
+function enlarged(bitmap: Bitmap, scale: number): Bitmap {
+  const w = bitmap.w * scale + 2;
+  const h = bitmap.h * scale + 2;
+  const out = emptyBitmap(w, h);
+  for (let y = 0; y < h - 2; y++) {
+    for (let x = 0; x < w - 2; x++) {
+      out.data[(y + 1) * w + x + 1] = bitmap.data[Math.floor(y / scale) * bitmap.w + Math.floor(x / scale)] ?? 0;
+    }
+  }
+  return out;
+}
+
+export interface Logotype {
+  readonly w: number;
+  readonly h: number;
+  /** The letters. */
+  readonly face: Bitmap;
+  /** The lit top row of every stroke. */
+  readonly lit: Bitmap;
+  /** One pixel round the letters, so they stand off any sky. */
+  readonly outline: Bitmap;
+}
+
+/** The wordmark as a two-tone logotype, its 5x7 letters `scale` pixels to the pixel. */
+export function logotype(scale: number): Logotype {
+  const face = enlarged(renderText('PROBE'), scale);
+  const { w, h } = face;
+  const at = (x: number, y: number) => (x >= 0 && y >= 0 && x < w && y < h ? (face.data[y * w + x] ?? 0) : 0);
+  const lit = emptyBitmap(w, h);
+  const outline = emptyBitmap(w, h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (at(x, y)) lit.data[y * w + x] = at(x, y - 1) ? 0 : 1;
+      else outline.data[y * w + x] = at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1) ? 1 : 0;
+    }
+  }
+  return { w, h, face, lit, outline };
+}

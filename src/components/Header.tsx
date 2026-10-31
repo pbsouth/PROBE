@@ -1,13 +1,12 @@
 import { Button } from '../ui/Button';
-import { PixelIcon, PixelText } from '../ui/PixelArt';
+import { cx } from '../ui/cx';
+import { Logotype, PixelIcon } from '../ui/PixelArt';
 import type { IconName } from '../ui/icons';
 import styles from './Header.module.css';
 
 export interface HeaderProps {
   /** Set dressing: the day mark beside the wordmark. */
   day: number;
-  /** "RANK" or "ESTIMATE", and where this prompt is in the round ("3 / 7"). */
-  label?: { kind: string; position: string };
   progress?: { current: number; total: number; complete: boolean } | undefined;
   onHowTo: () => void;
   /** Keys shown only when given. */
@@ -17,12 +16,13 @@ export interface HeaderProps {
   onShare?: () => void;
 }
 
-export function Header({ day, label, progress, onHowTo, onStats, onTip, tipIcon = 'gift', onShare }: HeaderProps) {
+export function Header({ day, progress, onHowTo, onStats, onTip, tipIcon = 'gift', onShare }: HeaderProps) {
   return (
     <header className={styles.header}>
       <div className={styles.bar}>
         <h1 className={styles.wordmark}>
-          <PixelText text="PROBE" scale={2} shadow />
+          <Logotype scale={2} className={styles.logo} />
+          <Logotype scale={3} className={styles.logoLarge} />
         </h1>
         <span className={styles.day}>
           <span className="visually-hidden">Day </span>#{day}
@@ -49,26 +49,13 @@ export function Header({ day, label, progress, onHowTo, onStats, onTip, tipIcon 
         </nav>
       </div>
       {/* Always laid out, so the header (and the sky arranged under it) never shifts when a round begins. */}
-      <div className={label ? styles.mission : `${styles.mission} ${styles.idle}`} aria-hidden={label ? undefined : true}>
-        <p className={styles.label} data-prompt-label>
-          <span className={styles.kind}>{label?.kind ?? '\u00a0'}</span>
-          {label && (
-            <span className={styles.position}>
-              <span className="visually-hidden">Prompt </span>
-              {label.position}
-            </span>
-          )}
-        </p>
-        {label && progress && (
-          <div className={styles.progress} aria-hidden="true">
-            {Array.from({ length: progress.total }, (_, i) => (
-              <span
-                key={i}
-                className={i < progress.current - 1 || progress.complete ? styles.filed : i === progress.current - 1 ? styles.current : undefined}
-              />
-            ))}
-          </div>
-        )}
+      <div className={progress ? styles.mission : `${styles.mission} ${styles.idle}`} aria-hidden="true">
+        <div className={styles.progress}>
+          {Array.from({ length: progress?.total ?? 0 }, (_, i) => {
+            const filed = progress && (i < progress.current - 1 || progress.complete);
+            return <span key={i} className={filed ? styles.filed : progress && i === progress.current - 1 ? cx(styles.current, 'blink') : undefined} />;
+          })}
+        </div>
       </div>
     </header>
   );

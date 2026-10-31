@@ -9,6 +9,10 @@
   margin-bottom: calc(var(--px) * 2);
 }
 
+@media (max-height: 459px) and (min-aspect-ratio: 1/1) {
+  .eyebrow { display: none; }
+}
+
 .question {
   font-family: var(--font-text);
   font-size: var(--fs-title);

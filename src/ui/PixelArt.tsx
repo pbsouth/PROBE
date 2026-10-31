@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from 'react';
-import { bitmapFromRows, bitmapToPath, renderText, type Bitmap } from './bitmap';
+import { bitmapFromRows, bitmapToPath, logotype, renderText, type Bitmap } from './bitmap';
 import { cx } from './cx';
 import styles from './PixelArt.module.css';
 import { ICONS, type IconName } from './icons';
@@ -45,6 +45,26 @@ export interface PixelTextProps {
 export function PixelText({ text, scale = 1, shadow = false, className }: PixelTextProps) {
   const bitmap = useMemo(() => renderText(text, 1), [text]);
   return <BitmapSvg bitmap={bitmap} scale={scale} shadow={shadow} className={className} label={text} />;
+}
+
+/** The wordmark: phosphor letters, a lit top row and a dark outline. */
+export function Logotype({ scale, className }: { scale: 2 | 3; className?: string }) {
+  const logo = useMemo(() => logotype(scale), [scale]);
+  const [outline, face, lit] = useMemo(() => [logo.outline, logo.face, logo.lit].map((b) => bitmapToPath(b)), [logo]);
+  return (
+    <svg
+      className={cx(styles.art, className)}
+      style={{ '--w': logo.w, '--h': logo.h, '--scale': 1 } as CSSProperties}
+      viewBox={`0 0 ${logo.w} ${logo.h}`}
+      shapeRendering="crispEdges"
+      role="img"
+      aria-label="PROBE"
+    >
+      <path d={outline} className={styles.logoOutline} />
+      <path d={face} fill="currentColor" />
+      <path d={lit} className={styles.logoLit} />
+    </svg>
+  );
 }
 
 export interface PixelIconProps {

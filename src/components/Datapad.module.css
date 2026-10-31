@@ -140,6 +140,12 @@
 .vents i { width: calc(var(--px) * 2); height: var(--px); background: var(--pad-lo); }
 .hardware > :last-child { margin-left: auto; }
 
+/* A short landscape screen spends its height on the glass. */
+@media (max-height: 459px) and (min-aspect-ratio: 1/1) {
+  .pad { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .hardware { display: none; }
+}
+
 /* Keyboard up: the casing slims down to the glass and its controls. */
 :global(html[data-keyboard]) .pad {
   grid-template-rows: auto minmax(0, 1fr) auto;

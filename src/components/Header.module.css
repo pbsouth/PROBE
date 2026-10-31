@@ -15,34 +15,42 @@
   display: flex;
   flex: none;
   color: var(--phos);
-  --shadow: var(--phos-soft);
 }
 
+.logoLarge {
+  display: none;
+}
+
+/* Mirrors the step to a three-pixel unit in tokens.css. */
+@media (min-width: 600px) and (min-height: 940px) {
+  .logo { display: none; }
+  .logoLarge { display: block; }
+}
+
+/* The day, in a small readout window. */
 .day {
+  composes: box from '../ui/pixel.module.css';
   composes: label from '../ui/type.module.css';
+  padding: var(--px) calc(var(--px) * 3);
+  background: var(--screen);
   white-space: nowrap;
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
+  --edge: var(--pad-edge);
 }
 
-/* RANK or ESTIMATE over the prompt's place in the round. */
-.label {
-  composes: label from '../ui/type.module.css';
-  display: flex;
-  gap: calc(var(--px) * 5);
-}
-
-.kind {
-  color: var(--phos);
-}
-
-.position {
-  color: var(--ink-dim);
-}
-
+/* The keys share one raised plate, a dark seam between each. */
 .actions {
+  composes: box from '../ui/pixel.module.css';
   display: flex;
   flex: none;
-  gap: calc(var(--px) * 4);
+  gap: var(--px);
   margin-left: auto;
+  padding: calc(var(--px) * 2);
+  background: var(--pad);
+  --tl: var(--pad-hi);
+  --br: var(--pad-lo);
+  --edge: var(--pad-edge);
 }
 
 .tipIcon {
@@ -71,11 +79,15 @@
 
 .mission {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
-  gap: calc(var(--px) * 4);
   padding-top: calc(var(--px) * 3);
   border-top: var(--px) solid var(--ink-faint);
+}
+
+/* A short landscape screen spends its height on the glass. */
+@media (max-height: 459px) and (min-aspect-ratio: 1/1) {
+  .mission { display: none; }
 }
 
 /* Before the round: the row keeps its place but shows nothing. */
@@ -83,16 +95,20 @@
   visibility: hidden;
 }
 
+/* Seven cells in a dark frame. Always laid out, so the header never changes height. */
 .progress {
   display: flex;
-  gap: calc(var(--px) * 2);
+  gap: var(--px);
+  min-height: calc(var(--px) * 6);
+  padding: var(--px);
+  background: var(--pad-edge);
 }
 
 .progress span {
-  width: calc(var(--px) * 5);
-  height: calc(var(--px) * 2);
-  background: var(--ink-faint);
+  width: calc(var(--px) * 7);
+  height: calc(var(--px) * 4);
+  background: var(--screen-hi);
 }
 
-.progress .filed { background: var(--ok); }
-.progress .current { background: var(--phos); height: calc(var(--px) * 3); }
+.progress .filed { background: linear-gradient(var(--ok-hi) var(--px), var(--ok) 0); }
+.progress .current { background: var(--phos); }

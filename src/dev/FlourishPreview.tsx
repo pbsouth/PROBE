@@ -240,7 +240,7 @@ export function FlourishPreview() {
       <div className={open ? `${app.app} ${styles.beside}` : app.app}>
         <SceneLayer seed={3} sceneRef={sceneRef} padRef={padRef} />
         <div className={app.column}>
-          <Header day={3} label={{ kind: shown === 'estimate' ? 'Estimate' : 'Rank', position: 'preview' }} onHowTo={() => setOpen(true)} />
+          <Header day={3} onHowTo={() => setOpen(true)} />
           <main className={app.main}>
             <Datapad
               ref={padRef}

@@ -8,3 +8,11 @@
 .shadow {
   fill: var(--shadow, var(--pad-edge));
 }
+
+.logoOutline {
+  fill: var(--pad-edge);
+}
+
+.logoLit {
+  fill: var(--phos-hi);
+}
