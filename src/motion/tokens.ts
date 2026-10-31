@@ -428,6 +428,8 @@ export const FLOURISH_REST = FRAME * 3;
  * Each is a timeline of its own; `done` is when its last pixel is gone.
  */
 export const CHEER = {
+  /** Three quiet sparkles at the end of a verified answer, inside the lock's own time. */
+  glint: { spark: 0, sparkStagger: FRAME, nod: FRAME * 2, done: FRAME * 10 },
   /** Paper squares burst from both ends of the answer and flutter down past it. */
   confetti: { burst: 0, flutter: FRAME * 6, done: FRAME * 26 },
   /** The saucer fires flares that burst over the landing site; the surveyor cheers. */
@@ -593,6 +595,7 @@ export const REDUCED: Readonly<Record<SequenceName, number>> = {
 export const SPACING_BEATS = new Set([
   'slotStagger',
   'dockStagger',
+  'sparkStagger',
   'rowStagger',
   'rowStaggerSlow',
   'flareStagger',

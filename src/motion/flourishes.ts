@@ -41,6 +41,7 @@ const CHEER_LABELS: Readonly<Record<CheerName, string>> = {
   shockwave: 'Shockwave',
   exclaim: 'Exclamation',
   twinkle: 'Twinkle',
+  glint: 'Glint',
   tractor: 'Tractor beam',
   goldStar: 'Gold star',
   marquee: 'Marquee',
@@ -85,10 +86,11 @@ export type PromptKind = 'rank' | 'estimate';
  * is worth ESTIMATE_CHEER_FROM and groan when it is not. Name any other cheer
  * or groan here to swap it in, or null to let the verdict play alone: a rank
  * answer's own beam sweep and nod. Gold is rank 1's: a cheer drawn in --rare
- * can't be named for every answer, only for that one.
+ * can't be named for every answer, only for that one. Mind the time too: a
+ * lock's cheer that outlasts LOCK.done holds up the score card.
  */
 export const PICKS: Readonly<Record<PromptKind, { readonly win: CheerName | null; readonly miss: GroanName | null }>> = {
-  rank: { win: null, miss: 'static' },
+  rank: { win: 'glint', miss: 'buzzer' },
   estimate: { win: 'shockwave', miss: 'static' },
 };
 
@@ -536,6 +538,23 @@ function exclaim(fx: Fx): void {
   fx.stage.scene?.react('celebrate', fx.at + T.slam + FRAME * 3);
 }
 
+/** Three sparkles at the end of the answer, gold only on rank 1, and the surveyor's nod. */
+function glint(fx: Fx): void {
+  const { u, target: t, el } = fx;
+  const T = CHEER.glint;
+  const gold = el?.dataset.slot === '1';
+  const end = el?.querySelector('[data-slot-name]')?.getBoundingClientRect().right ?? t.left + t.width / 2;
+  [[0, -5], [7, 1], [-6, 3]].forEach(([dx = 0, dy = 0], i) => {
+    const tone = gold ? '--rare' : i % 2 ? '--scan' : '--ok';
+    const s = sprite(fx, SPARKLE, { w: token('--ink-bright'), s: token(tone) }, end + u * (dx + 2), t.top + t.height / 2 + u * (dy - 3), 1);
+    const order = [0, 1, 2, 1, 0];
+    const at = T.spark + i * T.sparkStagger;
+    frames(fx, s.el, [...order.map(() => ({ opacity: 1 })), { opacity: 0 }], at);
+    pose(fx, s, [...order, 0], at);
+  });
+  fx.stage.scene?.react('nod', fx.at + T.nod);
+}
+
 function twinkle(fx: Fx): void {
   const { u, target: t, rand } = fx;
   const T = CHEER.twinkle;
@@ -911,6 +930,7 @@ const PLAYERS: Readonly<Record<FlourishName, (fx: Fx) => void>> = {
   shockwave,
   exclaim,
   twinkle,
+  glint,
   tractor,
   goldStar,
   marquee,

@@ -439,9 +439,13 @@ export function playLock(stage: Stage, { rank, typed, name, next, flourish = nul
     DURATION.letterStagger,
     Math.floor((T.landed - T.lift - DURATION.flight - FRAME) / Math.max(1, cells.length - 1)),
   );
+  const typedInk = token('--phos');
+  const inked = nameEl ? getComputedStyle(nameEl).color : typedInk;
   cells.forEach((c, i) => {
     const spot = spots[c.index] ?? last ?? { x: c.x, y: c.y };
-    const flight = arcKeyframes({ x: 0, y: 0 }, { x: spot.x - c.x, y: spot.y - c.y }, u * 10, DURATION.flight, u);
+    const arc = arcKeyframes({ x: 0, y: 0 }, { x: spot.x - c.x, y: spot.y - c.y }, u * 10, DURATION.flight, u);
+    // On the way across they turn from what was typed to what was verified.
+    const flight = arc.map((frame, k) => ({ ...frame, color: `color-mix(in srgb, ${inked} ${Math.round((k / (arc.length - 1)) * 100)}%, ${typedInk})` }));
     animate(scope, c.el, flight, { duration: DURATION.flight, delay: T.lift + i * stagger, fill: 'forwards' });
     animate(scope, c.el, [{ opacity: 1 }, { opacity: 0 }], { duration: FRAME, delay: T.landed, easing: EASE.step, fill: 'forwards' });
   });
@@ -457,10 +461,15 @@ export function playLock(stage: Stage, { rank, typed, name, next, flourish = nul
       easing: stepsOver(T.landed - T.sweep),
       pseudoElement: '::after',
     });
+    const bright = { backgroundColor: token('--ok-hi') };
+    animate(scope, fill, [bright, bright], { duration: FRAME, delay: T.landed, easing: EASE.step, fill: 'none', pseudoElement: '::after' });
   }
   slam(scope, stamp, T.stamp);
   jolt(scope, q(stage.pad, '[data-glass]'), 'stamp', T.stamp + FRAME * 3, u);
   if (cell) {
+    // The stamp presses the cell down for a frame.
+    const pressed = { transform: `translateY(${u}px)` };
+    animate(scope, cell, [pressed, pressed], { duration: FRAME, delay: T.stamp, easing: EASE.step, fill: 'none' });
     const lit = getComputedStyle(cell);
     animate(
       scope,
