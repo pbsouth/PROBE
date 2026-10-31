@@ -87,9 +87,6 @@
   gap: calc(var(--px) * 4);
 }
 
-.rankFooter > button {
-  min-height: calc(var(--px) * 22);
-}
 
 .column > header,
 .footer { transition: opacity var(--motion-enter) steps(6, end); }

@@ -33,6 +33,9 @@
   --label: var(--ink-bright);
   --face-hover: var(--pad-hi-2);
   --label-hover: var(--ink-bright);
+  --lit-hover: var(--ink-dim);
+  --face-press: var(--pad);
+  --focus: var(--phos);
 }
 
 /* The one key that acts: lit phosphor. */
@@ -43,6 +46,9 @@
   --label: var(--phos-ink);
   --face-hover: var(--phos-hover);
   --label-hover: var(--phos-ink);
+  --lit-hover: var(--ink-bright);
+  --face-press: var(--phos-lo);
+  --focus: var(--ink-bright);
 }
 
 /* Destructive: give up the survey. */
@@ -53,12 +59,15 @@
   --label: var(--warn-ink);
   --face-hover: var(--warn-hover);
   --label-hover: var(--warn-ink);
+  --lit-hover: var(--ink-bright);
+  --face-press: var(--warn-lo);
+  --focus: var(--warn-hi);
 }
 
-/* 14 units tall: a quiet key for secondary actions. */
+/* 18 units tall: a quiet key for secondary actions, as wide in the shoulder as any other. */
 .small {
   min-height: calc(var(--px) * 18);
-  padding: calc(var(--px) * 2) calc(var(--px) * 4) calc(var(--px) * 3);
+  padding: calc(var(--px) * 2) calc(var(--px) * 6) calc(var(--px) * 3);
 }
 
 /* Square key for a single pixel icon: an odd 15-unit box, so odd icons centre on whole units. */
@@ -75,21 +84,30 @@
 
 .arrow { margin-left: var(--px); }
 
+/* Hover: the face brightens and the label rises a unit toward your finger. */
 @media (hover: hover) {
   .button:hover:not(:disabled) {
     --face: var(--face-hover);
     --label: var(--label-hover);
+    --lit: var(--lit-hover);
+  }
+  .button:hover:not(:disabled) .content {
+    transform: translateY(calc(var(--px) * -1));
   }
 }
 :global([data-force='hover']) .button {
   --face: var(--face-hover);
   --label: var(--label-hover);
+  --lit: var(--lit-hover);
+}
+:global([data-force='hover']) .button .content {
+  transform: translateY(calc(var(--px) * -1));
 }
 
 .button:focus-visible,
 :global([data-force='focus']) .button {
   outline: none;
-  --ring: var(--phos);
+  --ring: var(--focus);
 }
 
 /* Focused for the player before they have touched anything (see Modal): ready, but not ringed yet. */
@@ -97,10 +115,11 @@
   --ring: transparent;
 }
 
-/* Pressed: the bevel swaps sides and the content drops one unit down and right. */
+/* Pressed: the face darkens, the bevel swaps sides and the content drops one unit down and right. */
 .button:active:not(:disabled),
 .button[data-pressed]:not(:disabled),
 :global([data-force='pressed']) .button {
+  --face: var(--face-press);
   --tl: var(--shade);
   --br: var(--lit);
   --tl2: transparent;
@@ -111,12 +130,12 @@
   transform: translate(var(--px), var(--px));
 }
 
-/* Disabled: flat and recessed, no bevel. */
+/* Disabled: recessed, its bevel muted and its label ghosted. */
 .button:disabled {
   --face: var(--pad-lo);
   --label: var(--ink-dim);
-  --tl: transparent;
-  --br: transparent;
+  --tl: var(--pad);
+  --br: var(--pad-edge);
   --tl2: transparent;
 }
 

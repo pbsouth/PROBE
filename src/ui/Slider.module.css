@@ -67,7 +67,7 @@
 
 .slider:focus-visible .thumb,
 :global([data-force='focus']) .thumb {
-  --ring: var(--phos);
+  --ring: var(--ink-bright);
 }
 
 @media (hover: hover) {

@@ -13,11 +13,16 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   children?: ReactNode;
 }
 
-export function Button({ tone = 'pad', icon = false, small = false, type = 'button', className, children, ...rest }: ButtonProps) {
+export function Button({ tone = 'pad', icon = false, small = false, type = 'button', className, children, onPointerDown, ...rest }: ButtonProps) {
   return (
     <button
       type={type}
       className={cx(styles.button, styles[tone], icon && styles.icon, small && styles.small, className)}
+      onPointerDown={(e) => {
+        // A quick tap still shows the key going down.
+        pressKey(e.currentTarget);
+        onPointerDown?.(e);
+      }}
       {...rest}
     >
       <span className={styles.content}>{children}{tone === 'phos' && !icon && <PixelIcon name="forward" className={styles.arrow} />}</span>
