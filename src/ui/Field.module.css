@@ -68,9 +68,12 @@
   pointer-events: none;
 }
 
+/* Explicit, not centred: a 7-unit icon centred in 22 units would land on a half unit. */
 .icon {
   display: flex;
   flex: none;
+  align-self: flex-start;
+  margin-top: calc(var(--px) * 8);
   margin-right: calc(var(--px) * 4);
   color: var(--ink-dim);
 }

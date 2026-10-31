@@ -54,10 +54,10 @@
   padding: calc(var(--px) * 2) calc(var(--px) * 4) calc(var(--px) * 3);
 }
 
-/* Square key for a single pixel icon. */
+/* Square key for a single pixel icon: an odd 15-unit box, so odd icons centre on whole units. */
 .icon {
   min-width: calc(var(--px) * 22);
-  padding: calc(var(--px) * 3);
+  padding: calc(var(--px) * 4) calc(var(--px) * 3) calc(var(--px) * 3) calc(var(--px) * 4);
 }
 
 .content {
