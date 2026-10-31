@@ -24,20 +24,6 @@
   background: var(--pad-hi-3);
 }
 
-/* Its shadow, dithered two on, two off, under the halo. Out of flow: measured boxes never change. */
-.pad::after {
-  content: '';
-  position: absolute;
-  top: calc(100% + var(--px) * 2);
-  left: calc(var(--px) * 2);
-  right: calc(var(--px) * 2);
-  height: calc(var(--px) * 4);
-  background:
-    repeating-linear-gradient(90deg, var(--void-0) 0 calc(var(--px) * 2), transparent 0 calc(var(--px) * 4)) 0 0 / 100% calc(var(--px) * 2) no-repeat,
-    repeating-linear-gradient(90deg, transparent 0 calc(var(--px) * 2), var(--void-0) 0 calc(var(--px) * 4)) 0 100% / 100% calc(var(--px) * 2) no-repeat;
-  pointer-events: none;
-}
-
 /* The bezel: a plate across the casing, holding the survey's name, its two readouts and the lamps. */
 .strip {
   display: flex;
@@ -152,8 +138,7 @@
 :global(html[data-keyboard]) .title,
 :global(html[data-keyboard]) .bank,
 :global(html[data-keyboard]) .lamps,
-:global(html[data-keyboard]) .hardware,
-:global(html[data-keyboard]) .pad::after {
+:global(html[data-keyboard]) .hardware {
   display: none;
 }
 

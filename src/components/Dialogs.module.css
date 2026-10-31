@@ -71,16 +71,6 @@
   --edge: var(--pad-edge);
 }
 
-.transmission {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--px) * 6);
-}
-
-.saucer {
-  color: var(--scan);
-}
-
 .incoming {
   font-family: var(--font-text);
   font-size: var(--fs-title);

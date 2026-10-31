@@ -23,14 +23,14 @@
   color: var(--phos);
 }
 
-/* A stepped bar in place of a bare figure: a cell for each five seconds. */
-.time {
+/* A stepped bar beside the figure: a cell for each prompt. */
+.cells {
   display: flex;
   gap: var(--px);
   margin-left: auto;
 }
 
-.time i {
+.cells i {
   width: calc(var(--px) * 3);
   height: calc(var(--px) * 4);
   background: var(--scan);
