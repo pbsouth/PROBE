@@ -5,7 +5,7 @@
   overflow-y: auto;
   padding: var(--gutter);
   background: var(--veil);
-  animation: veilIn var(--motion-enter, 198ms) linear both;
+  animation: veilIn var(--motion-veil, 198ms) steps(6, end) both;
 }
 
 .veiled {

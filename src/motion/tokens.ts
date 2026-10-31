@@ -16,6 +16,13 @@ export const UI_MOTION = {
   hover: FRAME * 3,
   enter: FRAME * 6,
   detail: FRAME * 5,
+  /** A chart's bars rising, and the frame its own bar's marker arrives on. */
+  chart: FRAME * 16,
+  mark: FRAME * 11,
+  /** The veil coming down behind a dialog. */
+  veil: FRAME * 6,
+  /** A plate dropping into place, one unit a frame. */
+  plate: FRAME * 4,
 } as const;
 
 export const EASE = {
@@ -28,6 +35,14 @@ export const EASE = {
   linear: 'linear',
 } as const;
 
+/** How hard a run of held frames slows or gathers (stepOut and stepIn, in animate.ts). */
+export const CURVE = {
+  /** Comes gently to rest. */
+  settle: 2,
+  /** Decelerates hard, like a die rolling to a stop. */
+  roll: 3,
+} as const;
+
 export const DURATION = {
   /** The caret's full on-off cycle. */
   blink: 1060,
@@ -36,7 +51,7 @@ export const DURATION = {
   /** Most letters a printout spends time on; longer text prints faster. */
   typeMaxChars: 36,
   /** A glyph cell flying from the field to its slot. */
-  flight: 360,
+  flight: FRAME * 11,
   /** Extra delay per letter, so a word peels off left to right. */
   letterStagger: 18,
   /** A stamp landing: four frames from 1.4x through an overshoot to rest. */
@@ -44,9 +59,9 @@ export const DURATION = {
   /** Three one-unit shakes of the guess that was refused. */
   shake: FRAME * 6,
   /** Glyph cells tumbling to the bottom of the pad. */
-  fall: 520,
+  fall: FRAME * 16,
   /** A dying lamp's flicker before it goes dark. */
-  flicker: 270,
+  flicker: FRAME * 8,
   /** The instrument lowers out of view, giving the ending's world the frame. */
   cinemaRecede: FRAME * 12,
   /** The score's light fills after its digits land. */
@@ -115,39 +130,39 @@ export const ARRIVAL = {
   /** The night comes up star by star. */
   starsUp: 0,
   /** The planet starts to rise, one pixel row at a time. */
-  planetRise: 150,
+  planetRise: FRAME * 5,
   /** The saucer drops in from above the frame, rocking slightly. */
-  saucerEnter: 500,
+  saucerEnter: FRAME * 15,
   /** The planet is up. */
-  planetRisen: 1300,
+  planetRisen: FRAME * 39,
   /** Touchdown: a two-frame squash and a puff of dust. */
-  touchdown: 1700,
+  touchdown: FRAME * 51,
   /** The hull settles after the squash. */
-  settle: 1766,
+  settle: FRAME * 53,
   /** Running lights stop flickering and fall into a steady chase. */
-  lightsSteady: 2000,
+  lightsSteady: FRAME * 60,
   /** The hatch starts to slide open. */
-  hatchOpen: 2150,
+  hatchOpen: FRAME * 65,
   /** The alien climbs through the hatch, revealing its head and then its body. */
-  alienRise: 2300,
+  alienRise: FRAME * 70,
   /** The alien steps out onto the ground. */
-  alienOut: 2450,
+  alienOut: FRAME * 74,
   /** It turns toward you. */
-  alienTurn: 2950,
+  alienTurn: FRAME * 89,
   /** It raises the datapad. */
-  padRaised: 3150,
+  padRaised: FRAME * 95,
   /** The datapad leaves the alien's hands and grows to its resting place. */
-  padGrow: 3250,
+  padGrow: FRAME * 98,
   /** The datapad is in your hands. */
-  padLanded: 3700,
+  padLanded: FRAME * 112,
   /** The glass, dark in flight, powers on row by row, like a tube warming up. */
-  powerOn: 3700,
+  powerOn: FRAME * 112,
   /** The title starts printing. */
-  question: 4050,
+  question: FRAME * 123,
   /** The pad's rows slide in from the right, one after another. */
-  slots: 4400,
+  slots: FRAME * 133,
   /** Delay between one row and the next. */
-  slotStagger: 70,
+  slotStagger: FRAME * 2,
   /** The Begin key is live. Arrival is over. */
   done: 5000,
 } as const satisfies Timeline;
@@ -166,21 +181,21 @@ export const LOCK = {
   /** The typed letters lift out of the field as glyph cells. */
   lift: 0,
   /** The saucer's beam reaches the datapad. */
-  beamOn: 260,
+  beamOn: FRAME * 8,
   /** The beam sweeps across the slot and the fill line resolves from dots to solid. */
-  sweep: 340,
+  sweep: FRAME * 10,
   /** The glyph cells have landed and become the answer. */
-  landed: 600,
+  landed: FRAME * 18,
   /** The stamp slams down and the pad shakes a unit; the rank cell lights. */
-  stamp: 700,
+  stamp: FRAME * 21,
   /** The alien nods. */
-  nod: 760,
+  nod: FRAME * 23,
   /** The beam lets go. */
-  beamOff: 860,
+  beamOff: FRAME * 26,
   /** Rank 1 only: the rare accent pulses through the row and a few stars brighten. */
-  rare: 860,
+  rare: FRAME * 26,
   /** Selection moves on to the next empty slot, caret blinking. */
-  advance: 960,
+  advance: FRAME * 29,
   done: 1060,
 } as const satisfies Timeline;
 
@@ -202,17 +217,17 @@ export const MISS = {
   /** The refused letters shake a unit left and right, three times. */
   shake: 0,
   /** They fall out of the field, tumbling to the bottom of the pad. */
-  fall: 200,
+  fall: FRAME * 6,
   /** The alien recoils for a frame. */
-  recoil: 260,
+  recoil: FRAME * 8,
   /** A strike lamp on the pad flickers... */
-  lampFlicker: 260,
+  lampFlicker: FRAME * 8,
   /** ...and the hint line prints the verdict. */
-  hint: 300,
+  hint: FRAME * 9,
   /** ...and dies. */
-  lampDead: 530,
+  lampDead: FRAME * 16,
   /** Its twin under the saucer dies a beat later. */
-  saucerLamp: 650,
+  saucerLamp: FRAME * 20,
   done: 760,
 } as const satisfies Timeline;
 

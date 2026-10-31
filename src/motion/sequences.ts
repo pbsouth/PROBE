@@ -9,7 +9,7 @@
  * always lands on exactly what the state says.
  */
 import type { GameStatus, Rank } from '../game/types';
-import { animate, arcKeyframes, frameCount, held, token, unitOf } from './animate';
+import { animate, arcKeyframes, frameCount, held, stepIn, stepInOut, stepOut, stepsOver, token, unitOf } from './animate';
 import { playFlourish, type Flourish } from './flourishes';
 import { prefersReducedMotion } from './reducedMotion';
 import { after, finishAll, onEnd, openScope, type Scope } from './registry';
@@ -18,6 +18,7 @@ import {
   ARRIVAL,
   COMPLETION,
   COMPLETION_SALUTE,
+  CURVE,
   DUPLICATE,
   DURATION,
   EASE,
@@ -75,10 +76,11 @@ function fadeIn(scope: Scope, el: Element | null, duration: number, delay = 0): 
 /** Prints text into place left to right, a letter's width at a time. */
 function typeIn(scope: Scope, el: Element | null, delay: number): void {
   const chars = Math.max(1, el?.textContent?.trim().length ?? 1);
+  const duration = typeDuration(chars);
   animate(scope, el, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], {
-    duration: typeDuration(chars),
+    duration: frameCount(duration) * FRAME,
     delay,
-    easing: `steps(${Math.min(chars, 36)}, end)`,
+    easing: stepsOver(duration),
   });
 }
 
@@ -288,8 +290,7 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
     : { x: 0, y: box.height / 2 };
   const n = frameCount(A.padLanded - A.padGrow);
   const grow: Keyframe[] = [{ transform: `translate(${from.x}px, ${from.y}px) scale(0.04)`, opacity: 0 }];
-  for (let i = 0; i <= n; i++) {
-    const t = 1 - (1 - i / n) ** 2;
+  for (const t of stepOut(n)) {
     const x = Math.round((from.x * (1 - t)) / u) * u;
     const y = Math.round((from.y * (1 - t)) / u) * u;
     const s = 0.04 + 0.96 * t;
@@ -314,12 +315,11 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
     });
     stage.fx.append(cover);
     onEnd(scope, () => cover.remove());
-    const rows = Math.max(1, Math.round(g.height / (u * 4)));
     animate(scope, cover, [{ opacity: 0 }, { opacity: 1 }], { duration: A.powerOn, easing: EASE.step, fill: 'both' });
     animate(scope, cover, [{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(100% 0 0 0)' }], {
       duration: A.question - A.powerOn,
       delay: A.powerOn,
-      easing: `steps(${rows}, end)`,
+      easing: stepsOver(A.question - A.powerOn),
       fill: 'both',
     });
   }
@@ -413,7 +413,7 @@ export function playLock(stage: Stage, { rank, typed, name, next, flourish = nul
     animate(scope, fill, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], {
       duration: T.landed - T.sweep,
       delay: T.sweep,
-      easing: 'steps(10, end)',
+      easing: stepsOver(T.landed - T.sweep),
       pseudoElement: '::after',
     });
   }
@@ -555,13 +555,14 @@ export function playMiss(stage: Stage, { typed, lamp, flourish = null }: StrikeI
     );
     // Tumble out with a little sideways scatter, then thin out on the floor of the pad.
     const n = frameCount(DURATION.fall);
+    const gather = stepIn(n);
     const vx = ((i * 37) % 7) - 3;
     const drop = Math.max(u, floor - c.y - u * 14);
     const frames: Keyframe[] = [];
     for (let f = 0; f <= n; f++) {
       const t = f / n;
       const x = Math.round((vx * t * 6 * u) / u) * u;
-      const y = Math.round((-3 * u * t + drop * t * t) / u) * u;
+      const y = Math.round((-3 * u * t + drop * (gather[f] ?? 1)) / u) * u;
       frames.push({ transform: `translate(${x}px, ${Math.min(y, drop)}px)`, opacity: t < 0.75 ? 1 : f % 2 ? 0 : 1 });
     }
     frames.push({ transform: `translate(0, ${drop}px)`, opacity: 0 });
@@ -660,11 +661,7 @@ export function playHint(stage: Stage): Promise<void> {
 function recedePad(scope: Scope, pad: HTMLElement, delay: number): void {
   const u = unitOf();
   const n = frameCount(DURATION.cinemaRecede);
-  const frames = Array.from({ length: n + 1 }, (_, i) => {
-    const p = i / n;
-    const eased = p * p * (3 - 2 * p);
-    return { transform: `translateY(${Math.round(eased * 12) * u}px)`, opacity: 1 - eased };
-  });
+  const frames = stepInOut(n).map((eased) => ({ transform: `translateY(${Math.round(eased * 12) * u}px)`, opacity: 1 - eased }));
   const handle = animate(scope, pad, held(frames), { duration: DURATION.cinemaRecede, delay, fill: 'forwards' });
   // The same physical pad holds the score next; no hidden fill may survive.
   onEnd(scope, () => handle.animation?.cancel());
@@ -747,10 +744,7 @@ export function playResize(pad: HTMLElement, from: number): void {
   const u = unitOf();
   if (prefersReducedMotion() || Math.abs(to - from) < u) return;
   const n = frameCount(DURATION.resize);
-  const frames = Array.from({ length: n + 1 }, (_, i) => {
-    const t = 1 - (1 - i / n) ** 2;
-    return { height: `${Math.round((from + (to - from) * t) / u) * u}px` };
-  });
+  const frames = stepOut(n).map((t) => ({ height: `${Math.round((from + (to - from) * t) / u) * u}px` }));
   frames[n] = { height: `${to}px` };
   // The glass may be briefly shorter than its screen: no scrollbar for a frame or two.
   pad.dataset.resizing = '';
@@ -898,7 +892,7 @@ function rollAnswer(scope: Scope, stage: Stage, count: ((t: number) => string) |
   const travel = span - pin.offsetWidth;
   const n = frameCount(DURATION.reveal);
   // Decelerating hard, like a die rolling to a stop, every frame on a whole unit.
-  const xs = Array.from({ length: n + 1 }, (_, i) => Math.round((start + (rest - start) * (1 - (1 - i / n) ** 3)) / u) * u);
+  const xs = stepOut(n, CURVE.roll).map((t) => Math.round((start + (rest - start) * t) / u) * u);
   const roll = { duration: DURATION.reveal, delay: E.launch };
 
   // Neutral while it rolls, so nothing tells before it lands.
@@ -967,8 +961,9 @@ function countUp(scope: Scope, el: HTMLElement | null, delay: number): void {
   el.style.minWidth = `${el.getBoundingClientRect().width}px`;
   el.style.textAlign = 'right';
   const n = frameCount(DURATION.count);
+  const curve = stepOut(n, CURVE.roll);
   const print = (i: number) => {
-    digits.data = final.replace(figure, Math.round(value * (1 - (1 - i / n) ** 3)).toLocaleString('en-US'));
+    digits.data = final.replace(figure, Math.round(value * (curve[i] ?? 1)).toLocaleString('en-US'));
   };
   const land = () => {
     digits.data = final;
@@ -1102,7 +1097,7 @@ function revealScore(scope: Scope, root: ParentNode, at: number, roll = false): 
   animate(scope, amount, [{ color: token('--phos-hi') }, { color: getComputedStyle(amount ?? document.documentElement).color }], {
     duration: DURATION.slam * 2,
     delay: at,
-    easing: 'steps(4, end)',
+    easing: stepsOver(DURATION.slam * 2),
     fill: 'none',
   });
   // The bar grows from what the round had before this score, its lit end on a whole unit every frame.
@@ -1111,8 +1106,8 @@ function revealScore(scope: Scope, root: ParentNode, at: number, roll = false): 
   const from = Math.min(to, Number(progress?.dataset.scoreFrom ?? 0) || 0);
   const width = progress?.parentElement?.clientWidth ?? 0;
   const n = frameCount(DURATION.scoreFill);
-  const fill: Keyframe[] = Array.from({ length: n + 1 }, (_, i) => {
-    const s = from + (to - from) * (1 - (1 - i / n) ** 2);
+  const fill: Keyframe[] = stepOut(n).map((t) => {
+    const s = from + (to - from) * t;
     return { transform: `scaleX(${width ? Math.round((s * width) / u) * u / width : s})` };
   });
   fill[n] = { transform: `scaleX(${to})` };

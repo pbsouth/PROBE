@@ -112,11 +112,11 @@
 }
 
 .root[data-animate] .bars {
-  animation: grow 528ms steps(12, end) both;
+  animation: grow var(--motion-chart, 528ms) steps(16, end) both;
 }
 
 .root[data-animate] .you {
-  animation: appear 198ms steps(4, end) 363ms both;
+  animation: appear var(--motion-enter, 198ms) steps(6, end) var(--motion-mark, 363ms) both;
 }
 
 @keyframes grow {

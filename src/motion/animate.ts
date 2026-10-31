@@ -9,7 +9,7 @@
  */
 import { prefersReducedMotion } from './reducedMotion';
 import type { Running, Scope } from './registry';
-import { EASE, FRAME } from './tokens';
+import { CURVE, EASE, FRAME } from './tokens';
 
 export interface AnimateOptions {
   duration: number;
@@ -77,6 +77,26 @@ export function frameCount(ms: number): number {
   return Math.max(1, Math.round(ms / FRAME));
 }
 
+/** A CSS easing that changes the picture once a frame across `ms`. */
+export function stepsOver(ms: number): string {
+  return `steps(${frameCount(ms)}, end)`;
+}
+
+/** Progress 0-1 at each of the n + 1 held frames of a run, slowing into its end. */
+export function stepOut(n: number, curve: number = CURVE.settle): number[] {
+  return Array.from({ length: n + 1 }, (_, i) => 1 - (1 - i / n) ** curve);
+}
+
+/** Progress 0-1 at each of the n + 1 held frames of a run, gathering speed. */
+export function stepIn(n: number, curve: number = CURVE.settle): number[] {
+  return Array.from({ length: n + 1 }, (_, i) => (i / n) ** curve);
+}
+
+/** Progress 0-1 at each of the n + 1 held frames of a run, easing away and into rest. */
+export function stepInOut(n: number): number[] {
+  return Array.from({ length: n + 1 }, (_, i) => (i / n) * (i / n) * (3 - (2 * i) / n));
+}
+
 export interface Point {
   readonly x: number;
   readonly y: number;
@@ -90,12 +110,12 @@ export interface Point {
 export function arcKeyframes(from: Point, to: Point, lift: number, ms: number, unit: number, extra: Keyframe = {}): Keyframe[] {
   const n = frameCount(ms);
   const snap = (v: number) => Math.round(v / unit) * unit;
+  const ease = stepOut(n); // decelerate into the slot
   const frames: Keyframe[] = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n;
-    const ease = 1 - (1 - t) * (1 - t); // decelerate into the slot
-    const x = from.x + (to.x - from.x) * ease;
-    const y = from.y + (to.y - from.y) * ease - Math.sin(Math.PI * t) * lift;
+    const x = from.x + (to.x - from.x) * (ease[i] ?? 1);
+    const y = from.y + (to.y - from.y) * (ease[i] ?? 1) - Math.sin(Math.PI * t) * lift;
     frames.push({ transform: `translate(${snap(x)}px, ${snap(y)}px)`, ...extra });
   }
   return held(frames);
