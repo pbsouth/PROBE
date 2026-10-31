@@ -120,6 +120,8 @@
     hill      the near hills in silhouette, and the day's fence or mast
     ridge-*   the far desert range behind them, paler with distance: worn
               peaks and mesas, -hi the moonlit rim and the mesas' strata
+    horizon   the last of the sky, a warmer night where it meets the land
+    haze      the dusty air lying behind the range
     dirt-*    the desert floor. The scene lays it over the night at part
               strength, so the sand reads moonlit and the sky shows through;
               -hi is the lit lip at the horizon and the tops of stones
@@ -145,7 +147,9 @@
   --alien-skin: #a6e8c8;
   --alien-shade: #6db59a;
   --hill: #0b0924;
-  --ridge: #100c2a;
+  --ridge: #181333;
+  --horizon: #2a1c47;
+  --haze: #3a3158;
   --ridge-hi: #3a3168;
   --dirt: #a0602a;
   --dirt-hi: #c08a5c;

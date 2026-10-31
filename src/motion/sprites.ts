@@ -334,6 +334,13 @@ export const STONES: readonly Sprite[] = [
   ['.hhr..', 'hrrrr.', 'rrrrrs'],
 ];
 
+/** Large stones in the foreground, in silhouette: `h` catches the sky along the top. */
+export const NEAR_STONES: readonly Sprite[] = [
+  ['...hhhh...', '..hrrrrrr.', '.hrrrrrrrr', 'hrrrrrrrrr', 'rrrrrrrrrr'],
+  ['..hhh...', '.hrrrrr.', 'hrrrrrrr', 'rrrrrrrr'],
+  ['.hh..', 'hrrr.', 'rrrrr'],
+];
+
 /** Dry brush, small to large: loose and airy, so it never reads as a solid lump. */
 export const BRUSH: readonly Sprite[] = [
   ['.B.b', 'bBbb'],

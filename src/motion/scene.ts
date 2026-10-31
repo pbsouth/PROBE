@@ -33,6 +33,7 @@ import {
   MINI_RIM,
   MINI_RIM_Y,
   MINI_W,
+  NEAR_STONES,
   RIM_LIGHTS,
   RIM_Y,
   SAUCER,
@@ -100,7 +101,16 @@ const GROUND_SHARE = 0.36;
  * a wide screen has), and how far below it the soil takes to ease into the dark
  * on a tall one.
  */
-const FIELD = { far: 0.27, near: 0.45, rows: 12, fade: 90 } as const;
+const FIELD = { far: 0.27, near: 0.45, rows: 12, fade: 90, fadeShort: 48 } as const;
+
+/** The floor a wide screen raises under the cast: this share of its height, within these rows. */
+const FLOOR = { share: 0.14, min: 12, max: 64 } as const;
+
+/** The faint glow off the top left: its peak mix, its centre row, and the rows it stays out of at the very top. */
+const GLOW = { peak: 0.3, y: 40, clearTop: 24 } as const;
+
+/** The glass's light on the sand: past the pad's halo, how deep it reaches and how strongly it mixes. */
+const PAD_POOL = { gap: 3, rows: 8, topRows: 16, near: 0.25, far: 0.15, inset: 6, taper: 24 } as const;
 
 /** How much of the desert's daytime colour survives the moonlight. */
 const MOONLIT = 0.5;
@@ -333,6 +343,8 @@ export class Scene {
   private engine = 0;
   private flight = 0;
   private endingCamera = 0;
+  /** How much of the glass's light reaches the sand, 0-1: none until the pad is in hand. */
+  private padLight = 0;
 
   private reduced = false;
   private raf = 0;
@@ -406,8 +418,8 @@ export class Scene {
       'ink', 'ink-bright', 'phos', 'phos-soft', 'scan', 'scan-soft', 'warn', 'ok', 'rare', 'planet-lit', 'planet-1',
       'planet-2', 'planet-3', 'planet-4', 'planet-storm', 'planet-dark', 'planet-glow', 'planet-ring', 'planet-ring-dim',
       'companion-ocean', 'companion-cloud', 'companion-lit', 'companion-dark', 'companion-glow',
-      'alien-skin', 'alien-shade', 'hill', 'ridge', 'ridge-hi', 'dirt', 'dirt-hi', 'cactus', 'cactus-hi', 'bloom',
-      'scrub',
+      'alien-skin', 'alien-shade', 'hill', 'ridge', 'ridge-hi', 'horizon', 'haze', 'dirt', 'dirt-hi', 'cactus', 'cactus-hi',
+      'bloom', 'scrub',
     ];
     this.colors = Object.fromEntries(names.map((n) => [n, pack(c(`--${n}`))]));
     const k = this.colors;
@@ -439,9 +451,9 @@ export class Scene {
     this.colors.okEdge = pack(c('--ok'), 0.4);
     // The field at the horizon: soil laid thinly over the night.
     this.colors.field = mix(p('void-3'), p('dirt'), FIELD.far);
-    // The hull lights tint the ground in broad, sparse pixels, not a blur.
-    this.colors.landing = mix(p('field'), p('scan-soft'), 0.2);
-    this.colors.landingEdge = mix(p('field'), p('scan-soft'), 0.1);
+    // The belly lamps tint the ground in broad, sparse pixels, not a blur.
+    this.colors.landing = mix(p('field'), p('phos-soft'), 0.2);
+    this.colors.landingEdge = mix(p('field'), p('phos-soft'), 0.1);
     // The desert by moonlight, its shadow sides sinking further into the night.
     const moon = (n: string, amount = MOONLIT) => mix(p('void-3'), p(n), amount);
     this.desertColors = {
@@ -510,9 +522,14 @@ export class Scene {
     const w = this.toWorld(pad);
     const top = header ? Math.ceil((header.y + header.height) / this.cssPer) : 0;
     const same = w.x === this.pad.x && w.w === this.pad.w && top === this.topLimit;
+    const moved = w.y !== this.pad.y || w.h !== this.pad.h;
     this.pad = w;
     this.topLimit = top;
-    if (same) return;
+    if (same) {
+      // Its light on the sand follows the pad's height.
+      if (moved) this.wake();
+      return;
+    }
     this.buildWorld();
     this.wake();
   }
@@ -546,14 +563,19 @@ export class Scene {
     const leftRoom = this.pad.x;
     this.layout = leftRoom >= SAUCER_W + ALIEN_W + 22 ? 'side' : 'top';
     this.groundY =
-      this.layout === 'side' ? H - 12 : Math.min(H - 16, Math.max(this.topLimit + SAUCER_H + 12, Math.round(H * GROUND_SHARE)));
+      this.layout === 'side'
+        ? H - Math.max(FLOOR.min, Math.min(FLOOR.max, Math.round(H * FLOOR.share)))
+        : Math.min(H - 16, Math.max(this.topLimit + SAUCER_H + 12, Math.round(H * GROUND_SHARE)));
     this.actorsFit = this.layout === 'side' || this.groundY - this.topLimit >= SAUCER_H + 6;
 
-    // Sky: one continuous gradient through the night's four tones, ordered-dithered
-    // below a whole channel step so no row of it reads as a band.
+    // Sky: one continuous gradient through the night's tones down to the horizon,
+    // ordered-dithered below a whole channel step so no row of it reads as a band.
+    // High on the left, out of frame, something faint explains the light on everything.
     this.sky = new Uint32Array(W * H);
-    const tones = ['void-0', 'void-1', 'void-2', 'void-3'].map((k) => rgb(this.col(k)));
-    const stops = [0, 0.45, 0.7, 0.88].map((s) => s * Math.max(1, this.groundY));
+    const tones = ['void-0', 'void-1', 'void-2', 'void-3', 'horizon'].map((k) => rgb(this.col(k)));
+    const stops = [0, 0.45, 0.7, 0.88, 1].map((s) => s * Math.max(1, this.groundY));
+    const glowTone = rgb(this.col('ink-faint'));
+    const glowReach = (0.34 + mulberry32(this.seed ^ 0x51a7c0de)() * 0.1) * W;
     const last = stops.length - 1;
     for (let y = 0; y < H; y++) {
       let i = 0;
@@ -566,7 +588,16 @@ export class Scene {
       const r = a[0] + (b[0] - a[0]) * t;
       const g = a[1] + (b[1] - a[1]) * t;
       const bl = a[2] + (b[2] - a[2]) * t;
-      for (let x = 0; x < W; x++) this.sky[y * W + x] = dithered(r, g, bl, x, y);
+      for (let x = 0; x < W; x++) {
+        const glow = GLOW.peak * clamp01(y / GLOW.clearTop) * clamp01(1 - Math.hypot(x / glowReach, (y - GLOW.y) / (glowReach * 0.6))) ** 2;
+        this.sky[y * W + x] = dithered(
+          r + ((glowTone[0] ?? r) - r) * glow,
+          g + ((glowTone[1] ?? g) - g) * glow,
+          bl + ((glowTone[2] ?? bl) - bl) * glow,
+          x,
+          y,
+        );
+      }
     }
 
     // Stars in three depths, never below the horizon.
@@ -616,16 +647,18 @@ export class Scene {
     let saucerX: number;
     let alienX: number;
     if (this.layout === 'side') {
-      saucerX = Math.max(2, Math.round(this.pad.x * 0.45 - SAUCER_W / 2));
-      alienX = Math.max(saucerX + SAUCER_W + 2, this.pad.x - ALIEN_W - 8);
+      alienX = this.pad.x - ALIEN_W - 8;
+      // A narrow screen lets the ship run off the left edge rather than lose the alien.
+      saucerX = Math.max(-20, alienX - SAUCER_W - 10);
       this.propX = this.prop === 'mast' ? Math.min(W - 8, this.pad.x + this.pad.w + 12) : 2;
     } else {
-      saucerX = W - SAUCER_W - 4;
+      saucerX = W - SAUCER_W - 14;
       alienX = Math.max(2, saucerX - ALIEN_W - 10);
       this.propX = this.prop === 'mast' ? 4 : 0;
     }
     this.cacti = this.plantCacti(saucerX, alienX);
     this.bakeGround();
+    if (this.layout === 'side') this.bakeForeground(saucerX, alienX);
     this.saucer.x = saucerX;
     this.saucer.restY = restY;
     if (!this.tweens.length) this.saucer.y = restY;
@@ -1001,6 +1034,7 @@ export class Scene {
     this.starFade = 1;
     this.planetRise = 0;
     this.starBoost = 0;
+    this.padLight = 1;
     this.saucer.y = this.saucer.restY;
     this.saucer.visible = true;
     this.saucer.hatch = 1;
@@ -1024,6 +1058,7 @@ export class Scene {
     this.settle();
     this.starFade = 0;
     this.planetRise = 1;
+    this.padLight = 0;
     this.saucer.visible = false;
     this.alien.visible = false;
     this.rim = 'off';
@@ -1057,6 +1092,7 @@ export class Scene {
     this.settle();
     this.completion = true;
     this.farewell = 1;
+    this.padLight = 0;
     this.wake();
   }
 
@@ -1067,6 +1103,7 @@ export class Scene {
     this.engine = 0;
     this.flight = 1;
     this.endingCamera = 1;
+    this.padLight = 0;
     this.saucer.visible = false;
     this.saucer.y = this.saucer.restY;
     this.saucer.hatch = 0;
@@ -1098,6 +1135,7 @@ export class Scene {
     this.nextFlyby = Math.max(this.nextFlyby, landed + AMBIENT.flybyFirst);
     this.starFade = 0;
     this.planetRise = 1;
+    this.padLight = 0;
     this.saucer.visible = true;
     this.saucer.y = -SAUCER_H - 4;
     this.saucer.hatch = 0;
@@ -1118,6 +1156,7 @@ export class Scene {
       if (p === 1) this.dust();
     });
     this.at(delay + A.lightsSteady, 1, () => (this.rim = 'chase'));
+    this.at(delay + A.padLanded, FRAME * 4, (p) => (this.padLight = p));
     this.at(delay + A.hatchOpen, A.alienOut - A.hatchOpen, (p) => (this.saucer.hatch = p));
     const hatchX = this.saucer.x + HATCH_X - Math.floor(ALIEN_W / 2);
     // Rise through the hatch, revealing the body progressively as it steps out.
@@ -1364,6 +1403,7 @@ export class Scene {
     const T = salute ? COMPLETION_SALUTE : COMPLETION;
     this.react('celebrate', delay + T.celebrate);
     this.at(delay, T.board, (p) => (this.endingCamera = smooth(p)));
+    this.at(delay + T.lowerPad, FRAME * 4, (p) => (this.padLight = 1 - p));
     // Until the glass has cleared: the salute's own cheer must outlive this.
     this.at(delay + T.lowerPad, COMPLETION.thanks - T.lowerPad, () => {
       this.reaction = null;
@@ -1491,6 +1531,7 @@ export class Scene {
     this.drawFlyby(now);
     this.drawMeteor(now);
     this.drawMastLight(now);
+    this.drawPadLight();
     if (this.actorsFit) {
       this.drawContactShadows();
       this.drawEngine(now);
@@ -1565,7 +1606,8 @@ export class Scene {
       const pose = this.saucerPose();
       const height = Math.max(0, s.restY - pose.y);
       const strength = clamp01(1 - height / 36);
-      const cx = pose.x + Math.floor(pose.w / 2);
+      // Cast away from the light, one pixel to the lower right.
+      const cx = pose.x + Math.floor(pose.w / 2) + 1;
       const radius = Math.round(16 - height * 0.08);
       if (strength > 0) {
         for (let dy = -2; dy <= 3; dy++) {
@@ -1577,19 +1619,42 @@ export class Scene {
           }
         }
         for (let dx = -radius; dx <= radius; dx++) {
-          if (bayer(cx + dx, this.groundY + 1) < strength * 0.8) {
-            this.set(this.b32, cx + dx, this.groundY + 1, this.col('void-0'));
+          if (bayer(cx + dx, this.groundY + 2) < strength * 0.8) {
+            this.set(this.b32, cx + dx, this.groundY + 2, this.col('void-0'));
           }
         }
       }
     }
     if (this.alien.visible) {
-      const cx = this.alien.x + Math.floor(ALIEN_W / 2);
+      const cx = this.alien.x + Math.floor(ALIEN_W / 2) + 1;
       for (let dx = -4; dx <= 4; dx++) {
-        this.set(this.b32, cx + dx, this.groundY + 1, this.col('void-0'));
-        if (Math.abs(dx) < 3 && (cx + dx) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 2, this.col('hill'));
+        this.set(this.b32, cx + dx, this.groundY + 2, this.col('void-0'));
+        if (Math.abs(dx) < 3 && (cx + dx) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 3, this.col('hill'));
       }
     }
+  }
+
+  /**
+   * The glass's faint green on the sand, dithered and mixed over whatever floor
+   * is there: at the pad's foot, and past its top edge when the sand runs behind it.
+   */
+  private drawPadLight(): void {
+    if (this.padLight <= 0) return;
+    const { x, y, w, h } = this.pad;
+    const left = x + PAD_POOL.inset;
+    const right = x + w - PAD_POOL.inset;
+    const green = this.col('phos-soft');
+    const row = (wy: number, depth: number) => {
+      if (wy <= this.groundY || wy >= this.H) return;
+      const amount = PAD_POOL.near + (PAD_POOL.far - PAD_POOL.near) * depth;
+      for (let wx = left; wx < right; wx++) {
+        const edge = clamp01(Math.min(wx - left + 1, right - wx) / PAD_POOL.taper);
+        if (bayer(wx, wy) >= this.padLight * edge * (1 - depth) ** 2) continue;
+        this.set(this.b32, wx, wy, mix(this.b32[wy * this.W + wx] ?? 0, green, amount));
+      }
+    };
+    for (let i = 0; i < PAD_POOL.rows; i++) row(y + h + PAD_POOL.gap + i, i / PAD_POOL.rows);
+    if (this.layout === 'top') for (let i = 0; i < PAD_POOL.topRows; i++) row(y - PAD_POOL.gap - i, i / PAD_POOL.topRows);
   }
 
   private set(buf: Uint32Array, x: number, y: number, c: RGBA): void {
@@ -1650,24 +1715,28 @@ export class Scene {
 
   /** Engine light uses stepped colour bands and ordered dither, matching the rest of the world. */
   private drawEngine(now: number): void {
-    if (!this.completion || !this.saucer.visible) return;
+    if (!this.saucer.visible) return;
     const pose = this.saucerPose();
     const cx = pose.x + Math.floor(pose.w / 2);
     const bottom = pose.y + pose.h;
     if (this.engine <= 0) {
       if (this.saucer.hatch > 0 && this.boarding < 1) {
-        const half = Math.round(this.saucer.hatch * 4);
+        // A quiet spill while the visitor is out; the full light once it heads home.
+        const half = Math.round(this.saucer.hatch * (this.completion ? 4 : 2));
+        const pitch = this.completion ? 2 : 4;
         for (let y = this.saucer.y + HATCH_Y1; y <= this.groundY; y++) {
           for (let dx = -half; dx <= half; dx++) {
-            if ((cx + dx + y) % 2 === 0) this.set(this.b32, cx + dx, y, this.col('scan-soft'));
+            if ((cx + dx + y) % pitch === 0) this.set(this.b32, cx + dx, y, this.col('scan-soft'));
           }
         }
-        for (let dx = -6; dx <= 6; dx++) {
+        const spill = half + 2;
+        for (let dx = -spill; dx <= spill; dx++) {
           if ((dx + this.groundY) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 1, this.col('landing'));
         }
       }
       return;
     }
+    if (!this.completion) return;
     const height = Math.max(2, Math.round((5 + this.flight * 19) * this.engine * (pose.w / SAUCER_W)));
     const half = Math.max(1, Math.round(pose.w * 0.15));
     const pulse = this.reduced ? 0 : Math.floor(now / 66) % 2;
@@ -1832,9 +1901,17 @@ export class Scene {
   private bakeGround(): void {
     const { W, H, groundY } = this;
     const hill = this.col('hill');
+    const hillRim = this.col('void-0');
     const put = (x: number, y: number, c: RGBA) => {
       if (x >= 0 && y >= 0 && x < W && y < H) this.sky[y * W + x] = c;
     };
+    // The dusty air the range stands in front of, thickening toward the horizon.
+    const hazeRows = Math.max(2, Math.max(...this.ridge) + 2);
+    const haze = this.col('haze');
+    for (let y = groundY - hazeRows; y < groundY; y++) {
+      const thick = 0.4 * clamp01(1 - (groundY - y) / hazeRows);
+      for (let x = 0; x < W; x++) put(x, y, mix(this.sky[y * W + x] ?? 0, haze, thick));
+    }
     // The far range, paler with distance. Its rim catches the moonlight on the slopes
     // facing the upper left, and each mesa face carries two faint, broken bands of
     // strata (solid ones read as a building's windows).
@@ -1860,11 +1937,13 @@ export class Scene {
     const night = rgb(this.col('void-3'));
     const soil = rgb(this.col('dirt'));
     const dark = rgb(mix(this.col('void-0'), this.col('dirt'), 0.16));
-    const fall = (y: number) => clamp01((y - groundY - FIELD.rows) / FIELD.fade);
+    const short = this.layout === 'top';
+    const fall = (y: number) => clamp01((y - groundY - FIELD.rows) / (short ? FIELD.fadeShort : FIELD.fade));
     const lip = mix(this.col('void-3'), this.col('dirt-hi'), 0.4);
     for (let x = 0; x < W; x++) {
       const h = this.hills[x] ?? 0;
       for (let y = groundY - h; y < groundY; y++) put(x, y, hill);
+      if (h > 0) put(x, groundY - h, hillRim);
       put(x, groundY, lip);
     }
     for (let y = groundY + 1; y < H; y++) {
@@ -1881,11 +1960,13 @@ export class Scene {
     const shade = this.col('void-0');
     let y = groundY + 2;
     let gap = 2;
-    for (let row = 0; y < H && fall(y) < 1; row++) {
-      const depth = 0.35 * (1 - fall(y));
+    // Behind a phone's pad they carry on over the dark sand, solider toward the viewer.
+    for (let row = 0; y < H && (short || fall(y) < 1); row++) {
+      const depth = short ? 0.5 : 0.35 * (1 - fall(y));
       const sway = Math.min(1, gap / 5);
+      const skip = short ? 0.25 * (1 - fall(y) * 0.8) : 0.25;
       for (let x = 0; x < W; x++) {
-        if (rand() < 0.25) continue;
+        if (rand() < skip) continue;
         const ry = y + Math.round(Math.sin(x * (0.9 / gap) + row * 2.1) * sway);
         if (ry > groundY && ry < H) put(x, ry, mix(this.sky[ry * W + x] ?? 0, shade, depth));
       }
@@ -1894,11 +1975,12 @@ export class Scene {
     }
     // Scattered over the strip: stones, dry brush and barrel cacti, small near the
     // horizon and larger toward the viewer, the nearer drawn over the farther.
-    const rows = Math.min(FIELD.rows, H - groundY - 1);
+    const rows = Math.min(short ? Math.max(FIELD.rows, this.pad.y - groundY) : FIELD.rows, H - groundY - 1);
     const scatter: Planted[] = [];
     const sow = (kinds: readonly Sprite[], per: number) => {
-      for (let i = Math.round(W / per); i > 0; i--) {
-        const depth = 2 + Math.floor(rand() * Math.max(1, rows - 1));
+      for (let i = Math.round(W / (short ? per / 2.5 : per)); i > 0; i--) {
+        // On a phone the band is deep: more of it gathers toward the pad.
+        const depth = 2 + Math.floor((short ? Math.sqrt(rand()) : rand()) * Math.max(1, rows - 1));
         const sprite = kinds[Math.min(kinds.length - 1, Math.floor((depth / (rows + 1)) * kinds.length))];
         const x = Math.floor(rand() * W);
         if (sprite) scatter.push({ sprite, x, base: groundY + depth });
@@ -1931,6 +2013,61 @@ export class Scene {
       MAST.forEach((row, y) => {
         for (let i = 0; i < row.length; i++) if (row[i] !== '.') put(this.propX + i, groundY - MAST.length + y, hill);
       });
+    }
+  }
+
+  /**
+   * The near plane of a wide screen, in silhouette: a dune along the bottom edge,
+   * two or three large stones and one tall saguaro, all clear of the cast and the pad.
+   */
+  private bakeForeground(saucerX: number, alienX: number): void {
+    const { W, H, groundY } = this;
+    if (H - groundY < FLOOR.min + 4) return;
+    const rand = mulberry32(this.seed * 1597 + 11);
+    const hill = this.col('hill');
+    const rim = mix(hill, this.col('ridge-hi'), 0.5);
+    const put = (x: number, y: number, c: RGBA) => {
+      if (x >= 0 && y >= 0 && x < W && y < H) this.sky[y * W + x] = c;
+    };
+    const p1 = rand() * 6.28;
+    const p2 = rand() * 6.28;
+    const dune = (x: number) => Math.round(4 + 2 * Math.sin(x * 0.021 + p1) + Math.sin(x * 0.07 + p2));
+    for (let x = 0; x < W; x++) {
+      const top = H - dune(x);
+      for (let y = top + 1; y < H; y++) put(x, y, hill);
+      put(x, top, x % 2 ? rim : hill);
+    }
+    const clear = [
+      [Math.min(saucerX, alienX), Math.max(saucerX + SAUCER_W, alienX + ALIEN_W)],
+      [this.pad.x, this.pad.x + this.pad.w],
+    ] as Array<[number, number]>;
+    const spot = (w: number): number | null => {
+      for (let tries = 0; tries < 24; tries++) {
+        const x = 2 + Math.floor(rand() * Math.max(1, W - w - 4));
+        if (clear.every(([a, b]) => x + w + CACTUS_CLEARANCE <= a || x >= b + CACTUS_CLEARANCE)) {
+          clear.push([x, x + w]);
+          return x;
+        }
+      }
+      return null;
+    };
+    // The saguaro stands in front of the horizon, and hides the sky behind it like any other.
+    const tall = 20 + Math.floor(rand() * 11);
+    const cactus = saguaro(tall, Math.round(tall * (0.3 + rand() * 0.2)), rand() < 0.7 ? Math.round(tall * (0.25 + rand() * 0.2)) : null);
+    const width = cactus[0]?.length ?? 0;
+    const at = spot(width);
+    if (at !== null) {
+      const y0 = H - tall;
+      this.blit(this.sky, cactus, at, y0, { C: rim, c: hill, K: hill }, false);
+      for (let i = 0; i < width; i++) {
+        const top = cactus.findIndex((r) => r[i] !== '.');
+        if (top >= 0) this.skyline[at + i] = Math.max(this.skyline[at + i] ?? 0, groundY - (y0 + top));
+      }
+    }
+    for (let i = 2 + Math.floor(rand() * 2); i > 0; i--) {
+      const stone = NEAR_STONES[i % NEAR_STONES.length] as Sprite;
+      const x = spot(stone[0]?.length ?? 0);
+      if (x !== null) this.blit(this.sky, stone, x, H - dune(x) - stone.length + 2, { h: rim, r: hill }, false);
     }
   }
 
@@ -1994,6 +2131,11 @@ export class Scene {
       for (let yy = sy(HATCH_Y0); yy <= sy(HATCH_Y1); yy++) for (let i = 0; i < hw; i++) this.set(this.b32, hx + i, yy, this.col('void-0'));
       if (this.completion && this.boarding < 1) {
         for (let i = 0; i < hw; i++) this.set(this.b32, hx + i, sy(HATCH_Y1), this.col('scan'));
+      } else if (this.boarding < 1) {
+        // At rest, a two-pixel lit sill.
+        const sill = hx + Math.floor((hw - 2) / 2);
+        this.set(this.b32, sill, sy(HATCH_Y1), this.col('scan-soft'));
+        this.set(this.b32, sill + 1, sy(HATCH_Y1), this.col('scan-soft'));
       }
     }
 

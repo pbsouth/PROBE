@@ -55,6 +55,14 @@
   min-height: 0;
 }
 
+/* On a landscape screen the pad stands on the floor rather than floating over it. */
+@media (min-aspect-ratio: 1/1) {
+  .main::after {
+    flex-basis: min(clamp(0px, (100vh - 640px) / 2, calc(var(--px) * 56)), round(down, 8vh, var(--px)));
+    flex-basis: min(clamp(0px, (100dvh - 640px) / 2, calc(var(--px) * 56)), round(down, 8dvh, var(--px)));
+  }
+}
+
 /* Before the saucer has landed there is no pad to show. */
 .waiting {
   visibility: hidden;

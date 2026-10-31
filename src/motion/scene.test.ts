@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { CanvasUnavailableError, Scene } from './scene';
-import { ALIEN, MINI_ENGINE, MINI_H, MINI_RIM, MINI_RIM_Y, MINI_W, SAUCER, SAUCER_MINI } from './sprites';
+import { ALIEN, ALIEN_W, MINI_ENGINE, MINI_H, MINI_RIM, MINI_RIM_Y, MINI_W, SAUCER, SAUCER_MINI, SAUCER_W } from './sprites';
 import { AMBIENT, ARRIVAL, COMPLETION, COMPLETION_SALUTE, FRAME, SALUTE } from './tokens';
 
 const contexts = new Map<HTMLCanvasElement, ReturnType<typeof context>>();
@@ -130,19 +130,19 @@ describe('scene rendering', () => {
         [
           {
             "height": 384,
-            "pixels": "3c879116899f0e68684ca39d5deb0cc5637bcba5a0689e84c66bcfb8493cc974",
+            "pixels": "ba0e1504c4106fa0c239b5dac0fbe2a80d7a7c616dba6e565adb2f5b23fde4fa",
             "seed": 0,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "ad838ae81f6b42e390bff746e9e2029e2da4e7693518d3319eff1952910b0a75",
+            "pixels": "2a686f75bd5c5edd71aee16568739f9f0dbabd936b54034be64fc01e8c0c595e",
             "seed": 42,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "2d24970277895da01e55c1db66ea51f53e5219539bdf71f9101cc5e0d65522ca",
+            "pixels": "d1cf0e595e1ffe6c943b5cc6e86523a5113f4af46e80ef08c115ce6e6e2309a0",
             "seed": 4294967295,
             "width": 512,
           },
@@ -185,6 +185,38 @@ describe('scene rendering', () => {
     expect(lamps()).toEqual([false, false, true]);
     scene.setLamps(0);
     expect(lamps()).toEqual([false, false, false]);
+  });
+
+  it('raises a floor under the cast on a wide screen, and keeps the cast together', () => {
+    vi.stubGlobal('innerWidth', 1024);
+    vi.stubGlobal('innerHeight', 768);
+    vi.stubGlobal('devicePixelRatio', 1);
+    const previousStyle = document.documentElement.getAttribute('style');
+    document.documentElement.style.setProperty('--px', '2px');
+    try {
+      const { scene } = makeScene();
+      scene.setLayout(new DOMRect(274, 200, 476, 470), new DOMRect(274, 8, 476, 90));
+      const world = scene as unknown as { layout: string; groundY: number; H: number; saucer: { x: number }; alien: { homeX: number } };
+      expect(world.layout).toBe('side');
+      expect(world.H - world.groundY).toBe(54);
+      expect(world.alien.homeX).toBe(137 - ALIEN_W - 8);
+      expect(world.saucer.x).toBe(world.alien.homeX - SAUCER_W - 10);
+    } finally {
+      if (previousStyle === null) document.documentElement.removeAttribute('style');
+      else document.documentElement.setAttribute('style', previousStyle);
+    }
+  });
+
+  it('redraws the light on the sand when only the pad\'s height changes', async () => {
+    const { scene, back } = makeScene();
+    scene.setLayout(new DOMRect(400, 200, 400, 300), new DOMRect(400, 30, 400, 100));
+    scene.setReduced(true);
+    scene.settle();
+    await vi.advanceTimersByTimeAsync(100);
+    const resting = back.drawImage.mock.calls.length;
+    scene.setLayout(new DOMRect(400, 200, 400, 360), new DOMRect(400, 30, 400, 100));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(back.drawImage).toHaveBeenCalledTimes(resting + 1);
   });
 
   it('reaches a row above the hull from the dome', async () => {
