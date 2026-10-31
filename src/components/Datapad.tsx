@@ -58,7 +58,7 @@ export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ 
           ))}
         </span>
       </Panel>
-      <Panel tone="sunken" className={styles.glass} data-glass>
+      <Panel tone="sunken" className={styles.glass} data-glass data-live={live || undefined}>
         <div key={screenKey} className={styles.scroll} data-screen>{glass}</div>
       </Panel>
       <div className={styles.dock} data-dock>

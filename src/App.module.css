@@ -55,6 +55,13 @@
   min-height: 0;
 }
 
+/* A phone's pad stays low, so even the tallest card leaves the landing site in view. */
+@media (max-width: 599px) {
+  .main::after {
+    flex-basis: calc(var(--px) * 8);
+  }
+}
+
 /* On a landscape screen the pad stands on the floor rather than floating over it. */
 @media (min-aspect-ratio: 1/1) {
   .main::after {
@@ -70,12 +77,12 @@
 
 .slots {
   display: grid;
-  gap: var(--px);
+  gap: calc(var(--px) * 2);
 }
 
 .rankFooter {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: calc(var(--px) * 4);
 }

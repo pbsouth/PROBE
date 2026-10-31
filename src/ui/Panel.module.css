@@ -24,7 +24,10 @@
 
 /* Display glass set into the casing: shadow top-left, lit lip bottom-right. */
 .sunken {
-  background: var(--screen);
+  /* A one-unit raster on the grid the text sits on, so the two never beat. */
+  background:
+    repeating-linear-gradient(to bottom, transparent 0 var(--raster-gap, var(--px)), var(--screen-raster) 0 calc(var(--raster-gap, var(--px)) + var(--px))),
+    var(--screen);
   --tl: var(--screen-lo);
   --br: var(--screen-hi);
   --lip: var(--screen-lip);

@@ -18,13 +18,34 @@
   min-height: calc(var(--px) * 18);
   padding: calc(var(--px) * 2) calc(var(--px) * 3) var(--px);
   color: var(--ink);
-  background: var(--screen-hover);
+  /* An empty row is a shallow tray in the glass. */
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
 }
 
-/* Verification is a crisp check, leaving the answer its full text lane. */
+/* The rank again, ghosted at the end of the tray's lane. */
+.row::before {
+  content: attr(data-slot);
+  position: absolute;
+  top: var(--px);
+  right: calc(var(--px) * 5);
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  color: var(--ink-faint);
+  pointer-events: none;
+}
+
+/* Verified, the row comes forward off the glass. A crisp check leaves the answer its full text lane. */
 .locked {
   padding-right: calc(var(--px) * 3);
-  background: var(--screen);
+  background: var(--screen-hover);
+  --tl: var(--screen-raise);
+  --br: var(--screen-lo);
+}
+
+.locked::before {
+  display: none;
 }
 
 .cell {
@@ -74,26 +95,30 @@
   height: var(--px);
   background: repeating-linear-gradient(
     to right,
-    var(--ink-faint) 0,
-    var(--ink-faint) var(--px),
+    var(--ink-dim) 0,
+    var(--ink-dim) var(--px),
     transparent var(--px),
     transparent calc(var(--px) * 2)
   );
 }
 
 .locked .fill::after {
-  background: var(--ok-soft);
+  background: var(--ok);
 }
 
 .locked.rare .fill::after {
-  background: var(--rare-soft);
+  background: var(--rare);
 }
 
 .name {
   font-family: var(--font-text);
   font-size: var(--fs-text);
   line-height: var(--lh-text);
-  color: var(--ink-bright);
+  color: var(--ok-hi);
+}
+
+.rare .name {
+  color: var(--rare-hi);
 }
 
 .stamp {

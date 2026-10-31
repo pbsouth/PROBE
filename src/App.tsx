@@ -196,6 +196,7 @@ export function App() {
     glass = (
       <EstimateGlass
         view={estimate}
+        eyebrow={`${header.kind} ${header.position}`}
         onSlide={(value) => onDraft(formatNumber(value))}
       />
     );
@@ -205,7 +206,7 @@ export function App() {
   } else if (spec.kind === 'rank') {
     glass = (
       <>
-        <QuestionHead question={spec.survey.question} />
+        <QuestionHead question={spec.survey.question} eyebrow={`${header.kind} ${header.position}`} />
         <ol className={styles.slots} aria-label="Survey slots">
           {selectSlots(state).map((view) => (
             <SlotRow key={view.rank} view={view} />
@@ -215,10 +216,10 @@ export function App() {
     );
     dock = (
       <>
-        <StrikeLamps view={selectStrikes(state)} />
         <GuessField ref={inputRef} view={selectGuessField(state)} draft={state.draft} onDraft={onDraft} onSubmit={onSubmit} />
         <div className={styles.rankFooter}>
           <HintLine view={hint} seq={hintSeq} />
+          <StrikeLamps view={selectStrikes(state)} />
           <Button small disabled={!live} aria-label="Skip rank prompt" onClick={() => dispatch({ type: 'skipRank', now: Date.now() })} data-rank-skip>
             Skip
           </Button>

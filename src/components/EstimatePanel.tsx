@@ -10,12 +10,13 @@ import { QuestionHead } from './QuestionHead';
 
 export interface EstimateGlassProps {
   view: EstimateView;
+  eyebrow?: string;
   /** The slider offered this value: a tidy number, never more precise than the question allows. */
   onSlide: (value: number) => void;
 }
 
 /** On the glass: the question, its unit, a big readout and the log-scale slider. */
-export function EstimateGlass({ view, onSlide }: EstimateGlassProps) {
+export function EstimateGlass({ view, eyebrow, onSlide }: EstimateGlassProps) {
   const readout = view.value === null ? '--' : formatNumber(view.value);
   const valueAt = (t: number) => niceNumber(sliderValue(t, view.min, view.max), view.decimals);
   // The thumb keeps its own place while it is what set the number. Several
@@ -25,7 +26,7 @@ export function EstimateGlass({ view, onSlide }: EstimateGlassProps) {
   const position = thumb !== null && view.value !== null && valueAt(thumb) === view.value ? thumb : view.position;
   return (
     <div className={styles.estimate} data-estimate>
-      <QuestionHead question={view.question} />
+      <QuestionHead question={view.question} eyebrow={eyebrow} />
       <p className={styles.unit}>In {view.unit}</p>
       <p className={styles.readout} aria-hidden="true" data-estimate-readout>
         {readout}

@@ -1,7 +1,12 @@
 .head {
-  margin-bottom: calc(var(--px) * 3);
+  margin-bottom: calc(var(--px) * 4);
   padding-bottom: calc(var(--px) * 3);
-  border-bottom: var(--px) solid var(--screen-hi);
+  border-bottom: calc(var(--px) * 2) solid var(--phos-soft);
+}
+
+.eyebrow {
+  composes: label from '../ui/type.module.css';
+  margin-bottom: calc(var(--px) * 2);
 }
 
 .question {

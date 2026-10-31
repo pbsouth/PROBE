@@ -91,6 +91,12 @@
   display: grid;
   min-height: 0;
   padding: var(--px);
+  /* Idle, the raster falls back to one row in four. */
+  --raster-gap: calc(var(--px) * 3);
+}
+
+.glass[data-live] {
+  --raster-gap: var(--px);
 }
 
 .scroll {

@@ -8,7 +8,7 @@ export type LampState = 'lit' | 'dim' | 'dead';
 export interface LampProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'role'> {
   tone?: LampTone;
   state?: LampState;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Accessible name. Without one the lamp is decorative and hidden from assistive tech. */
   label?: string;
   className?: string;

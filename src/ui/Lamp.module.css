@@ -23,6 +23,26 @@
   height: calc(var(--px) * 6);
 }
 
+.xl {
+  width: calc(var(--px) * 8);
+  height: calc(var(--px) * 8);
+}
+
+/* Big enough to show the crack in dead glass. */
+.xl.dead::after {
+  top: calc(var(--px) * 3);
+  left: calc(var(--px) * 4);
+  background: var(--warn-soft);
+}
+.xl.dead {
+  --br: var(--pad);
+}
+
+.xl.lit::after {
+  top: calc(var(--px) * 2);
+  left: calc(var(--px) * 2);
+}
+
 .phos {
   --on: var(--phos);
   --soft: var(--phos-soft);

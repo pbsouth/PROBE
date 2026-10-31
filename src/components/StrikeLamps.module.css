@@ -1,17 +1,12 @@
+/* A small raised plate on the casing. */
 .strikes {
+  composes: box from '../ui/pixel.module.css';
   display: flex;
   align-items: center;
-  gap: calc(var(--px) * 5);
-  justify-content: space-between;
-}
-
-.label {
-  composes: label from '../ui/type.module.css';
-}
-
-.lamps {
-  display: flex;
-  gap: calc(var(--px) * 5);
-  /* room for halos */
-  padding: calc(var(--px) * 2);
+  gap: calc(var(--px) * 3);
+  padding: calc(var(--px) * 3);
+  background: var(--pad-hi);
+  --tl: var(--pad-hi-3);
+  --br: var(--pad-lo);
+  --edge: var(--pad-edge);
 }
