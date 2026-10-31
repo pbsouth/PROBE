@@ -1,7 +1,13 @@
+/* The score's tier carries through the card: its digits, and how far off it was. */
 .card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  --tier: var(--ok);
 }
+
+.card[data-score-tier='zero'] { --tier: var(--ink-dim); }
+.card[data-score-tier='low'] { --tier: var(--ink); }
+.card[data-score-tier='max'] { --tier: var(--rare); }
 
 .head {
   display: grid;
@@ -18,8 +24,21 @@
   composes: readout from '../ui/type.module.css';
   font-size: var(--fs-display);
   line-height: var(--lh-display);
-  color: var(--ok);
+  color: var(--tier);
   white-space: nowrap;
+}
+
+.amount {
+  composes: box from '../ui/pixel.module.css';
+}
+
+/* Nothing earned: the figure sits flat in a plate of dark glass. */
+.card[data-score-tier='zero'] .amount {
+  padding: 0 calc(var(--px) * 3);
+  background: var(--screen-lo);
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
+  --edge: var(--pad-edge);
 }
 
 .of {
@@ -41,10 +60,10 @@
 }
 
 .max {
-  background: var(--ok);
+  background: var(--rare);
   color: var(--phos-ink);
-  --tl: var(--ok-hi);
-  --br: var(--ok-soft);
+  --tl: var(--rare-hi);
+  --br: var(--rare-soft);
 }
 
 .close {
@@ -83,13 +102,14 @@
 
 .verdict {
   composes: label from '../ui/type.module.css';
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--px) calc(var(--px) * 4);
   margin-bottom: calc(var(--px) * 3);
   color: var(--ink);
 }
 
-.sep {
-  color: var(--ink-faint);
-}
 
 /* The true five, with values and readable verification labels. */
 .rows {
@@ -177,24 +197,21 @@
   overflow-wrap: anywhere;
 }
 
-.status {
+/* One verification mark, the slot's own check; a dim cross for what was missed. */
+.mark {
+  display: flex;
   flex: none;
-  padding: var(--px) calc(var(--px) * 3);
-  border: var(--px) solid var(--ink-faint);
-  background: var(--screen-hi);
   color: var(--ink-dim);
-  font-family: var(--font-ui);
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-  letter-spacing: var(--track-ui);
-  white-space: nowrap;
 }
 
 .verified {
-  border-color: var(--ok-soft);
-  background: var(--ok-glow);
   color: var(--ok);
 }
+
+.rare .verified {
+  color: var(--rare);
+}
+
 
 .rare .verified {
   border-color: var(--rare-soft);
@@ -238,7 +255,31 @@
 }
 
 .facts div:last-child dd {
-  color: var(--ok);
+  color: var(--tier);
+}
+
+/* An echo of the slider: where the guess and the truth sat. */
+.echo {
+  position: relative;
+  height: var(--px);
+  margin: calc(var(--px) * 6) calc(var(--px) * 2) calc(var(--px) * 2);
+  background: var(--ink-faint);
+}
+
+.echo i {
+  position: absolute;
+  top: calc(var(--px) * -2);
+  left: round(down, calc(var(--at) * 100%), var(--px));
+  width: var(--px);
+  height: calc(var(--px) * 5);
+}
+
+.echoGuess {
+  background: var(--phos);
+}
+
+.echoTruth {
+  background: var(--tier);
 }
 
 .unitText {

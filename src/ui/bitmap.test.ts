@@ -37,7 +37,7 @@ describe('logotype', () => {
 
 describe('missingGlyphs', () => {
   it('covers every stamp and wordmark the game prints', () => {
-    const texts = ['PROBE', 'LOCKED', 'VERIFIED', 'UNVERIFIED', 'SURVEY COMPLETE', 'SURVEY TERMINATED', 'SURVEY ABANDONED'];
+    const texts = ['PROBE', 'LOCKED', 'VERIFIED', 'UNVERIFIED', 'SURVEY COMPLETE', 'SURVEY TERMINATED', 'SURVEY ABANDONED', 'ALL FIVE VERIFIED', 'THREE STRIKES', 'TIME UP', 'SKIPPED', 'PROBE #11'];
     for (const text of texts) expect(missingGlyphs(text)).toEqual([]);
   });
 

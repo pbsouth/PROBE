@@ -66,8 +66,8 @@ export const DURATION = {
   flicker: FRAME * 8,
   /** The instrument lowers out of view, giving the ending's world the frame. */
   cinemaRecede: FRAME * 12,
-  /** The score's light fills after its digits land. */
-  scoreFill: FRAME * 14,
+  /** The score's light fills once its digits have landed. */
+  scoreFill: FRAME * 7,
   /** A score's digits roll up to its value, slowing into the last few. */
   count: FRAME * 12,
   /** The casing grows or shrinks to fit the next screen. */

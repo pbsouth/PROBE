@@ -15,6 +15,7 @@ import {
   type PromptResult,
   type PromptSpec,
 } from '../game/round';
+import type { RankEnding } from '../game/round';
 import { MAX_STRIKES, type Rank } from '../game/types';
 import { estimateHint, KIND_LABEL, RANK_ENDING, RANK_HINT, rankHint, type HintView } from './copy';
 import { currentPrompt, type AppState } from './reducer';
@@ -196,6 +197,16 @@ interface CardBase {
   readonly last: boolean;
   /** A perfect score, or an estimate within CLOSE_RATIO: the card celebrates it. */
   readonly fanfare: Fanfare | null;
+  /** How the card carries the score: its colour, its scale, and the world's reaction. */
+  readonly tier: ScoreTier;
+}
+
+export type ScoreTier = 'zero' | 'low' | 'mid' | 'max';
+
+export function scoreTier(points: number, max: number): ScoreTier {
+  if (points <= 0) return 'zero';
+  if (points >= max) return 'max';
+  return points * 2 >= max ? 'mid' : 'low';
 }
 
 export type Fanfare = 'max' | 'close';
@@ -214,6 +225,8 @@ export type ScoreCardView =
       readonly kind: 'rank';
       readonly locked: string;
       readonly ending: string;
+      /** How the prompt ended: the stamp's colour. */
+      readonly ended: RankEnding;
       readonly unit: string | null;
       readonly rows: readonly RankRow[];
     })
@@ -224,6 +237,9 @@ export type ScoreCardView =
       readonly unit: string;
       readonly closeness: string;
       readonly hasGuess: boolean;
+      /** Where the guess and the truth sit along the slider, 0-1, for the echo under the facts. */
+      readonly guessAt: number | null;
+      readonly answerAt: number | null;
     });
 
 function rankRows(spec: PromptSpec, result: PromptResult): RankRow[] {
@@ -249,6 +265,7 @@ export function selectScoreCard(state: AppState): ScoreCardView | null {
     position: `${state.index + 1} / ${ROUND_SIZE}`,
     last: state.index + 1 >= ROUND_SIZE,
     fanfare: fanfareFor(result),
+    tier: scoreTier(result.points, PROMPT_MAX),
   };
   if (spec.kind === 'rank' && result.kind === 'rank') {
     return {
@@ -256,6 +273,7 @@ export function selectScoreCard(state: AppState): ScoreCardView | null {
       kind: 'rank',
       locked: `${result.locked} / 5`,
       ending: RANK_ENDING[result.ended],
+      ended: result.ended,
       unit: spec.survey.unit ?? null,
       rows: rankRows(spec, result),
     };
@@ -270,6 +288,8 @@ export function selectScoreCard(state: AppState): ScoreCardView | null {
       unit: e.unit,
       closeness: closeness(result.guess, e.answer),
       hasGuess: result.guess !== null,
+      guessAt: result.guess === null ? null : sliderPosition(result.guess, e.min, e.max),
+      answerAt: sliderPosition(e.answer, e.min, e.max),
     };
   }
   return null;

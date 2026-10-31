@@ -1065,7 +1065,7 @@ interface Roll {
  * widths while React's own text node stands empty beside them; the end (or a
  * fast-forward) always restores exactly the rendered text.
  */
-function rollDigits(scope: Scope, el: HTMLElement | null, at: number, u: number): Roll | null {
+function rollDigits(scope: Scope, el: HTMLElement | null, at: number, u: number, hi: string): Roll | null {
   const digits = el && [...el.childNodes].reverse().find((n): n is Text => n instanceof Text && /\d/.test(n.data));
   if (!el || !digits) return null;
   const final = digits.data;
@@ -1097,7 +1097,6 @@ function rollDigits(scope: Scope, el: HTMLElement | null, at: number, u: number)
       }),
     );
   }
-  const hi = token('--ok-hi');
   spinning.forEach(({ cell, digit }, k) => {
     after(scope, lockAt(k), () => (cell.textContent = String(digit)));
     animate(scope, cell, held([{ transform: `translateY(${-u * 3}px)`, color: hi }, { transform: `translateY(${u}px)`, color: hi }, { transform: 'none' }]), {
@@ -1142,8 +1141,8 @@ function playFanfare(scope: Scope, stage: Stage, kind: 'max' | 'close', roll: Ro
   }
 
   if (kind === 'max') {
-    const ok = token('--ok');
-    animate(scope, q(pad, '[data-score-amount]'), held([bright, ok, bright, ok, bright, ok].map((color) => ({ color }))), {
+    const top = token('--rare');
+    animate(scope, q(pad, '[data-score-amount]'), held([bright, top, bright, top, bright, top].map((color) => ({ color }))), {
       duration: FRAME * 6,
       delay: t0 + F.flash,
       fill: 'none',
@@ -1162,7 +1161,7 @@ function playFanfare(scope: Scope, stage: Stage, kind: 'max' | 'close', roll: Ro
 function revealScore(scope: Scope, root: ParentNode, at: number, roll = false): Roll | null {
   const amount = q(root, '[data-score-amount]');
   const u = unitOf();
-  const rolled = roll ? rollDigits(scope, amount, at, u) : null;
+  const rolled = roll ? rollDigits(scope, amount, at, u, token(q(root, '[data-score-tier="max"]') ? '--rare-hi' : '--ok-hi')) : null;
   if (!roll) countUp(scope, amount, at);
   animate(scope, amount, held([
     { transform: `translateY(${u * 5}px)`, opacity: 0 },
@@ -1187,7 +1186,13 @@ function revealScore(scope: Scope, root: ParentNode, at: number, roll = false): 
     return { transform: `scaleX(${width ? Math.round((s * width) / u) * u / width : s})` };
   });
   fill[n] = { transform: `scaleX(${to})` };
-  animate(scope, progress, held(fill), { duration: DURATION.scoreFill, delay: at + DURATION.slam });
+  // It waits for the digits: the last one lands, the glass takes the contact, and only then the light fills.
+  animate(scope, progress, held(fill), { duration: DURATION.scoreFill, delay: rolled?.landed ?? at + DURATION.slam });
+  if (rolled) {
+    jolt(scope, q(root, '[data-glass]'), 'stamp', rolled.landed - FRAME, u);
+    const bright = { color: token('--ink-bright') };
+    animate(scope, rolled.cells.at(-1), [bright, bright], { duration: FRAME, delay: rolled.landed - FRAME, easing: EASE.step, fill: 'none' });
+  }
   return rolled;
 }
 
@@ -1211,8 +1216,10 @@ export function playScore(stage: Stage): Promise<void> {
   qa(stage.pad, '[data-score] [data-result-row]').forEach((el, i) => {
     holdBack(scope, el, T.rows + i * T.rowStagger);
   });
+  slam(scope, q(stage.pad, '[data-score-stamp]'), T.rows - FRAME * 2);
   const fanfare = card?.dataset.fanfare;
   const end = roll && (fanfare === 'max' || fanfare === 'close') ? playFanfare(scope, stage, fanfare, roll, u) : 0;
+  if (roll && !fanfare && card?.dataset.scoreTier === 'mid') stage.scene?.react('nod', roll.landed);
   return done(scope, Math.max(T.done, end));
 }
 

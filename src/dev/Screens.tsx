@@ -2,7 +2,7 @@ import { useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'r
 import { RANK_ENDING } from '../app/copy';
 import type { Dialog } from '../app/reducer';
 import type { ResultsRow, RoundResultsView, ScoreCardView } from '../app/selectors';
-import { fanfareFor } from '../app/selectors';
+import { fanfareFor, scoreTier } from '../app/selectors';
 import { Datapad } from '../components/Datapad';
 import { HowToPlay } from '../components/HowToPlay';
 import { OpeningDialog, ReadyDock, ReadyGlass } from '../components/Opening';
@@ -12,7 +12,7 @@ import { ScoreDistribution } from '../components/ScoreDistribution';
 import { StatsPanel } from '../components/StatsPanel';
 import { TipDialog } from '../components/TipSupport';
 import { dailyPrompts } from '../data/daily';
-import { closeness, estimateScore, formatNumber, PROMPT_MAX, ROUND_MAX, ROUND_SIZE, type PromptSpec } from '../game/round';
+import { closeness, estimateScore, formatNumber, PROMPT_MAX, ROUND_MAX, ROUND_SIZE, sliderPosition, type PromptSpec } from '../game/round';
 import type { Rank, Survey } from '../game/types';
 import { Button } from '../ui/Button';
 import { SAMPLE_COUNTS } from './Kit';
@@ -52,6 +52,7 @@ const base = (question: string, points: number, total: number, fanfare: ScoreCar
   position: `3 / ${ROUND_SIZE}`,
   last: false,
   fanfare,
+  tier: scoreTier(points, PROMPT_MAX),
 });
 
 function rankCard(found: number, ending: keyof typeof RANK_ENDING): ScoreCardView {
@@ -61,6 +62,7 @@ function rankCard(found: number, ending: keyof typeof RANK_ENDING): ScoreCardVie
     kind: 'rank',
     locked: `${found} / 5`,
     ending: RANK_ENDING[ending],
+    ended: ending,
     unit: SURVEY.unit ?? null,
     rows: SURVEY.items.map((item, i) => ({ rank: (i + 1) as Rank, name: item.name, value: item.value ?? null, found: i < found })),
   };
@@ -77,6 +79,8 @@ function estimateCard(guess: number | null): ScoreCardView {
     unit: ESTIMATE.unit,
     closeness: closeness(guess, ESTIMATE.answer),
     hasGuess: guess !== null,
+    guessAt: guess === null ? null : sliderPosition(guess, ESTIMATE.min, ESTIMATE.max),
+    answerAt: sliderPosition(ESTIMATE.answer, ESTIMATE.min, ESTIMATE.max),
   };
 }
 

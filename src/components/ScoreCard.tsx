@@ -1,18 +1,21 @@
+import type { CSSProperties } from 'react';
 import { FANFARE_LABEL } from '../app/copy';
 import type { ScoreCardView } from '../app/selectors';
+import type { RankEnding } from '../game/round';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
-import { PixelText } from '../ui/PixelArt';
+import { PixelIcon, PixelText } from '../ui/PixelArt';
+import { Stamp, type StampTone } from '../ui/Stamp';
 import { QuestionHead } from './QuestionHead';
 import styles from './ScoreCard.module.css';
 
 /** One prompt's verdict on the glass: its points, the round so far, then what was right. */
 export function ScoreCard({ view }: { view: ScoreCardView }) {
   return (
-    <div className={styles.card} data-score data-fanfare={view.fanfare ?? undefined}>
+    <div className={styles.card} data-score data-score-tier={view.tier} data-fanfare={view.fanfare ?? undefined}>
       <div className={styles.head}>
         <p className={styles.points} data-score-points>
-          <span data-score-amount>+{view.points.toLocaleString('en-US')}</span>
+          <span className={styles.amount} data-score-amount>+{view.points.toLocaleString('en-US')}</span>
           <span className={styles.of}> / {view.max.toLocaleString('en-US')}</span>
           {view.fanfare && (
             <span className={cx(styles.badge, styles[view.fanfare])} data-score-badge>
@@ -45,12 +48,20 @@ export function ScoreCard({ view }: { view: ScoreCardView }) {
   );
 }
 
+const ENDING_TONE: Readonly<Record<RankEnding, StampTone>> = {
+  complete: 'ok',
+  'struck-out': 'warn',
+  time: 'ink',
+  skipped: 'ink',
+};
+
 function RankDetail({ view }: { view: Extract<ScoreCardView, { kind: 'rank' }> }) {
   return (
     <>
-      <p className={styles.verdict}>
-        {view.ending}{view.locked !== '5 / 5' && <> <span className={styles.sep}>/</span> {view.locked} found</>}
-      </p>
+      <div className={styles.verdict}>
+        <Stamp text={view.ending} tone={ENDING_TONE[view.ended]} slashed={view.ended === 'struck-out'} angle={-2} data-score-stamp />
+        {view.locked !== '5 / 5' && <span>{view.locked} found</span>}
+      </div>
       <ol className={styles.rows}>
         {view.rows.map((row) => (
           <li
@@ -70,8 +81,9 @@ function RankDetail({ view }: { view: Extract<ScoreCardView, { kind: 'rank' }> }
                     {view.unit ? ` ${view.unit}` : ''}
                   </span>
                 )}
-                <span className={cx(styles.status, row.found && styles.verified)}>
-                  {row.found ? 'Verified' : 'Not found'}
+                <span className={cx(styles.mark, row.found && styles.verified)}>
+                  <PixelIcon name={row.found ? 'check' : 'miss'} />
+                  <span className="visually-hidden">{row.found ? 'Verified' : 'Not found'}</span>
                 </span>
               </span>
             </span>
@@ -105,6 +117,12 @@ function EstimateDetail({ view }: { view: Extract<ScoreCardView, { kind: 'estima
           <dd data-estimate-closeness>{view.closeness}</dd>
         </div>
       </dl>
+      {view.answerAt !== null && (
+        <div className={styles.echo} aria-hidden="true">
+          {view.guessAt !== null && <i className={styles.echoGuess} style={{ '--at': view.guessAt } as CSSProperties} />}
+          <i className={styles.echoTruth} style={{ '--at': view.answerAt } as CSSProperties} />
+        </div>
+      )}
     </>
   );
 }
