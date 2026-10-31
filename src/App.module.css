@@ -50,7 +50,7 @@
 */
 .main::after {
   content: '';
-  flex: 0 100 clamp(0px, (100vh - 640px) / 2, calc(var(--px) * 56));
+  flex: 0 100000 clamp(0px, (100vh - 640px) / 2, calc(var(--px) * 56));
   flex-basis: clamp(0px, (100dvh - 640px) / 2, calc(var(--px) * 56));
   min-height: 0;
 }
@@ -110,7 +110,8 @@
   white-space: nowrap;
 }
 
-@media (max-height: 459px) and (min-aspect-ratio: 1/1) {
+/* The footer only spaces a wide screen's pad off its floor. */
+@media (max-height: 459px) and (min-aspect-ratio: 1/1), (max-aspect-ratio: 1/1) {
   .footer { display: none; }
 }
 

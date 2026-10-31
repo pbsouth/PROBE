@@ -32,3 +32,28 @@
   flex: 1;
   min-width: 0;
 }
+
+/* A short landscape screen keeps the whole instrument on the glass: the unit and readout share a row. */
+@media (max-height: 459px) and (min-aspect-ratio: 1/1) {
+  .estimate {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: calc(var(--px) * 4);
+  }
+
+  .estimate > :global([data-question]),
+  .estimate > :global([data-slider]) {
+    grid-column: 1 / -1;
+  }
+
+  .unit {
+    margin: 0;
+  }
+
+  .readout {
+    min-height: var(--lh-text);
+    margin: 0;
+    font-size: var(--fs-text);
+    line-height: var(--lh-text);
+  }
+}

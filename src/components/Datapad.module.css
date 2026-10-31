@@ -55,6 +55,12 @@
   overflow: hidden;
 }
 
+/* A narrow pad can't hold the name and both readouts: while the clock runs, the readouts win. */
+@media (min-width: 600px) and (min-height: 940px) {
+  .strip:has([data-clock]) .title { display: none; }
+  .strip:has([data-clock]) .bank { margin-left: auto; }
+}
+
 /* A small window of glass in the plate: the running total. */
 .bank {
   composes: box from '../ui/pixel.module.css';
@@ -125,6 +131,7 @@
 @media (max-height: 459px) and (min-aspect-ratio: 1/1) {
   .pad { grid-template-rows: auto minmax(0, 1fr) auto; }
   .hardware { display: none; }
+  .scroll { padding: calc(var(--px) * 3); }
 }
 
 /* Keyboard up: the casing slims down to the glass and its controls. */

@@ -26,3 +26,9 @@
 .scan {
   color: var(--scan);
 }
+
+@media (max-height: 459px) and (min-aspect-ratio: 1/1) {
+  .hint[data-empty] {
+    display: none;
+  }
+}

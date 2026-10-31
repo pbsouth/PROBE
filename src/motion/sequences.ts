@@ -838,6 +838,9 @@ export function playEstimate(stage: Stage, { flourish = null, count = null }: Es
   const readout = q(pad, '[data-estimate-readout]');
   const pin = q(pad, '[data-slider-pin]');
   const tag = q(pad, '[data-slider-tag]');
+  // A short screen scrolls the glass: the answer lands at the bottom of it.
+  const screen = q(pad, '[data-screen]');
+  if (screen) screen.scrollTop = screen.scrollHeight;
   if (prefersReducedMotion()) {
     for (const el of [readout, pin, tag, q(pad, '[data-slider-trail]')]) fadeIn(scope, el, REDUCED.ESTIMATE);
     return done(scope, REDUCED.ESTIMATE);
