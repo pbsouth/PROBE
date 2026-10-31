@@ -211,6 +211,48 @@ describe('scene rendering', () => {
     expect(lit(top - 1)).toBe(0);
   });
 
+  it.each([[2, 1, 3], [2, 2, 6], [3, 1, 5], [1.5, 2, 5], [1.6667, 3, 8]])(
+    'holds the ending camera on whole device pixels at unit %d, dpr %d',
+    (px, dpr, k) => {
+      vi.stubGlobal('innerWidth', 1024);
+      vi.stubGlobal('innerHeight', 768);
+      vi.stubGlobal('devicePixelRatio', dpr);
+      const previousStyle = document.documentElement.getAttribute('style');
+      document.documentElement.style.setProperty('--px', `${px}px`);
+      try {
+        const { scene, back } = makeScene();
+        scene.settleCompletion();
+        scene.paint();
+        const [, , , w, h, , , width, height] = back.drawImage.mock.calls.at(-1) as number[];
+        const { W, H, scale } = scene as unknown as { W: number; H: number; scale: number };
+        expect(width! / w!).toBe(k);
+        expect(height! / h!).toBe(k);
+        expect(width).toBeGreaterThanOrEqual(W * scale);
+        expect(height).toBeGreaterThanOrEqual(H * scale);
+      } finally {
+        if (previousStyle === null) document.documentElement.removeAttribute('style');
+        else document.documentElement.setAttribute('style', previousStyle);
+      }
+    },
+  );
+
+  it('steps the push in held cuts, never between whole device pixels', () => {
+    vi.stubGlobal('innerWidth', 1024);
+    vi.stubGlobal('innerHeight', 768);
+    vi.stubGlobal('devicePixelRatio', 3);
+    const previousStyle = document.documentElement.getAttribute('style');
+    document.documentElement.style.setProperty('--px', '1.6667px');
+    try {
+      const { scene } = makeScene();
+      const view = scene as unknown as { cameraView(camera: number): { k: number } };
+      const seen = new Set(Array.from({ length: 101 }, (_, i) => view.cameraView(i / 100).k));
+      expect([...seen]).toEqual([5, 6, 7, 8]);
+    } finally {
+      if (previousStyle === null) document.documentElement.removeAttribute('style');
+      else document.documentElement.setAttribute('style', previousStyle);
+    }
+  });
+
   it('uploads the front only while an effect crosses the glass, then clears it', async () => {
     const { scene, back, front } = makeScene();
     scene.beamAt('sweep', new DOMRect(300, 300, 200, 40), 0, 100);

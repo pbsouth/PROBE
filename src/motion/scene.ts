@@ -105,6 +105,9 @@ const FIELD = { far: 0.27, near: 0.45, rows: 12, fade: 90 } as const;
 /** How much of the desert's daytime colour survives the moonlight. */
 const MOONLIT = 0.5;
 
+/** The ending camera's furthest push: the largest whole device-pixel size under this zoom. */
+const CAMERA_ZOOM = 1.7;
+
 /** World pixels kept clear between a horizon cactus and the cast or the mast. */
 const CACTUS_CLEARANCE = 4;
 
@@ -1501,23 +1504,28 @@ export class Scene {
     this.bbctx.putImageData(this.back, 0, 0);
     this.bctx.imageSmoothingEnabled = false;
     const view = this.cameraView();
-    this.bctx.drawImage(this.bbuf, view.x, view.y, view.w, view.h, 0, 0, W * this.scale, H * this.scale);
+    this.bctx.drawImage(this.bbuf, view.x, view.y, view.w, view.h, 0, 0, view.w * view.k, view.h * view.k);
     // Usually nothing crosses the glass. Upload the front only for an effect,
     // plus one clear when that effect ends, instead of a second full canvas.
     if (hasFront || this.frontVisible) {
       this.fbctx.putImageData(this.front, 0, 0);
       this.fctx.imageSmoothingEnabled = false;
       this.fctx.clearRect(0, 0, W * this.scale, H * this.scale);
-      this.fctx.drawImage(this.fbuf, view.x, view.y, view.w, view.h, 0, 0, W * this.scale, H * this.scale);
+      this.fctx.drawImage(this.fbuf, view.x, view.y, view.w, view.h, 0, 0, view.w * view.k, view.h * view.k);
     }
     this.frontVisible = hasFront;
   }
 
-  /** A quiet push toward the cast; integer source pixels retain the sharp sprite edges. */
-  private cameraView(camera = this.endingCamera): WRect {
-    const zoom = 1 + camera * 0.65;
-    const w = Math.max(1, Math.round(this.W / zoom));
-    const h = Math.max(1, Math.round(this.H / zoom));
+  /**
+   * A quiet push toward the cast, in up to three held cuts: each world pixel is
+   * always `k` whole device pixels, and the last partial pixel falls off the edge.
+   */
+  private cameraView(camera = this.endingCamera): WRect & { k: number } {
+    const reach = Math.floor(this.scale * CAMERA_ZOOM) - this.scale;
+    const cuts = Math.min(3, reach);
+    const k = this.scale + (cuts ? Math.round((Math.round(camera * cuts) / cuts) * reach) : 0);
+    const w = Math.min(this.W, Math.ceil((this.W * this.scale) / k));
+    const h = Math.min(this.H, Math.ceil((this.H * this.scale) / k));
     const castX = (this.saucer.x + SAUCER_W / 2 + this.alien.homeX + ALIEN_W / 2) / 2;
     const ship = this.saucerPose();
     const follow = this.completion ? smooth(clamp01(this.flight * 1.5)) : 0;
@@ -1528,6 +1536,7 @@ export class Scene {
       y: Math.max(0, Math.min(this.H - h, Math.round(cy - h / 2))),
       w,
       h,
+      k,
     };
   }
 
