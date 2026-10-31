@@ -171,6 +171,8 @@ interface Star {
   phase: number;
   /** 0-1: when this star appears as the night fades up. */
   order: number;
+  /** A few of the brightest carry a colour. */
+  tint: 'star-warm' | 'star-cool' | null;
 }
 
 interface Particle {
@@ -240,6 +242,8 @@ interface CompanionPlanet {
   halo: Pixel[];
   /** Surface rotation is baked at layout time; ambient ticks only copy pixels. */
   frames: Pixel[][];
+  /** How far it can drift with the slowest stars before it would reach an edge or the giant's ring. */
+  travel: number;
 }
 
 interface Meteor {
@@ -318,7 +322,7 @@ export class Scene {
 
   private stars: Star[] = [];
   private planet: Planet = { x: 0, y: 0, r: 0, back: [], body: [], front: [] };
-  private companion: CompanionPlanet = { x: 0, y: 0, r: 0, phase: 0, halo: [], frames: [] };
+  private companion: CompanionPlanet = { x: 0, y: 0, r: 0, phase: 0, halo: [], frames: [], travel: 0 };
   private hills: number[] = [];
   /** The far range behind the hills: worn peaks, and a mesa or two. */
   private ridge: number[] = [];
@@ -364,6 +368,10 @@ export class Scene {
   private endingCamera = 0;
   /** How much of the glass's light reaches the sand, 0-1: none until the pad is in hand. */
   private padLight = 0;
+  /** While true, everything drawn lies out in the sky, behind the range and the cacti. */
+  private behindSkyline = false;
+  /** 0-1: once the ship has gone, the camera tips back down to the empty site. */
+  private cameraRest = 0;
   /** A world-pixel kick to the camera, the frames the ship leaves the ground. */
   private shakeY = 0;
   /** The hatch light's last blink, as the surveyor goes in. */
@@ -380,6 +388,11 @@ export class Scene {
   private frontVisible = false;
   private now = 0;
   private rand: () => number;
+  /** Its own stream, so the wind never shifts when the fleet or the shooting stars appear. */
+  private sandRand: () => number = () => 0;
+  private nextSand = 0;
+  /** Seeded: this many blink steps between blinks. */
+  private blinkEvery = 24;
   private readonly onVisibility = () => {
     this.dirty = true;
     this.syncLoop();
@@ -410,6 +423,9 @@ export class Scene {
     this.now = performance.now();
     this.nextMeteor = this.now + AMBIENT.meteorGap * (0.5 + this.rand());
     this.nextFlyby = this.now + AMBIENT.flybyFirst * (0.6 + this.rand() * 0.8);
+    this.sandRand = mulberry32(seed * 104729 + 5);
+    this.blinkEvery = 18 + Math.floor(this.sandRand() * 12);
+    this.nextSand = this.now + AMBIENT.sandGap * this.sandRand();
     document.addEventListener('visibilitychange', this.onVisibility);
     backCanvas.addEventListener('contextrestored', this.onRestored);
     frontCanvas.addEventListener('contextrestored', this.onRestored);
@@ -441,7 +457,7 @@ export class Scene {
       'ink', 'ink-bright', 'phos', 'phos-soft', 'scan', 'scan-soft', 'warn', 'ok', 'rare', 'planet-lit', 'planet-1',
       'planet-2', 'planet-3', 'planet-4', 'planet-storm', 'planet-dark', 'planet-glow', 'planet-ring', 'planet-ring-dim',
       'companion-ocean', 'companion-cloud', 'companion-lit', 'companion-dark', 'companion-glow',
-      'alien-skin', 'alien-shade', 'hill', 'ridge', 'ridge-hi', 'horizon', 'haze', 'dirt', 'dirt-hi', 'cactus', 'cactus-hi',
+      'star-warm', 'star-cool', 'alien-skin', 'alien-shade', 'hill', 'ridge', 'ridge-hi', 'horizon', 'haze', 'dirt', 'dirt-hi', 'cactus', 'cactus-hi',
       'bloom', 'scrub',
     ];
     this.colors = Object.fromEntries(names.map((n) => [n, pack(c(`--${n}`))]));
@@ -626,18 +642,36 @@ export class Scene {
     }
 
     // Stars in three depths, never below the horizon.
+    // Most fall where they will; the rest gather into a tilted band and a few clusters.
     this.stars = [];
+    const field = mulberry32(this.seed ^ 0x2b4f91c3);
+    const skyRows = Math.max(1, this.groundY - 6);
+    const tilt = (field() - 0.5) * 0.8;
+    const bandY = (x: number) => skyRows * (0.38 + tilt * (x / W - 0.5));
+    const bandWide = Math.max(12, skyRows * 0.16);
+    const clusters = Array.from({ length: 3 }, () => ({ x: field() * W, y: field() * skyRows * 0.7, r: 18 + field() * 30 }));
+    const density = (x: number, y: number) => {
+      const near = Math.max(...clusters.map((c) => Math.exp(-((Math.hypot(x - c.x, y - c.y) / c.r) ** 2))));
+      return 0.35 + 0.65 * Math.max(near, Math.exp(-(((y - bandY(x)) / bandWide) ** 2)));
+    };
     const area = W * Math.max(1, this.groundY - 4);
     const counts = [Math.round(area / 220), Math.round(area / 620), Math.round(area / 1700)];
     counts.forEach((n, depth) => {
       for (let i = 0; i < n; i++) {
+        const x = Math.floor(rand() * W);
+        const y = Math.floor(rand() * skyRows);
+        const twinkles = depth > 0 && rand() < 0.3;
+        const phase = Math.floor(rand() * 6);
+        const order = rand();
+        const gathered = order > density(x, y) ? Math.round(bandY(x) + (y / skyRows - 0.5) * bandWide * 2) : y;
         this.stars.push({
-          x: Math.floor(rand() * W),
-          y: Math.floor(rand() * Math.max(1, this.groundY - 6)),
+          x,
+          y: Math.max(0, Math.min(skyRows - 1, gathered)),
           depth: depth as 0 | 1 | 2,
-          twinkles: depth > 0 && rand() < 0.3,
-          phase: Math.floor(rand() * 6),
-          order: rand(),
+          twinkles,
+          phase,
+          order,
+          tint: depth === 2 && phase === 1 ? 'star-warm' : depth === 2 && phase === 4 ? 'star-cool' : null,
         });
       }
     });
@@ -741,6 +775,8 @@ export class Scene {
         const level = Math.max(0, Math.min(3, Math.round(shade * 3)));
         let color = (inStorm ? stormRamp : (ramps[band] as readonly RGBA[]))[level] as RGBA;
         if (d > r - 1.1 && diffuse > 0.45) color = lit;
+        // The ring's shadow, a dark band bowing across the lower disc.
+        if (Math.abs(by - 0.7 * Math.sqrt(Math.max(0, 1 - bx * bx))) < 0.08) color = mix(color, night, 0.6);
         body.push([dx, dy, color]);
       }
     }
@@ -760,6 +796,8 @@ export class Scene {
         if (color === null) continue;
         // The far side of the planet shades the ring a step.
         if ((dx * lx + dy * ly) / r < -0.85) color = ringDim;
+        // And where the ring runs behind the night limb, the planet's own shadow lies on it.
+        if (v <= 0 && u > r * 0.2 && u < r * 1.5) color = mix(color, night, 0.55);
         const inDisc = dx * dx + dy * dy <= r * r;
         if (v > 0) front.push([dx, dy, color]);
         else if (!inDisc) back.push([dx, dy, color]);
@@ -772,22 +810,21 @@ export class Scene {
   private buildCompanion(): CompanionPlanet {
     // Its own seed keeps the established landscape and giant exactly where they were.
     const rand = mulberry32(this.seed ^ 0x6c8e9cf5);
-    const driftX = 4;
-    const driftY = 2;
     const room = this.layout === 'side' ? this.pad.x : this.W * 0.34;
     const skyH = Math.max(0, this.groundY - this.topLimit - PLANET_CLEARANCE * 2);
     const r = Math.max(0, Math.min(14, Math.floor(this.planet.r * 0.55), Math.floor(room / 4), Math.floor(skyH / 4)));
-    const margin = r + driftX + 2;
+    const margin = r + 2;
     const x = Math.round(Math.max(margin, Math.min(this.W - margin,
       this.layout === 'side' ? room * (0.44 + rand() * 0.12) : this.W * (0.72 + rand() * 0.04),
     )));
-    const top = this.topLimit + PLANET_CLEARANCE + r + driftY + 2;
-    const bottom = this.groundY - r - driftY - 10;
+    const top = this.topLimit + PLANET_CLEARANCE + r + 2;
+    const bottom = this.groundY - r - 10;
     const y = Math.round(Math.max(top, Math.min(bottom, this.planet.y - this.planet.r * 0.45)));
     const phase = Math.floor(rand() * AMBIENT.planetFrames);
     const halo: Pixel[] = [];
     const frames: Pixel[][] = [];
-    if (r < 3 || top > bottom || room < margin * 2) return { x, y, r: 0, phase, halo, frames };
+    if (r < 3 || top > bottom || room < margin * 2) return { x, y, r: 0, phase, halo, frames, travel: 0 };
+    const stop = this.layout === 'side' ? margin : this.planet.x + Math.ceil(this.planet.r * 2.05) + r + 6;
 
     const ocean = this.col('companion-ocean');
     const cloud = this.col('companion-cloud');
@@ -828,7 +865,7 @@ export class Scene {
         return [dx, dy, rim ? lit : (cloudy ? clouds : oceans)[level] as RGBA];
       }));
     }
-    return { x, y, r, phase, halo, frames };
+    return { x, y, r, phase, halo, frames, travel: Math.max(0, x - stop) };
   }
 
   /* --------------------------------------------------------------- timing */
@@ -916,12 +953,14 @@ export class Scene {
     if (this.reaction) pending.push(Math.max(1, this.reaction.until - now));
     if (!this.reduced) {
       const periods: number[] = [AMBIENT.twinkle, AMBIENT.breath, ...AMBIENT.drift];
+      if (this.alien.visible) periods.push(AMBIENT.blink, AMBIENT.glanceBeat);
       if (this.companion.r) periods.push(AMBIENT.planetStep);
       const rimStep = this.rimPeriod();
       if (rimStep) periods.push(rimStep);
       if (this.prop === 'mast') periods.push(AMBIENT.mastBlink);
       pending.push(...periods.map((period) => period - (now % period)));
       if (this.meteorsAllowed()) pending.push(Math.max(1, this.nextMeteor - now));
+      if (this.sandAllowed()) pending.push(Math.max(1, this.nextSand - now));
       if (!this.completion && this.starFade >= 1) pending.push(Math.max(1, this.nextFlyby - now));
     }
     return Math.min(...pending);
@@ -958,6 +997,10 @@ export class Scene {
     }
     if (this.reaction?.alternate) live = true;
     if (this.bellyFlicker.some((f) => f !== null)) live = true;
+    if (this.sandAllowed() && now >= this.nextSand) {
+      this.blowSand(now);
+      this.nextSand = now + AMBIENT.sandGap + this.sandRand() * AMBIENT.sandSpread;
+    }
     if (this.meteorsAllowed() && now >= this.nextMeteor && !this.meteor) {
       this.meteor = this.shootingStar(now);
       this.nextMeteor = now + AMBIENT.meteorGap * (1 + this.rand());
@@ -968,7 +1011,8 @@ export class Scene {
     }
     if (!this.reduced && !this.completion && !this.flyby && now >= this.nextFlyby && this.starFade >= 1) {
       const dur = (this.W + MINI_W * 2) / AMBIENT.flybySpeed;
-      const lane = Math.max(1, this.groundY - this.topLimit - MINI_H - 24);
+      // Under the header, and above the mesa tops at the end of its climb.
+      const lane = Math.max(1, this.groundY - Math.max(...this.skyline) - this.topLimit - MINI_H - 16);
       this.flyby = {
         t0: now,
         dur,
@@ -983,6 +1027,31 @@ export class Scene {
       live = true;
     }
     return live;
+  }
+
+  /** The wind only moves sand while someone is standing in it. */
+  private sandAllowed(): boolean {
+    return !this.reduced && !this.completion && this.actorsFit && this.starFade >= 1;
+  }
+
+  /** Two or three grains blown along the ripples. */
+  private blowSand(now: number): void {
+    const rows = Math.min(FIELD.rows, this.H - this.groundY - 2);
+    const y = this.groundY + 2 + Math.floor(this.sandRand() * rows);
+    const x = Math.floor(this.sandRand() * this.W);
+    const color = this.desertColors.h ?? 0;
+    for (let i = 2 + Math.floor(this.sandRand() * 2); i > 0; i--) {
+      const vx = 0.035 + this.sandRand() * 0.03;
+      this.particles.push({ x: x - i * 3, y, vx, vy: 0, gravity: 0, t0: now + i * FRAME, life: 700, color, front: false, steady: true });
+    }
+  }
+
+  /** The frame of a still surveyor: breathing, with a blink and a look at the pad now and then. */
+  private restFrame(now: number): AlienFrame {
+    if (this.reduced) return 'idleA';
+    if (now % AMBIENT.glance < AMBIENT.glanceBeat) return 'hold';
+    if (Math.floor(now / AMBIENT.blink) % this.blinkEvery === 0) return 'blink';
+    return Math.floor(now / AMBIENT.breath) % 2 ? 'idleB' : 'idleA';
   }
 
   /**
@@ -1026,6 +1095,7 @@ export class Scene {
       rimStep ? Math.floor(now / rimStep) : 0,
       Math.floor(now / AMBIENT.twinkle),
       Math.floor(now / AMBIENT.breath),
+      this.alien.visible ? this.restFrame(now) : '',
       this.companion.r ? Math.floor(now / AMBIENT.planetStep) : 0,
       this.prop === 'mast' ? Math.floor(now / AMBIENT.mastBlink) : 0,
       ...AMBIENT.drift.map((d) => Math.floor(now / d)),
@@ -1069,6 +1139,7 @@ export class Scene {
     this.saucer.wobble = 0;
     this.shakeY = 0;
     this.hatchDark = false;
+    this.cameraRest = 0;
     this.alien.visible = true;
     this.alien.x = this.alien.homeX;
     this.alien.y = this.groundY - ALIEN_H + 1;
@@ -1131,6 +1202,7 @@ export class Scene {
     this.engine = 0;
     this.flight = 1;
     this.endingCamera = 1;
+    this.cameraRest = 1;
     this.padLight = 0;
     this.saucer.visible = false;
     this.saucer.y = this.saucer.restY;
@@ -1379,7 +1451,7 @@ export class Scene {
   /** A short brightening of a few stars, then back. */
   flareStars(delay = 0): void {
     if (this.reduced) return;
-    this.at(delay, 600, (p) => (this.starBoost = p < 0.5 ? p : 1 - p));
+    this.at(delay, 600, (p) => (this.starBoost = (p < 0.5 ? p : 1 - p) * 1.6));
   }
 
   /** Sparks rising off the top of a rect (CSS px), in the success colour. */
@@ -1446,7 +1518,7 @@ export class Scene {
       this.alien.frame = 'idleA';
     });
     if (salute) this.salute(delay + COMPLETION.thanks);
-    this.at(delay + T.thanks, FRAME * 3, (p) => (this.farewell = smooth(p)));
+    this.at(delay + T.thanks, FRAME * 2, (p) => (this.farewell = p));
     this.at(delay + T.farewellDone, T.walkBack - T.farewellDone, (p) => (this.farewell = 1 - smooth(p)));
     this.at(delay + T.walkBack, 1, () => {
       this.alien.flip = this.saucer.x + HATCH_X > this.alien.homeX + ALIEN_W / 2;
@@ -1472,6 +1544,7 @@ export class Scene {
     });
     this.at(delay + T.liftOff, 1, () => this.dust());
     this.at(delay + T.liftOff, FRAME * 2, (p) => (this.shakeY = p < 1 ? -1 : 0));
+    this.at(delay + T.gone, T.handoff - T.gone, (p) => (this.cameraRest = p));
     this.at(delay + T.liftOff, T.gone - T.liftOff, (p) => {
       this.flight = p;
       this.engine = 1 - smooth(clamp01((p - 0.66) / 0.3));
@@ -1566,8 +1639,10 @@ export class Scene {
     this.drawStars(now);
     this.drawCompanion(now);
     this.drawPlanet();
+    this.behindSkyline = true;
     this.drawFlyby(now);
     this.drawMeteor(now);
+    this.behindSkyline = false;
     this.drawMastLight(now);
     this.drawPadLight();
     if (this.actorsFit) {
@@ -1577,7 +1652,7 @@ export class Scene {
       this.drawSaucer(now);
       this.drawAlien(now);
       this.drawFarewell();
-    }
+    } else this.drawVisitor(now);
     this.drawParticles(now);
     this.drawBeam(now);
 
@@ -1611,7 +1686,7 @@ export class Scene {
     const follow = this.completion ? smooth(clamp01(this.flight * 1.5)) : 0;
     const cx = castX + (ship.x + ship.w / 2 - castX) * follow;
     const rest = this.groundY - CAMERA_LIFT;
-    const cy = rest + (ship.y - rest) * follow * 0.5;
+    const cy = rest + (ship.y - rest) * follow * (0.5 - this.cameraRest * 0.2);
     return {
       x: Math.max(0, Math.min(this.W - w, Math.round(cx - w / 2))),
       y: Math.max(0, Math.min(this.H - h, Math.round(cy - h / 2) + this.shakeY)),
@@ -1737,6 +1812,7 @@ export class Scene {
 
   private set(buf: Uint32Array, x: number, y: number, c: RGBA): void {
     if (x < 0 || y < 0 || x >= this.W || y >= this.H) return;
+    if (this.behindSkyline && y >= this.groundY - (this.skyline[x] ?? 0)) return;
     buf[(y | 0) * this.W + (x | 0)] = c;
   }
 
@@ -1750,10 +1826,13 @@ export class Scene {
       const x = (((s.x - drift) % this.W) + this.W) % this.W;
       if (s.y >= this.groundY - (this.skyline[x] ?? 0)) continue;
       let level: number = s.depth;
-      if (s.twinkles && !this.reduced && (tw + s.phase) % 6 === 0) level -= 1;
+      // Two beats: it dips, then sparkles.
+      const beat = s.twinkles && !this.reduced ? (tw + s.phase) % 6 : -1;
+      if (beat === 0) level -= 1;
+      if (beat === 1) level += 1;
       if (boost > 0 && s.order < boost * 0.6) level += 1;
-      this.set(this.b32, x, s.y, tones[Math.max(0, Math.min(2, level))] ?? 0);
-      if (s.depth === 2 && level >= 2 && (s.phase % 3 === 0 || boost > 0.5)) {
+      this.set(this.b32, x, s.y, level >= 2 && s.tint ? this.col(s.tint) : (tones[Math.max(0, Math.min(2, level))] ?? 0));
+      if (s.depth === 2 && level >= 2 && (s.phase % 3 === 0 || boost > 0.5 || beat === 1)) {
         const dim = tones[1] ?? 0;
         this.set(this.b32, x - 1, s.y, dim);
         this.set(this.b32, x + 1, s.y, dim);
@@ -1780,9 +1859,8 @@ export class Scene {
     const planet = this.companion;
     if (!planet.r || this.planetRise >= 1) return;
     const frame = ((this.reduced ? 0 : Math.floor(now / AMBIENT.planetStep)) + planet.phase) % AMBIENT.planetFrames;
-    const angle = (frame / AMBIENT.planetFrames) * Math.PI * 2;
-    const x = planet.x + (this.reduced ? 0 : Math.round(Math.cos(angle) * 4));
-    const y = planet.y + (this.reduced ? 0 : Math.round(Math.sin(angle) * 2)) + Math.round(this.planetRise * 14);
+    const x = planet.x - (this.reduced ? 0 : Math.min(planet.travel, Math.floor(now / (AMBIENT.drift[0] ?? 1))));
+    const y = planet.y + Math.round(this.planetRise * 14);
     for (const layer of [planet.halo, planet.frames[frame] ?? []]) {
       for (const [dx, dy, color] of layer) {
         if (y + dy >= this.groundY - (this.skyline[x + dx] ?? 0)) continue;
@@ -1838,6 +1916,20 @@ export class Scene {
         }
       }
     }
+  }
+
+  /** Where the cast cannot fit, a small ship hovers near the horizon, so the world still has its visitor. */
+  private drawVisitor(now: number): void {
+    if (!this.saucer.visible || this.completion) return;
+    const x = this.W - MINI_W - 14;
+    const y = this.groundY - MINI_H - 3;
+    this.blit(this.b32, SAUCER_MINI, x, y, this.sprite, false);
+    const n = MINI_RIM.length;
+    const lead = this.reduced ? 0 : Math.floor(now / AMBIENT.rimStep) % n;
+    MINI_RIM.forEach((lx, i) => {
+      const c = i === lead ? this.col('phos') : (i + 1) % n === lead ? this.col('phos-soft') : this.col('pad');
+      this.set(this.b32, x + lx, y + MINI_RIM_Y, c);
+    });
   }
 
   /** Another saucer of the fleet crossing the far sky: running lights chasing, its engine glowing behind it. */
@@ -2263,7 +2355,7 @@ export class Scene {
     } else if (a.walking) {
       frame = WALK[Math.floor(now / 120) % WALK.length] ?? 'walkA';
     } else if (a.frame === 'auto') {
-      frame = !this.reduced && Math.floor(now / AMBIENT.breath) % 2 ? 'idleB' : 'idleA';
+      frame = this.restFrame(now);
     } else frame = a.frame;
     const hop = a.walking && Math.floor(now / 120) % 2 ? -1 : 0; // the passing frames ride high
     const tucked = smooth(this.boarding);
@@ -2317,12 +2409,23 @@ export class Scene {
     const edge = this.col('void-0');
     const paper = this.col('ink-bright');
     const shadow = this.col('ink-dim');
+    const lit = this.col('scan-soft');
+    // It pops: a small blank bubble for a frame, then the whole balloon.
+    if (this.farewell < 0.5) {
+      for (let row = 2; row < h - 2; row++) {
+        for (let col = 4; col < w - 4; col++) this.set(this.b32, x + col, y + row, paper);
+      }
+      return;
+    }
     for (let row = 0; row < h; row++) {
       const inset = row === 0 || row === h - 1 ? 3 : row === 1 || row === h - 2 ? 1 : 0;
       for (let col = inset; col < w - inset; col++) {
         this.set(this.b32, x + col + 2, y + row + 2, edge);
         const outline = row === 0 || row === h - 1 || col === inset || col === w - inset - 1;
-        this.set(this.b32, x + col, y + row, outline ? edge : row === h - 2 ? shadow : paper);
+        // Lit along the top left like everything else, with a bevel on the far sides.
+        const near = row === 1 || col === inset + 1;
+        const far = row === h - 2 || col === w - inset - 2;
+        this.set(this.b32, x + col, y + row, outline ? edge : far ? shadow : near ? lit : paper);
       }
     }
     const tailX = Math.max(x + 5, Math.min(x + w - 8, headX - 3));

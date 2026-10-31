@@ -276,11 +276,11 @@ export const SKIDS = [[9, 19], [36, 46]] as const;
 
 export const SAUCER: Sprite = (() => {
   const g = new Grid(SAUCER_W, SAUCER_H);
-  // The dome: two shine pixels up on the lit side, a reflection along its foot.
+  // The dome: two shine pixels up on the lit side, a second low on the far one, a reflection along its foot.
   g.span(20, 35, 0, 'k');
   g.band(18, 37, 1, 'd').span(21, 22, 1, 'D');
   g.band(16, 39, 2, 'd').put(19, 2, 'D');
-  g.band(15, 40, 3, 'd');
+  g.band(15, 40, 3, 'd').put(36, 3, 'D');
   g.band(14, 41, 4, 'g');
   // The hull, lit along its upper left.
   g.span(9, 46, 5, 'k');

@@ -130,19 +130,19 @@ describe('scene rendering', () => {
         [
           {
             "height": 384,
-            "pixels": "ba0e1504c4106fa0c239b5dac0fbe2a80d7a7c616dba6e565adb2f5b23fde4fa",
+            "pixels": "65be0e758dc41a7624f23be9eec27e0bc47e4a467df6cbd7c819ce70bb83a92c",
             "seed": 0,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "2a686f75bd5c5edd71aee16568739f9f0dbabd936b54034be64fc01e8c0c595e",
+            "pixels": "5b373841bda8c141b548fea2b52eef4f1587e5f3ee26b9a173efafb2f27d3d6c",
             "seed": 42,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "d1cf0e595e1ffe6c943b5cc6e86523a5113f4af46e80ef08c115ce6e6e2309a0",
+            "pixels": "2de6d50834bc4ad9ba904b4d7d8c824fe7dcce02bcdcdaff33ba93c5c15cc72e",
             "seed": 4294967295,
             "width": 512,
           },
@@ -245,6 +245,29 @@ describe('scene rendering', () => {
     }
   });
 
+  it('keeps a small visitor at the horizon when the cast cannot fit', () => {
+    vi.stubGlobal('innerWidth', 300);
+    vi.stubGlobal('innerHeight', 200);
+    vi.stubGlobal('devicePixelRatio', 1);
+    const previousStyle = document.documentElement.getAttribute('style');
+    document.documentElement.style.setProperty('--px', '2px');
+    for (const [, name, value] of palette.matchAll(/(--[a-z0-9-]+):\s*(#[0-9a-f]{6}|rgb\([^;]+\))\s*;/g)) {
+      document.documentElement.style.setProperty(name!, value!);
+    }
+    try {
+      const { scene } = makeScene();
+      scene.setLayout(new DOMRect(8, 120, 284, 70), new DOMRect(8, 8, 284, 82));
+      scene.settle();
+      scene.paint();
+      const world = scene as unknown as { actorsFit: boolean; b32: Uint32Array; sprite: Record<string, number>; W: number };
+      expect(world.actorsFit).toBe(false);
+      expect([...world.b32].includes(world.sprite.d as number)).toBe(true);
+    } finally {
+      if (previousStyle === null) document.documentElement.removeAttribute('style');
+      else document.documentElement.setAttribute('style', previousStyle);
+    }
+  });
+
   it('redraws the light on the sand when only the pad\'s height changes', async () => {
     const { scene, back } = makeScene();
     scene.setLayout(new DOMRect(400, 200, 400, 300), new DOMRect(400, 30, 400, 100));
@@ -340,7 +363,7 @@ describe('scene rendering', () => {
 describe('the companion planet', () => {
   type Pixel = [number, number, number];
   interface World {
-    companion: { r: number; halo: Pixel[]; frames: Pixel[][] };
+    companion: { x: number; r: number; halo: Pixel[]; frames: Pixel[][]; travel: number };
     planet: { x: number; r: number };
     b32: Uint32Array;
     W: number;
@@ -390,12 +413,13 @@ describe('the companion planet', () => {
     return { left, right, top, bottom, surface: pixels.map(([x, y, color]) => [x - left, y - top, color]) };
   }
 
-  it('drifts across the sky while its cloud formations rotate', async () => {
+  it('drifts one way with the slowest stars while its cloud formations rotate', async () => {
     const { scene } = placedScene();
     const initial = renderedPlanet(scene);
-    await vi.advanceTimersByTimeAsync(AMBIENT.planetStep * 5 + FRAME * 2);
+    await vi.advanceTimersByTimeAsync((AMBIENT.drift[0] ?? 0) + FRAME * 2);
     const later = renderedPlanet(scene);
-    expect([later.left, later.top]).not.toEqual([initial.left, initial.top]);
+    expect(later.left).toBeLessThan(initial.left);
+    expect(later.top).toBe(initial.top);
     expect(later.surface).not.toEqual(initial.surface);
   });
 
@@ -414,7 +438,7 @@ describe('the companion planet', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it.each(['desktop', 'mobile'] as const)('keeps its whole orbit in the open %s sky', async (viewport) => {
+  it.each(['desktop', 'mobile'] as const)('keeps its whole drift in the open %s sky', async (viewport) => {
     const { scene } = placedScene();
     if (viewport === 'mobile') {
       vi.stubGlobal('innerWidth', 390);
@@ -428,16 +452,15 @@ describe('the companion planet', () => {
     const world = scene as unknown as World;
     expect(world.layout).toBe(viewport === 'desktop' ? 'side' : 'top');
     expect(world.companion.r).toBeGreaterThan(0);
-    for (let i = 0; i < 8; i++) {
-      const planet = renderedPlanet(scene);
-      expect(planet.left).toBeGreaterThanOrEqual(0);
-      expect(planet.right).toBeLessThan(world.W);
-      expect(planet.top).toBeGreaterThanOrEqual(world.topLimit + 8);
-      expect(planet.bottom).toBeLessThan(world.groundY);
-      if (viewport === 'desktop') expect(planet.right).toBeLessThan(world.pad.x);
-      else expect(planet.left).toBeGreaterThan(world.planet.x + world.planet.r);
-      await vi.advanceTimersByTimeAsync(AMBIENT.planetStep * AMBIENT.planetFrames / 8);
-    }
+    const planet = renderedPlanet(scene);
+    expect(planet.right).toBeLessThan(world.W);
+    expect(planet.top).toBeGreaterThanOrEqual(world.topLimit + 8);
+    expect(planet.bottom).toBeLessThan(world.groundY);
+    if (viewport === 'desktop') expect(planet.right).toBeLessThan(world.pad.x);
+    // The far end of its drift: on the screen, and short of the giant's ring.
+    const end = world.companion.x - world.companion.travel - world.companion.r;
+    expect(end).toBeGreaterThanOrEqual(0);
+    if (viewport === 'mobile') expect(end).toBeGreaterThan(world.planet.x + world.planet.r * 2.05);
   });
 });
 

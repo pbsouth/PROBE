@@ -100,6 +100,15 @@ export const AMBIENT = {
   twinkle: 420,
   /** The alien breathes in, then out. */
   breath: 640,
+  /** A blink lasts this long; each surveyor has its own seeded count of these between blinks. */
+  blink: FRAME * 5,
+  /** Every so often it looks down at the pad... */
+  glance: 9000,
+  /** ...for about a breath. */
+  glanceBeat: 660,
+  /** Quiet time between gusts that blow a few grains along the sand, before a seeded extra. */
+  sandGap: 6000,
+  sandSpread: 4000,
   /** A distant radio mast's warning light. */
   mastBlink: 700,
   /** The three star layers drift one pixel left every so often, far ones slowest. */

@@ -112,6 +112,7 @@
 
   /*
     The world behind the pad (drawn on the scene canvas, read from here).
+    star-*    the few bright stars that carry a colour
     planet-*  the ringed giant: four warm bands, a storm, a lit limb and a
               thin halo against the cold sky, its night side, and an icy
               ring in two tones
@@ -129,6 +130,8 @@
     bloom     the flower on a barrel cactus
     scrub     dry brush on the desert floor
   */
+  --star-warm: #ffe2b8;
+  --star-cool: #bcd6ff;
   --planet-lit: #ffe7c4;
   --planet-1: #f2b78c;
   --planet-2: #d9876f;
