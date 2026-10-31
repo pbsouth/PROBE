@@ -3,6 +3,8 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  /* The night a device without a canvas still gets. */
+  background: linear-gradient(var(--void-0), var(--void-1), var(--void-2), var(--void-3));
 }
 
 /* The beam and sparks pass over the pad, under dialogs and toasts. */
