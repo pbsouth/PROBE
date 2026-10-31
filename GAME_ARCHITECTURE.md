@@ -114,9 +114,15 @@ The live app uses `guessAnywhere`, with `selectedRank: null`. The exported `gues
 
 `motion/tokens.ts` centralizes durations and timeline offsets, generally on a 33 ms stepped frame cadence. `useMotion` responds to phase changes and numbered guess outcomes. `registry.ts` groups animations, delayed beats, and temporary nodes in named scopes that can finish or cancel together. `animate.ts` wraps Web Animations and resolves cancelled animation promises so interruption does not strand the flow.
 
-Every lock, strike and estimate also plays a flourish from `motion/flourishes.ts` on top of its verdict, from twelve cheers and twelve groans. `PICKS` names the one cheer and one groan each kind of prompt plays every time: on rank, a cheer on each verified answer and a groan on each strike (currently none and Static: a verified answer plays only its own beam sweep and nod); on an estimate, a cheer from `ESTIMATE_CHEER_FROM` (500 points) up and a groan below it. Any other cheer or groan can be named there instead, or `null` for none; the rest stay in the sets and the `/dev/flourishes` preview. `pickFlourish` (a seeded rotation through a whole set) is kept for going back to rotating, but the game does not use it. A flourish is decoration only: it never changes state or points, reduced motion skips it, and its timeline lives in `CHEER` or `GROAN` in `tokens.ts`. A lock or strike holds its scope open until its flourish ends. An estimate's ending first rolls the answer's pin along the slider from the guess (its tag counting the values it passes, everything neutral until it lands), then flashes it green or red, plays the flourish from its tag, and files only after the flourish (`ESTIMATE`, `FLOURISH_AT`, `FLOURISH_REST`). The verdict colours are the inheriting `--verdict*` properties registered in `global.css`.
+Every lock, strike and estimate also plays a flourish from `motion/flourishes.ts` on top of its verdict, from thirteen cheers and twelve groans. `PICKS` names the one cheer and one groan each kind of prompt plays every time: on rank, a cheer on each verified answer and a groan on each strike (currently Glint, three small sparkles that stay inside `LOCK.done`, and Buzzer); on an estimate, a cheer from `ESTIMATE_CHEER_FROM` (500 points) up and a groan below it. Any other cheer or groan can be named there instead, or `null` for none; the rest stay in the sets and the `/dev/flourishes` preview. `pickFlourish` (a seeded rotation through a whole set) is kept for going back to rotating, but the game does not use it. A flourish is decoration only: it never changes state or points, reduced motion skips it, and its timeline lives in `CHEER` or `GROAN` in `tokens.ts`. A lock or strike holds its scope open until its flourish ends. An estimate's ending first rolls the answer's pin along the slider from the guess (its tag counting the values it passes, everything neutral until it lands), then flashes it green or red, plays the flourish from its tag, and files only after the flourish (`ESTIMATE`, `FLOURISH_AT`, `FLOURISH_REST`). The verdict colours are the inheriting `--verdict*` properties registered in `global.css`.
 
 `SceneLayer` creates and destroys a `Scene` in a layout effect, measures the pad/header, and observes resizing. `Scene` draws the seeded sky/terrain/sprites on back and front canvases. It schedules frames around active motion and ambient changes instead of continuously redrawing an unchanged world. Canvas pixels, bitmap icons, stamps, CSS bevels, and caret positions align to the existing pixel grid. Shared seeded randomness preserves the original scene and stamp patterns.
+
+The landing site is a stage. Wide screens are `'side'` layouts when the pad leaves at least `SIDE_ROOM` (66) world pixels on its left, frozen so a larger cast runs off the edge rather than hiding behind the pad; the floor is 14% of the height (12 to 64 rows) and carries a baked near plane of dune, stones and one tall saguaro. The alien stands against the pad and the ship beside it; phones are `'top'` layouts with the cast 14 pixels clear of the right bezel. Light is the world's one idea: the glass throws a dithered pool onto the sand (`padLight`, tweened in `arrive()` and `complete()`), the belly lamps tint the ground phosphor, shadows fall to the lower right, and a faint glow off the upper left explains the bevels. The cast is 56x19 and 18x27 world pixels, built frame by frame in `sprites.ts`. The ending camera moves in up to three held cuts through whole device-pixel sizes (`cameraView`), so a world pixel is never a fraction of one. Every new continuous effect needs an `AMBIENT` period, must be a no-op under reduced motion, and static art belongs in the baked sky buffer.
+
+The instrument has one type scale: `--fs-display` (Jersey at 2x), `--fs-title`, `--fs-text` and `--fs-ui`, and `ui/type.module.css` holds the shared `.label`, `.labelBright` and `.readout` voices. Those classes are zero-specificity through `:where()`, so a composing rule's own colour always wins; the reset on `<button>` outranks them too, which is why `Button.module.css` states its own type. The bevel stack in `ui/pixel.module.css` takes optional bands (`--lip`, `--tl2`, `--br2`) that do nothing until a surface sets them. Keys and fields are `--key-h` tall, 26 units on phones. A short landscape screen (under 460 px high) spends its height on the glass: the progress row, footer, hardware and empty hint line go, and the estimate's readout shares a row with its unit.
+
+The verdict has one grammar. Colour means: phosphor is live, `--ok` is banked, `--rare` is rank 1 and the top of the scale. A score card carries `data-score-tier` (`zero`, `low`, `mid`, `max`) and the results carry `data-results-tier` (`ink`, `ok`, `rare`), so tiers read with motion reduced. The one verification mark is the slot's check, with a dim cross for a miss. Stamps are the raster `Stamp`: the exact `RANK_ENDING` strings on a rank card, and "PROBE #N" (the share text's header) on the results. The strip's bank shows the old total through a prompt's ending and takes in the new score only after the reveal lands, so it never spoils one. The pad's weight is `jolt()` in `sequences.ts`: stamp, stumble or drop. The last five seconds are `useClockBeat`, in a channel of their own; it reads the displayed second and never touches the clock.
 
 All four scene Canvas 2D contexts are checked before rendering or listeners start. If the browser cannot provide a context, `SceneLayer` handles that specific failure and leaves the scene null: the DOM game continues over the existing CSS background. Unexpected initialization errors still propagate. Supported-device visuals and choreography are unchanged.
 
@@ -207,12 +213,12 @@ Sharing produces spoiler-free five-cell summaries and scores. Touch-first device
 | `src/game/distribution.ts`, `share.ts`, `stats.ts` | Shared standings/chart math, share text, retained legacy per-survey stats API. |
 | `src/data/` | Authored surveys/estimates/lexicon, curated JSON schedule, daily resolution. |
 | `src/components/` | Datapad, opening/ending, rank slots/strikes/input, estimate panels, score/results/distribution, header, modal/help/stats/support/toast. |
-| `src/ui/` | Button/Panel/Field/Slider/Lamp/Stamp, pixel art/icons, bitmap/raster helpers, class-name helper, CSS Modules. |
+| `src/ui/` | Button/Panel/Field/Slider/Lamp/Stamp/Hardware, pixel art/icons, bitmap/raster helpers, shared type voices, class-name helper, CSS Modules. |
 | `src/motion/` | Tokens, sequences, flourishes, scope registry, WAAPI runner, scene/sprites, reduced-motion preference, animation CSS. |
 | `src/styles/`, `public/` | Design tokens/reset, licensed local fonts, favicon/touch icon/social image. |
 | `src/storage.ts`, `src/online/` | Validated local persistence, anonymous authentication, Firestore REST transport, idempotent score outbox. |
 | `src/dev/` | Isolated component/motion kit, flourish preview and support/icon previews; excluded from production branches. |
-| `scripts/` | Emoji check, survey validator, schedule CLI, localhost-only Firestore rules tests and TypeScript declarations. |
+| `scripts/` | Emoji check, contrast check, protected-path check, brand asset renderer, survey validator, schedule CLI, localhost-only Firestore rules tests and TypeScript declarations. |
 | `**/*.test.ts` | Vitest unit and jsdom React interaction/lifecycle tests beside the modules they exercise. |
 | `vite.config.ts`, `tsconfig.json` | Build/test/coverage setup and strict TypeScript options. |
 | `firebase.json`, `firestore.rules`, `.firebaserc` | Static hosting/cache config, database security rules, default Firebase project. |
@@ -238,7 +244,7 @@ npm run dev
 Developer routes:
 
 - `/?day=2026-10-21` previews a valid date in development. It still uses that date's local save; use a separate browser profile when testing recovery.
-- `/dev/kit` reviews components and motion; `/dev/flourishes` plays every cheer and groan over a rank guess or an estimate on the real scene and pad; `/dev/tipping` and `/dev/tip-icons` review support UI.
+- `/dev/kit` reviews components and motion at every pixel unit; `/dev/screens` holds the score cards (four tiers), round results (three tiers), the ready glass and the dialogs still, with `?unit=2` for one unit and `?dialog=howto` to open a dialog pinned to it; `/dev/flourishes` plays every cheer and groan over a rank guess or an estimate on the real scene and pad; `/dev/tipping` and `/dev/tip-icons` review support UI.
 - Development exposes `window.probeScene` for scene inspection. These routes/branches are absent in production.
 
 ```sh
@@ -259,7 +265,11 @@ npm run validate:surveys
 npm run build
 npm audit
 git diff --check
+node scripts/check-contrast.mjs
+sh scripts/check-protected.sh main...HEAD
 ```
+
+`check-contrast.mjs` fails on any text pair under 4.5:1, reading colours from `tokens.css` and key labels from `Button.module.css`. `check-protected.sh` prints any rule, storage or online file a visual branch has touched, and must print nothing.
 
 There is no separate ESLint configuration. Strict compiler checks, the source emoji policy, content validation, and tests are the current checks. Vitest defaults to Node; DOM tests opt into jsdom. The configured test timezone is America/New_York so daylight-saving assertions are stable. Coverage enforces 100% statements/branches/functions/lines for the engine and matcher; the report covers selected game/app/storage/motion-token files, not every UI module.
 
@@ -279,6 +289,8 @@ firebase emulators:exec --only firestore --project demo-probe-score-rules 'npm r
 - `npm run tomorrow` shows tomorrow's lineup with answers and sources, picking it first if it is not written; `--swap`, `--for`, `--retire --why`, `--pool` and `--dry` edit or preview it (see the script header). It refuses to change today or earlier. `npm run schedule -- --days 30 --dry` still previews a longer run of dates. Existing dates must stay fixed.
 - Keep rules in pure modules and presentation in selectors/components. Retain public exported APIs and storage keys unless deliberately designing a migration.
 - Review real browsers for focus, keyboard, reduced motion, resizing, loading/retry states, and a complete round. jsdom does not render actual Canvas/WAAPI pixels or mobile keyboards. Deterministic scene/raster fingerprints help detect changes to generated art but are not screenshot tests.
+- When art changes the scene's fingerprints, `npm test` goes red on `scene.test.ts` hashes only. Review the world in the app at `--px` 2 and 1.6667, then run `npx vitest run src/motion/scene.test.ts -u` and commit the hashes with the art. Never update them as a reflex. New scene colours go in `readColors` as `#rrggbb` or `rgb()`, the two forms the fingerprint test reads.
+- After changing the sprites, the logotype or the palette, run `node --experimental-transform-types --no-warnings scripts/render-brand.mjs` to redraw `og-image.png` and `apple-touch-icon.png`. `favicon.svg` is hand-drawn to match.
 
 Firebase deployment remains an explicit operational action using the project's hosting/rules configuration. Test rules locally and review the build before deploying. This audit did not deploy anything.
 
