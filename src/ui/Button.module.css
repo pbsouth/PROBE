@@ -27,7 +27,7 @@
   --face: var(--pad-hi);
   --lit: var(--pad-hi-3);
   --shade: var(--pad-lo);
-  --label: var(--ink);
+  --label: var(--ink-bright);
   --face-hover: var(--pad-hi-2);
   --label-hover: var(--ink-bright);
 }
