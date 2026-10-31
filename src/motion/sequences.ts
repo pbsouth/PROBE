@@ -16,6 +16,7 @@ import { after, finishAll, onEnd, openScope, type Scope } from './registry';
 import type { Scene } from './scene';
 import {
   ARRIVAL,
+  CLOCK,
   COMPLETION,
   COMPLETION_SALUTE,
   CURVE,
@@ -82,6 +83,20 @@ function typeIn(scope: Scope, el: Element | null, delay: number): void {
     delay,
     easing: stepsOver(duration),
   });
+}
+
+/** A hint this short lands whole, in a bright frame. A longer one prints. */
+const SHORT_HINT = 16;
+
+/** The hint line answers: short news lands at once, anything longer prints. */
+function printHint(scope: Scope, el: Element | null, delay: number): void {
+  if ((el?.textContent?.trim().length ?? 0) > SHORT_HINT) {
+    typeIn(scope, el, delay);
+    return;
+  }
+  holdBack(scope, el, delay);
+  const bright = { color: token('--ink-bright') };
+  animate(scope, el, [bright, bright], { duration: FRAME, delay, easing: EASE.step, fill: 'none' });
 }
 
 /** Hides an element until `delay`, then shows it on the beat. */
@@ -171,6 +186,13 @@ function lampDies(scope: Scope, lamp: Element | null, delay: number): void {
     frames.push({ backgroundColor: on ? lit : dead, '--ring': on ? glow : 'transparent' } as Keyframe);
   }
   animate(scope, lamp, held(frames), { duration: DURATION.flicker, delay });
+}
+
+/** The key goes down for two frames, and the ship's lamps answer. */
+function pressSubmit(scope: Scope, stage: Stage, delay: number, u: number): void {
+  const down = { transform: `translateY(${u}px)` };
+  animate(scope, q(stage.pad, '[data-submit]'), held([down, down, { transform: 'none' }]), { duration: FRAME * 2, delay, fill: 'none' });
+  stage.scene?.pulseBelly(delay);
 }
 
 /** The strip's scan lamp stays lit while a beam is verifying something. */
@@ -430,6 +452,7 @@ export function playLock(stage: Stage, { rank, typed, name, next, flourish = nul
 
   const u = unitOf();
   const T = LOCK;
+  pressSubmit(scope, stage, T.lift, u);
   const cells = liftLetters(stage, scope, typed, u);
   const spots = nameEl ? landingSpots(nameEl, name, u) : [];
   const last = spots[spots.length - 1];
@@ -497,7 +520,7 @@ export function playLock(stage: Stage, { rank, typed, name, next, flourish = nul
     holdBack(scope, nextRow && q(nextRow, '[data-slot-caret]'), T.advance);
     animate(scope, nextRow, held([{ transform: `translateY(${u}px)` }, { transform: 'none' }]), { duration: FRAME * 2, delay: T.advance, fill: 'none' });
   }
-  typeIn(scope, hint, T.stamp);
+  printHint(scope, hint, T.stamp);
   const end = flourish ? playFlourish(scope, stage, flourish, r, FLOURISH_AT.lock) : 0;
   return done(scope, Math.max(T.done, end));
 }
@@ -551,7 +574,8 @@ export function playFullScan(stage: Stage): Promise<void> {
       const mid = box.top + box.height / 2 - g.top;
       const i = Array.from({ length: n + 1 }, (_, k) => k).find((k) => step(k) + band >= mid) ?? n;
       const at = T.scan + i * FRAME;
-      flash(r, { backgroundColor: token('--scan-soft') }, at);
+      // The row's own flash fades as the line moves on.
+      animate(scope, r, held([{ backgroundColor: token('--scan-soft') }, { backgroundColor: token('--scan-glow') }, { backgroundColor: 'transparent' }]), { duration: FRAME * 3, delay: at, fill: 'none' });
       flash(q(r, '[data-slot-cell]'), { backgroundColor: scanLit, color: token('--screen'), '--tl': token('--ink-bright'), '--br': token('--scan-soft') } as Keyframe, at);
       flash(q(r, '[data-slot-name]'), { color: scanLit }, at);
       const check = q(r, '[data-slot-stamp]');
@@ -566,8 +590,8 @@ export function playFullScan(stage: Stage): Promise<void> {
   }
   scene?.react('celebrate', T.beamOff);
   scene?.flareStars(T.beamOff);
-  scene?.rimMode('fast', T.beamOff);
-  typeIn(scope, hint, T.verified);
+  scene?.rimMode('party', T.beamOff);
+  printHint(scope, hint, T.verified);
   return done(scope, T.done);
 }
 
@@ -592,6 +616,7 @@ export function playMiss(stage: Stage, { typed, lamp, flourish = null }: StrikeI
   }
   const u = unitOf();
   const T = MISS;
+  pressSubmit(scope, stage, T.shake, u);
   const cells = liftLetters(stage, scope, typed, u);
   // The refusal shows where the player is looking, before the letters even fall.
   ringPulse(scope, q(stage.pad, '[data-field]')?.parentElement ?? null, token('--warn'), T.shake, DURATION.shake);
@@ -610,11 +635,15 @@ export function playMiss(stage: Stage, { typed, lamp, flourish = null }: StrikeI
     const vx = ((i * 37) % 7) - 3;
     const drop = Math.max(u, floor - c.y - u * 14);
     const frames: Keyframe[] = [];
+    let bounced = 0;
     for (let f = 0; f <= n; f++) {
       const t = f / n;
       const x = Math.round((vx * t * 6 * u) / u) * u;
       const y = Math.round((-3 * u * t + drop * (gather[f] ?? 1)) / u) * u;
-      frames.push({ transform: `translate(${x}px, ${Math.min(y, drop)}px)`, opacity: t < 0.75 ? 1 : f % 2 ? 0 : 1 });
+      // The frame after it hits the floor, it bounces a unit back up.
+      const onFloor = y >= drop;
+      if (onFloor) bounced++;
+      frames.push({ transform: `translate(${x}px, ${bounced === 2 ? drop - u : Math.min(y, drop)}px)`, opacity: t < 0.75 ? 1 : f % 2 ? 0 : 1 });
     }
     frames.push({ transform: `translate(0, ${drop}px)`, opacity: 0 });
     animate(scope, c.el, held(frames), { duration: DURATION.fall, delay: T.fall, fill: 'forwards' });
@@ -622,7 +651,7 @@ export function playMiss(stage: Stage, { typed, lamp, flourish = null }: StrikeI
   lampDies(scope, lampEl, T.lampFlicker);
   stage.scene?.lampOut(lamp, T.saucerLamp);
   if (!flourish) stage.scene?.react('recoil', T.recoil);
-  typeIn(scope, hint, T.hint);
+  printHint(scope, hint, T.hint);
   const field = q(stage.pad, '[data-field]')?.parentElement ?? null;
   const end = flourish ? playFlourish(scope, stage, flourish, field, FLOURISH_AT.miss) : 0;
   return done(scope, Math.max(T.done, end));
@@ -694,8 +723,8 @@ export function playNudge(stage: Stage, kind: 'duplicate' | 'ambiguous'): Promis
     return done(scope, REDUCED.DUPLICATE);
   }
   ringPulse(scope, field, token(kind === 'duplicate' ? '--ink-dim' : '--scan'), DUPLICATE.pulse, DUPLICATE.done - FRAME * 2);
-  if (kind === 'duplicate') stage.scene?.react('tilt', DUPLICATE.pulse);
-  typeIn(scope, hint, DUPLICATE.pulse);
+  stage.scene?.react(kind === 'duplicate' ? 'tilt' : 'shrug', DUPLICATE.pulse);
+  printHint(scope, hint, DUPLICATE.pulse);
   return done(scope, DUPLICATE.done);
 }
 
@@ -704,7 +733,7 @@ export function playHint(stage: Stage): Promise<void> {
   const scope = openScope('pad');
   const hint = q(stage.pad, '[data-hint]');
   if (prefersReducedMotion()) fadeIn(scope, hint, REDUCED.DUPLICATE);
-  else typeIn(scope, hint, 0);
+  else printHint(scope, hint, 0);
   return done(scope, REDUCED.DUPLICATE);
 }
 
@@ -736,16 +765,38 @@ export function playCompletion(stage: Stage, { salute = false }: CompletionOptio
   const { pad, scene } = stage;
 
   if (prefersReducedMotion()) {
+    // Three stills: the farewell, the empty site, then the results.
     scene?.settleFarewell();
     const handle = animate(scope, pad, [{ opacity: 1 }, { opacity: 0 }], { duration: REDUCED.PROMPT_OUT, fill: 'forwards' }, { force: true });
     onEnd(scope, () => handle.animation?.cancel());
     settleCompletion(scope, scene);
+    after(scope, REDUCED.COMPLETION / 2, () => scene?.settleEmptySite());
     return done(scope, REDUCED.COMPLETION);
   }
+  const T = salute ? COMPLETION_SALUTE : COMPLETION;
   scene?.complete(0, salute);
-  recedePad(scope, pad, COMPLETION.lowerPad);
+  // The glass goes first: two flickers, and the screen files out before the casing lowers.
+  const screen = q(pad, '[data-screen]');
+  animate(scope, screen, held([{ opacity: 0.4 }, { opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }]), { duration: FRAME * 3, delay: T.lowerPad - FRAME * 4, fill: 'none' });
+  fileOut(scope, stage, T.lowerPad);
+  recedePad(scope, pad, T.lowerPad + DURATION.fileOut);
+  closeMattes(scope, T.liftOff);
   settleCompletion(scope, scene);
-  return done(scope, (salute ? COMPLETION_SALUTE : COMPLETION).handoff);
+  return done(scope, T.handoff);
+}
+
+/** The letterbox draws in as the pad lowers, and opens a step wider as the ship lifts off. */
+function closeMattes(scope: Scope, liftOff: number): void {
+  const u = unitOf();
+  for (const [edge, dir] of [['top', -1], ['bottom', 1]] as const) {
+    const matte = q(document, `[data-matte="${edge}"]`);
+    const height = matte?.offsetHeight ?? 0;
+    const shy = Math.round((height * 0.3) / u) * u * dir;
+    const n = 6;
+    const close = Array.from({ length: n + 1 }, (_, i) => ({ transform: `translateY(${Math.round(((height * dir - shy) * (n - i)) / n / u) * u + shy}px)` }));
+    animate(scope, matte, held(close), { duration: FRAME * n, fill: 'forwards' });
+    animate(scope, matte, held([{ transform: `translateY(${shy}px)` }, { transform: 'none' }]), { duration: FRAME * 2, delay: liftOff, fill: 'forwards' });
+  }
 }
 
 /** Each individual prompt simply files its answer and hands over to its card. */
@@ -840,6 +891,17 @@ export function playPromptIn(stage: Stage): Promise<void> {
   return done(scope, T.done);
 }
 
+/** One beat of a prompt's last seconds: the pad jolts, the strip's lamp warns, and the surveyor looks up at three. */
+export function playClockBeat(pad: HTMLElement, scene: Scene | null, seconds: number): void {
+  if (prefersReducedMotion()) return;
+  const scope = openScope('clock');
+  const u = unitOf();
+  animate(scope, pad, held([{ transform: `translateY(${u}px)` }, { transform: 'none' }]), { duration: FRAME * 2, fill: 'none' });
+  const warn = { backgroundColor: token('--warn'), '--ring': token('--warn-glow') } as Keyframe;
+  animate(scope, q(pad, '[data-pad-lamp="clock"]'), [warn, warn], { duration: CLOCK.urgentLamp, easing: EASE.step, fill: 'none' });
+  if (seconds === 3) scene?.react('glance');
+}
+
 /** The clock ran out on a rank prompt: the pad freezes as it is. */
 export function playTimeUp(stage: Stage): Promise<void> {
   const scope = openScope('ending');
@@ -865,6 +927,7 @@ export function playTimeUp(stage: Stage): Promise<void> {
     if (!locked) animate(scope, el, held([{ opacity: 1 }, { opacity: 0.35 }]), { duration: FRAME * 2, delay: TIME_UP.dim, fill: 'forwards' });
   });
   stage.scene?.react('glance', TIME_UP.freeze);
+  stage.scene?.dimStars(true);
   fileOut(scope, stage, TIME_UP.fileOut);
   return done(scope, TIME_UP.done);
 }
@@ -899,10 +962,19 @@ export function playEstimate(stage: Stage, { flourish = null, count = null }: Es
   // The flourish finds the tag where it rests, before the roll moves it back to the thumb.
   const end = flourish ? playFlourish(scope, stage, flourish, tag ?? readout, E.flourish) + FLOURISH_REST : 0;
   slam(scope, readout, E.stamp);
+  pressSubmit(scope, stage, E.stamp, u);
+  const thumb = q(pad, '[data-slider-thumb]');
   const phos = token('--phos');
   const lit = token('--ink-bright');
-  animate(scope, q(pad, '[data-slider-thumb]'), held([lit, phos, lit, phos].map((backgroundColor) => ({ backgroundColor }))), {
+  animate(scope, thumb, held([lit, phos, lit, phos].map((backgroundColor) => ({ backgroundColor }))), {
     duration: FRAME * 6,
+    delay: E.lock,
+    fill: 'none',
+  });
+  // The thumb winds up before the pin leaves it, in whole units of height. It keeps its own position.
+  const placed = thumb?.style.transform ?? '';
+  animate(scope, thumb, held([16, 15, 14, 14, 16, 17, 16].map((height) => ({ transform: `${placed} scaleY(${height / 16})` }))), {
+    duration: E.launch - E.lock,
     delay: E.lock,
     fill: 'none',
   });
@@ -971,6 +1043,14 @@ function rollAnswer(scope: Scope, stage: Stage, count: ((t: number) => string) |
   const soft = token(near ? '--ok-soft' : '--warn-soft');
   const flash = [hi, on, hi, on, on].map((v, i) => ({ '--verdict': v, '--verdict-soft': i % 2 ? soft : on }) as Keyframe);
   animate(scope, slider, held(flash), { duration: FRAME * 4, delay: E.land, fill: 'none' });
+  // The track flashes for a frame where it lands.
+  const box = slider.getBoundingClientRect();
+  const mark = document.createElement('div');
+  mark.className = 'fx-box';
+  Object.assign(mark.style, { left: `${box.left + rest + u * 2}px`, top: `${box.top + u * 9}px`, width: `${u * 2}px`, height: `${u * 6}px`, background: token('--ink-bright'), opacity: '0' });
+  stage.fx.append(mark);
+  onEnd(scope, () => mark.remove());
+  animate(scope, mark, [{ opacity: 1 }, { opacity: 1 }], { duration: FRAME, delay: E.land, easing: EASE.step, fill: 'none' });
 
   holdBack(scope, pin, E.launch);
   animate(scope, pin, held(xs.map((x) => ({ transform: `translateX(${x}px)` }))), roll);
@@ -1257,6 +1337,7 @@ export function playResults(stage: Stage): Promise<void> {
   }
   slam(scope, q(stage.pad, '[data-results-stamp]'), T.stamp);
   stage.scene?.brighten(T.stamp, 0.6);
+  stage.scene?.distantGlint(T.shine);
   if (results?.dataset.resultsTier === 'rare') shineBar(scope, stage, T.shine, u);
   return done(scope, T.done);
 }

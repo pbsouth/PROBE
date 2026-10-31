@@ -5,33 +5,37 @@
   pointer-events: none;
 }
 
-.frame::before,
-.frame::after {
-  content: '';
+/* The letterbox: off-screen until the departure's sequence draws it in. */
+.top,
+.bottom {
   position: absolute;
   left: 0;
   right: 0;
-  height: calc(var(--px) * 5);
+  height: round(down, 12dvh, var(--px));
   background: var(--void-0);
-  animation: matte-in var(--motion-enter) steps(6, end) both;
 }
 
-.frame::before { top: 0; }
-.frame::after { bottom: 0; }
+.top {
+  top: 0;
+  border-bottom: var(--px) solid var(--phos-soft);
+  transform: translateY(-100%);
+}
 
+.bottom {
+  bottom: 0;
+  border-top: var(--px) solid var(--phos-soft);
+  transform: translateY(100%);
+}
+
+/* A quiet casing key, sitting on the bottom matte. */
 .frame .skip {
   position: absolute;
   right: max(var(--gutter), env(safe-area-inset-right, 0px));
-  bottom: max(calc(var(--px) * 10), env(safe-area-inset-bottom, 0px));
+  bottom: max(calc(var(--px) * 2), env(safe-area-inset-bottom, 0px));
   pointer-events: auto;
 }
 
-@keyframes matte-in {
-  from { transform: scaleY(0); }
-  to { transform: scaleY(1); }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .frame::before,
-  .frame::after { display: none; }
+  .top,
+  .bottom { display: none; }
 }

@@ -41,7 +41,7 @@ function stage(): Stage {
 
 /** A scene that records what it was asked to do. */
 function sceneSpies() {
-  const names = ['react', 'hop', 'bounce', 'sputter', 'smoke', 'fireworks', 'shower', 'flareStars', 'rimMode', 'beamAt', 'burst', 'lampOut'] as const;
+  const names = ['react', 'hop', 'bounce', 'sputter', 'smoke', 'fireworks', 'shower', 'flareStars', 'rimMode', 'beamAt', 'burst', 'lampOut', 'pulseBelly'] as const;
   const spies = Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<(typeof names)[number], ReturnType<typeof vi.fn>>;
   const scene = { ...spies, anchor: vi.fn(() => ({ x: 40, y: 300 })) };
   return { scene: scene as unknown as NonNullable<Stage['scene']>, spies };

@@ -12,6 +12,7 @@ import {
   selectStrikes,
 } from './app/selectors';
 import { SHARE_TOAST, shareResult } from './app/shareResult';
+import { useClockBeat } from './app/useClockBeat';
 import { useDayRollover } from './app/useDayRollover';
 import { useKeyboardViewport } from './app/useKeyboardViewport';
 import { useMotion } from './app/useMotion';
@@ -109,6 +110,7 @@ export function App() {
   const seconds = usePromptClock(state.deadline, secondsFor(spec.kind), state.seed * ROUND_SIZE + state.index, () =>
     dispatch({ type: 'timeUp' }),
   );
+  useClockBeat(seconds, live, { pad: padRef, scene: sceneRef });
 
   const opening = OPENING_PHASES.has(state.phase);
   const cinematic = state.phase === 'finish';

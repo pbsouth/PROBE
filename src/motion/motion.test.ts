@@ -80,6 +80,7 @@ function completionStage() {
   const scene = {
     complete: vi.fn(),
     settleFarewell: vi.fn(),
+    settleEmptySite: vi.fn(),
     settleCompletion: vi.fn(),
     finish: vi.fn(),
   };
@@ -345,7 +346,7 @@ describe('estimate reveal', () => {
     at('[data-slider-thumb]', 250, 12);
     const pin = at('[data-slider-pin]', 150, 12);
     const tag = at('[data-slider-tag]', 120, 60);
-    const scene = { react: vi.fn() };
+    const scene = { react: vi.fn(), pulseBelly: vi.fn() };
     return { ...s, scene: scene as unknown as NonNullable<Stage['scene']>, react: scene.react, pin, tag };
   }
 

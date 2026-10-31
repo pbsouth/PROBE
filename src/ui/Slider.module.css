@@ -70,6 +70,7 @@
 .thumb {
   composes: box from './pixel.module.css';
   position: absolute;
+  transform-origin: bottom;
   top: calc(var(--px) * 4);
   left: 0;
   width: calc(var(--px) * 6);

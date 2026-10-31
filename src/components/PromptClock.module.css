@@ -28,6 +28,10 @@
   color: var(--warn);
 }
 
+.urgent .digits {
+  animation-duration: var(--tick-urgent-duration, 165ms);
+}
+
 /* Twelve cells for a minute, six for half of one, always the same 35 units across. */
 .bar {
   position: absolute;

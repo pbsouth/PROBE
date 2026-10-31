@@ -376,6 +376,10 @@ export class Scene {
   private shakeY = 0;
   /** The hatch light's last blink, as the surveyor goes in. */
   private hatchDark = false;
+  /** Every star a tone down: time is running out, or has. */
+  private starsDim = false;
+  /** The belly lamps pulse bright for a beat when a key goes down. */
+  private bellyPulse = false;
 
   private reduced = false;
   private raf = 0;
@@ -1140,6 +1144,8 @@ export class Scene {
     this.shakeY = 0;
     this.hatchDark = false;
     this.cameraRest = 0;
+    this.starsDim = false;
+    this.bellyPulse = false;
     this.alien.visible = true;
     this.alien.x = this.alien.homeX;
     this.alien.y = this.groundY - ALIEN_H + 1;
@@ -1173,6 +1179,7 @@ export class Scene {
     }
     this.rim = this.saucer.visible ? 'chase' : 'off';
     this.starBoost = 0;
+    this.starsDim = false;
     this.beam = null;
     this.reaction = null;
     this.dirty = true;
@@ -1181,6 +1188,13 @@ export class Scene {
 
   /** The final empty landing site, without travel or camera motion. */
   settleCompletion(): void {
+    this.settle();
+    this.applyCompletion();
+    this.wake();
+  }
+
+  /** Reduced motion's second still: the visitor has gone, and only its marks are left. */
+  settleEmptySite(): void {
     this.settle();
     this.applyCompletion();
     this.wake();
@@ -1427,6 +1441,26 @@ export class Scene {
     this.wake();
   }
 
+  /** A key goes down, and the ship's lamps answer it. */
+  pulseBelly(delay = 0): void {
+    if (this.reduced) return;
+    this.at(delay, FRAME * 3, (p) => (this.bellyPulse = p < 1));
+  }
+
+  /** Far off, high up, one last point of light. The ship and its surveyor are long gone by now. */
+  distantGlint(delay = 0): void {
+    if (this.reduced) return;
+    const x = Math.round(this.W * (this.layout === 'side' ? 0.47 : 0.6));
+    const y = Math.round(Math.max(5, Math.min(this.topLimit + 10, this.groundY * 0.2)));
+    this.at(delay, 1, () => {
+      const t0 = performance.now();
+      const spark = (dx: number, dy: number, color: string, life: number) =>
+        this.particles.push({ x: x + dx, y: y + dy, vx: 0, vy: 0, gravity: 0, t0, life, color: this.col(color), front: false, steady: true });
+      spark(0, 0, 'ink-bright', FRAME * 6);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) spark(dx, dy, 'scan-soft', FRAME * 3);
+    });
+  }
+
   /** One belly lamp flickers and dies. */
   lampOut(index: number, delay = 0): void {
     if (this.reduced) {
@@ -1446,6 +1480,12 @@ export class Scene {
   /** The stars brighten, and hold. */
   brighten(delay = 0, amount = 1): void {
     this.at(delay, 300, (p) => (this.starBoost = Math.max(this.starBoost, p * amount)));
+  }
+
+  /** The last seconds of a prompt: every star a tone dimmer, until this or calm() clears it. */
+  dimStars(on: boolean): void {
+    this.starsDim = on;
+    this.wake();
   }
 
   /** A short brightening of a few stars, then back. */
@@ -1825,7 +1865,7 @@ export class Scene {
       const drift = this.reduced ? 0 : Math.floor(now / (AMBIENT.drift[s.depth] ?? 1));
       const x = (((s.x - drift) % this.W) + this.W) % this.W;
       if (s.y >= this.groundY - (this.skyline[x] ?? 0)) continue;
-      let level: number = s.depth;
+      let level: number = s.depth - (this.starsDim ? 1 : 0);
       // Two beats: it dips, then sparkles.
       const beat = s.twinkles && !this.reduced ? (tw + s.phase) % 6 : -1;
       if (beat === 0) level -= 1;
@@ -2338,7 +2378,8 @@ export class Scene {
       const flicker = this.bellyFlicker[i];
       let lit = this.belly[i] ?? false;
       if (flicker !== null && flicker !== undefined) lit = Math.floor(flicker * 8) % 2 === 0;
-      for (let k = 0; k < lamp; k++) this.set(this.b32, sx(lx) + k, sy(BELLY_Y), lit ? this.col(this.engine > 0 ? 'engineCore' : 'phos') : this.col('pad-edge'));
+      const hot = this.engine > 0 || this.bellyPulse;
+      for (let k = 0; k < lamp; k++) this.set(this.b32, sx(lx) + k, sy(BELLY_Y), lit ? this.col(hot ? 'engineCore' : 'phos') : this.col('pad-edge'));
     });
   }
 

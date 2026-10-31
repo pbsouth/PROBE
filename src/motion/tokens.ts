@@ -84,6 +84,10 @@ export const DURATION = {
 export const CLOCK = {
   /** Each second's digits flash bright for two frames as they change. */
   tick: FRAME * 2,
+  /** In the last seconds the flash holds longer. */
+  urgentTick: FRAME * 5,
+  /** And the strip's clock lamp is lit for this much of each one. */
+  urgentLamp: FRAME * 15,
 } as const;
 
 /** How long things stay before leaving on their own. */

@@ -10,6 +10,7 @@ import { CLOCK, DURATION, UI_MOTION } from './motion/tokens';
 // CSS-side loops read their timing from the motion tokens.
 document.documentElement.style.setProperty('--blink-period', `${DURATION.blink}ms`);
 document.documentElement.style.setProperty('--tick-duration', `${CLOCK.tick}ms`);
+document.documentElement.style.setProperty('--tick-urgent-duration', `${CLOCK.urgentTick}ms`);
 for (const [name, duration] of Object.entries(UI_MOTION)) {
   document.documentElement.style.setProperty(`--motion-${name}`, `${duration}ms`);
 }

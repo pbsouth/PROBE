@@ -91,7 +91,7 @@
 .column > header,
 .footer { transition: opacity var(--motion-enter) steps(6, end); }
 
-.cinematic .column > header { opacity: 0.2; }
+.cinematic .column > header { opacity: 0; }
 .cinematic .footer { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
