@@ -271,6 +271,8 @@ export const HATCH_Y1 = 14;
 export const HATCH_W = 8;
 /** Where the beam leaves the hull. */
 export const EMITTER = { x: 28, y: 15 } as const;
+/** The two skids: first and last column, on the bottom row. */
+export const SKIDS = [[9, 19], [36, 46]] as const;
 
 export const SAUCER: Sprite = (() => {
   const g = new Grid(SAUCER_W, SAUCER_H);
@@ -296,7 +298,7 @@ export const SAUCER: Sprite = (() => {
   g.span(9, 46, 15, 'k');
   // Struts and skids.
   g.span(14, 15, 16, 'k').span(40, 41, 16, 'k').span(13, 14, 17, 'k').span(41, 42, 17, 'k');
-  g.span(9, 19, 18, 'k').span(36, 46, 18, 'k');
+  for (const [x0, x1] of SKIDS) g.span(x0, x1, 18, 'k');
   return g.done();
 })();
 

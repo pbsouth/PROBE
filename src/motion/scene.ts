@@ -41,8 +41,10 @@ import {
   SAUCER,
   SAUCER_H,
   SAUCER_SQUASH,
+  SAUCER_STRETCH,
   SAUCER_MINI,
   SAUCER_W,
+  SKIDS,
   STONES,
   saguaro,
   type AlienFrame,
@@ -104,6 +106,12 @@ const GROUND_SHARE = 0.36;
  * on a tall one.
  */
 const FIELD = { far: 0.27, near: 0.45, rows: 12, fade: 90, fadeShort: 48 } as const;
+
+/** How far to the side the saucer starts its swoop down, in world pixels. */
+const SWOOP = 40;
+
+/** The departing ship's sprite, by its width: the hull above `mini`, the small hull above `dot`, then a point. */
+const DISTANCE = { mini: 40, dot: 8 } as const;
 
 /** The stride, a frame at a time. */
 const WALK: readonly AlienFrame[] = ['walkA', 'walkB', 'walkC', 'walkD'];
@@ -332,7 +340,7 @@ export class Scene {
   private starFade = 1;
   private planetRise = 0;
   private starBoost = 0;
-  private saucer = { x: 0, y: 0, restY: 0, visible: true, squash: false, hatch: 1, hover: 0, wobble: 0 };
+  private saucer = { x: 0, y: 0, restY: 0, visible: true, squash: false, stretch: false, hatch: 1, hover: 0, wobble: 0 };
   private alien = { x: 0, y: 0, homeX: 0, visible: true, frame: 'idleA' as AlienFrame | 'auto', flip: false, walking: false, lift: 0 };
   /** A pose held until `until`; with `alternate` it swaps poses on a beat, and `mirror` flips the alternate. */
   private reaction: { frame: AlienFrame; flip: boolean; until: number; alternate?: AlienFrame; mirror?: boolean } | null = null;
@@ -356,6 +364,10 @@ export class Scene {
   private endingCamera = 0;
   /** How much of the glass's light reaches the sand, 0-1: none until the pad is in hand. */
   private padLight = 0;
+  /** A world-pixel kick to the camera, the frames the ship leaves the ground. */
+  private shakeY = 0;
+  /** The hatch light's last blink, as the surveyor goes in. */
+  private hatchDark = false;
 
   private reduced = false;
   private raf = 0;
@@ -1052,8 +1064,11 @@ export class Scene {
     this.saucer.visible = true;
     this.saucer.hatch = 1;
     this.saucer.squash = false;
+    this.saucer.stretch = false;
     this.saucer.hover = 0;
     this.saucer.wobble = 0;
+    this.shakeY = 0;
+    this.hatchDark = false;
     this.alien.visible = true;
     this.alien.x = this.alien.homeX;
     this.alien.y = this.groundY - ALIEN_H + 1;
@@ -1159,14 +1174,22 @@ export class Scene {
     this.at(delay + A.planetRise, A.planetRisen - A.planetRise, (p) => (this.planetRise = 1 - easeOut(p)));
     const fall = A.touchdown - A.saucerEnter;
     const top = -SAUCER_H - 4;
+    // A shallow swoop in from the side away from the pad, rocking as it slows.
+    const swoop = this.layout === 'side' ? -SWOOP : SWOOP;
     this.at(delay + A.saucerEnter, fall, (p) => {
       const e = easeOut(p);
       this.saucer.y = Math.round(top + (this.saucer.restY - top) * e);
-      this.saucer.wobble = Math.round(Math.sin(p * 9) * 2 * (1 - p));
+      this.saucer.wobble = Math.round(swoop * (1 - e) + Math.sin(p * 9) * 2 * (1 - p));
     });
+    this.at(delay + A.touchdown - FRAME, FRAME, (p) => (this.saucer.stretch = p < 1));
     this.at(delay + A.touchdown, A.settle - A.touchdown, (p) => (this.saucer.squash = p < 1));
     this.at(delay + A.touchdown, 1, (p) => {
       if (p === 1) this.dust();
+    });
+    // It rebounds a pixel off the skids, and sets down for good in a smaller puff.
+    this.at(delay + A.settle, FRAME * 2, (p) => (this.saucer.hover = p < 1 ? 1 : 0));
+    this.at(delay + A.settle + FRAME * 2, 1, (p) => {
+      if (p === 1) this.puffs({ x: this.saucer.x + 10, y: this.groundY - 1, w: SAUCER_W - 20, h: 1 }, 6, false);
     });
     this.at(delay + A.lightsSteady, 1, () => (this.rim = 'chase'));
     this.at(delay + A.padLanded, FRAME * 4, (p) => (this.padLight = p));
@@ -1438,6 +1461,7 @@ export class Scene {
       this.boarding = p;
       if (p === 1) this.alien.visible = false;
     });
+    this.at(delay + T.hatchClose - FRAME * 3, FRAME * 3, (p) => (this.hatchDark = p > 0.33 && p < 0.67));
     this.at(delay + T.hatchClose, T.powerUp - T.hatchClose, (p) => (this.saucer.hatch = 1 - smooth(p)));
     this.rimMode('fast', delay + T.powerUp);
     this.at(delay + T.powerUp, T.liftOff - T.powerUp, (p) => {
@@ -1447,6 +1471,7 @@ export class Scene {
       this.starBoost = p * 0.3;
     });
     this.at(delay + T.liftOff, 1, () => this.dust());
+    this.at(delay + T.liftOff, FRAME * 2, (p) => (this.shakeY = p < 1 ? -1 : 0));
     this.at(delay + T.liftOff, T.gone - T.liftOff, (p) => {
       this.flight = p;
       this.engine = 1 - smooth(clamp01((p - 0.66) / 0.3));
@@ -1547,6 +1572,7 @@ export class Scene {
     this.drawPadLight();
     if (this.actorsFit) {
       this.drawContactShadows();
+      this.drawContrail();
       this.drawEngine(now);
       this.drawSaucer(now);
       this.drawAlien(now);
@@ -1588,7 +1614,7 @@ export class Scene {
     const cy = rest + (ship.y - rest) * follow * 0.5;
     return {
       x: Math.max(0, Math.min(this.W - w, Math.round(cx - w / 2))),
-      y: Math.max(0, Math.min(this.H - h, Math.round(cy - h / 2))),
+      y: Math.max(0, Math.min(this.H - h, Math.round(cy - h / 2) + this.shakeY)),
       w,
       h,
       k,
@@ -1596,8 +1622,7 @@ export class Scene {
   }
 
   /** Perspective is sampled into integer-sized sprites, never a softened CSS transform. */
-  private saucerPose(): WRect {
-    const p = this.flight;
+  private saucerPose(p = this.flight): WRect {
     const climb = easeIn(p);
     const distance = smooth(clamp01((p - 0.13) / 0.82));
     const w = Math.max(1, Math.round(SAUCER_W * (1 - distance * 0.94)));
@@ -1639,12 +1664,51 @@ export class Scene {
         }
       }
     }
+    if (this.completion && !s.visible) this.drawScorch();
     if (this.alien.visible) {
       const cx = this.alien.x + Math.floor(ALIEN_W / 2) + 1;
       for (let dx = -6; dx <= 6; dx++) {
         this.set(this.b32, cx + dx, this.groundY + 2, this.col('void-0'));
         if (Math.abs(dx) < 4 && (cx + dx) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 3, this.col('hill'));
       }
+    }
+  }
+
+  /** What the ship leaves: scorched sand where it stood, and the marks of its two skids. */
+  private drawScorch(): void {
+    const left = this.saucer.x;
+    const cx = left + Math.floor(SAUCER_W / 2) + 1;
+    const rx = Math.round(SAUCER_W * 0.44);
+    const burnt = this.col('void-0');
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -rx; dx <= rx; dx++) {
+        const q = (dx / rx) ** 2 + (dy / 3) ** 2;
+        const y = this.groundY + 3 + dy;
+        if (q > 1 || bayer(cx + dx, y) > 0.7 * (1 - q * 0.6)) continue;
+        this.set(this.b32, cx + dx, y, mix(this.b32[y * this.W + cx + dx] ?? 0, burnt, 0.6));
+      }
+    }
+    for (const [from, to] of SKIDS) {
+      for (let x = left + from; x <= left + to; x++) if (x % 3) this.set(this.b32, x, this.groundY + 2, burnt);
+    }
+  }
+
+  /** The way up: three pixels of pale exhaust behind the ship, thinning by dither as it climbs away. */
+  private drawContrail(): void {
+    if (!this.completion || this.flight <= 0 || !this.saucer.visible) return;
+    const tail = this.col('scan-soft');
+    const steps = 32;
+    const near = this.saucerPose(0);
+    let from = { x: near.x + Math.floor(near.w / 2), y: near.y + near.h };
+    for (let i = 1; i <= steps; i++) {
+      const pose = this.saucerPose((this.flight * i) / steps);
+      const to = { x: pose.x + Math.floor(pose.w / 2), y: pose.y + pose.h };
+      const keep = (i / steps) * (1 - this.flight * 0.5);
+      for (let y = from.y; y > to.y; y--) {
+        const x = Math.round(from.x + ((to.x - from.x) * (from.y - y)) / Math.max(1, from.y - to.y));
+        for (let dx = -1; dx <= 1; dx++) if (bayer(x + dx, y) < keep) this.set(this.b32, x + dx, y, tail);
+      }
+      from = to;
     }
   }
 
@@ -1734,7 +1798,7 @@ export class Scene {
     const cx = pose.x + Math.floor(pose.w / 2);
     const bottom = pose.y + pose.h;
     if (this.engine <= 0) {
-      if (this.saucer.hatch > 0 && this.boarding < 1) {
+      if (this.saucer.hatch > 0 && this.boarding < 1 && !this.hatchDark) {
         // A quiet spill while the visitor is out; the full light once it heads home.
         const half = Math.round(this.saucer.hatch * (this.completion ? 7 : 3));
         const pitch = this.completion ? 2 : 4;
@@ -2125,7 +2189,7 @@ export class Scene {
     const sx = (value: number) => x + Math.min(w - 1, Math.round((value / SAUCER_W) * w));
     const sy = (value: number) => y + Math.min(h - 1, Math.round((value / SAUCER_H) * h));
     // A glint is the final readable frame of the ship, then it becomes part of the sky.
-    if (this.flight > 0.91) {
+    if (this.flight > 0.91 || w <= DISTANCE.dot) {
       const cx = x + Math.floor(w / 2);
       this.set(this.b32, cx, y, this.col(this.flight < 0.97 ? 'ink-bright' : 'scan-soft'));
       if (this.flight < 0.95) {
@@ -2136,7 +2200,9 @@ export class Scene {
       }
       return;
     }
-    this.blitSized(this.b32, s.squash ? SAUCER_SQUASH : SAUCER, x, y, w, h, this.sprite);
+    if (s.stretch) this.blitSized(this.b32, SAUCER_STRETCH, x, y - 1, w, h + 1, this.sprite);
+    else if (w <= DISTANCE.mini) this.blitSized(this.b32, SAUCER_MINI, x, y, w, Math.max(1, Math.round((w * MINI_H) / MINI_W)), this.sprite);
+    else this.blitSized(this.b32, s.squash ? SAUCER_SQUASH : SAUCER, x, y, w, h, this.sprite);
 
     // Hatch: a dark slot widening from the middle of the hull.
     const hw = Math.round(s.hatch * HATCH_W);
