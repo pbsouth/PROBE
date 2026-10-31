@@ -63,9 +63,9 @@ function Row({ row, open, onToggle }: { row: ResultsRow; open: boolean; onToggle
             <table className={styles.pairs}>
               <thead>
                 <tr>
-                  <th scope="col">#</th>
-                  <th scope="col">You</th>
-                  <th scope="col">True</th>
+                  <th scope="col" className={styles.pairHead}>#</th>
+                  <th scope="col" className={styles.pairHead}>You</th>
+                  <th scope="col" className={styles.pairHead}>True</th>
                 </tr>
               </thead>
               <tbody>
@@ -81,20 +81,20 @@ function Row({ row, open, onToggle }: { row: ResultsRow; open: boolean; onToggle
           ) : (
             <dl className={styles.facts}>
               <div>
-                <dt>You</dt>
+                <dt className={styles.factLabel}>You</dt>
                 <dd>
                   {row.detail.guess}
                   {row.detail.hasGuess ? ` ${row.detail.unit}` : ''}
                 </dd>
               </div>
               <div>
-                <dt>Answer</dt>
+                <dt className={styles.factLabel}>Answer</dt>
                 <dd>
                   {row.detail.truth} {row.detail.unit}
                 </dd>
               </div>
               <div>
-                <dt>How far</dt>
+                <dt className={styles.factLabel}>How far</dt>
                 <dd>{row.detail.closeness}</dd>
               </div>
             </dl>

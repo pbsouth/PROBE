@@ -88,15 +88,13 @@
 }
 
 .footer {
+  composes: label from './ui/type.module.css';
   display: flex;
   min-height: var(--lh-ui);
   align-items: center;
   justify-content: flex-end;
   gap: calc(var(--px) * 3);
   padding: 0 calc(var(--px) * 2);
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
   white-space: nowrap;
 }
 

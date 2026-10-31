@@ -19,17 +19,15 @@
 }
 
 .day {
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
+  composes: label from '../ui/type.module.css';
   white-space: nowrap;
 }
 
 /* RANK or ESTIMATE over the prompt's place in the round. */
 .label {
+  composes: label from '../ui/type.module.css';
   display: flex;
   gap: calc(var(--px) * 5);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
 }
 
 .kind {

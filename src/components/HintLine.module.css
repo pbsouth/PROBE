@@ -1,9 +1,8 @@
 .hint {
+  composes: label from '../ui/type.module.css';
   min-height: var(--lh-ui);
   padding-left: calc(var(--px) * 5);
   border-left: var(--px) solid currentColor;
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
   line-height: calc(var(--px) * 11);
 }
 

@@ -6,8 +6,8 @@
 .title {
   margin-bottom: calc(var(--px) * 2);
   font-family: var(--font-text);
-  font-size: var(--fs-text);
-  line-height: var(--lh-text-loose);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
   font-weight: 400;
   color: var(--ink-bright);
 }
@@ -81,9 +81,8 @@
 }
 
 .kind {
+  composes: label from '../ui/type.module.css';
   grid-area: kind;
-  color: var(--ink-dim);
-  text-transform: uppercase;
 }
 
 .question {
@@ -144,11 +143,11 @@
   color: var(--ink-dim);
 }
 
-.pairs th {
+.pairHead {
+  composes: label from '../ui/type.module.css';
   padding-bottom: calc(var(--px) * 3);
   font-weight: 400;
   text-align: left;
-  text-transform: uppercase;
 }
 
 .pairs td {
@@ -178,9 +177,8 @@
   gap: calc(var(--px) * 3);
 }
 
-.facts dt {
-  color: var(--ink-dim);
-  text-transform: uppercase;
+.factLabel {
+  composes: label from '../ui/type.module.css';
   white-space: nowrap;
 }
 
@@ -198,18 +196,16 @@
 }
 
 .totalLabel {
+  composes: label from '../ui/type.module.css';
   margin-right: auto;
   color: var(--ink);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
 }
 
 .totalValue {
-  font-family: var(--font-text);
-  font-size: calc(var(--fs-text) * 2);
-  line-height: calc(var(--lh-text) * 2);
+  composes: readout from '../ui/type.module.css';
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
   color: var(--phos);
-  font-variant-numeric: tabular-nums;
 }
 
 .totalMax {
@@ -226,10 +222,8 @@
 }
 
 .distributionTitle {
-  color: var(--ink-dim);
-  font-size: var(--fs-ui);
+  composes: label from '../ui/type.module.css';
   font-weight: 400;
-  text-transform: uppercase;
 }
 
 .dock {
@@ -246,19 +240,12 @@
 }
 
 .nextLabel {
-  font-size: var(--fs-ui);
-  line-height: var(--lh-ui);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
-  color: var(--ink-dim);
+  composes: label from '../ui/type.module.css';
 }
 
 .countdown {
-  font-family: var(--font-text);
-  font-size: var(--fs-text);
-  line-height: var(--lh-text);
+  composes: readout from '../ui/type.module.css';
   color: var(--phos);
-  font-variant-numeric: tabular-nums;
 }
 
 .keys {

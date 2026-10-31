@@ -9,8 +9,8 @@
 
 .lead {
   font-family: var(--font-text);
-  font-size: var(--fs-text);
-  line-height: var(--lh-text-loose);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
   letter-spacing: 0;
   color: var(--phos);
 }
@@ -45,8 +45,7 @@
 }
 
 .heading {
+  composes: label from '../ui/type.module.css';
   margin-top: calc(var(--px) * 2);
   font-weight: 400;
-  color: var(--ink-dim);
-  text-transform: uppercase;
 }

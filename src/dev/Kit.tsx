@@ -10,6 +10,7 @@ import { PixelIcon, PixelText } from '../ui/PixelArt';
 import { Slider, type SliderReveal } from '../ui/Slider';
 import { Stamp } from '../ui/Stamp';
 import { ICONS, type IconName } from '../ui/icons';
+import typeStyles from '../ui/type.module.css';
 import styles from './Kit.module.css';
 
 const UNITS = [1.5, 1.6667, 2, 3, 4] as const;
@@ -65,6 +66,11 @@ export function Kit() {
           </h2>
 
           <Group title="Type">
+            <p className={styles.displaySample}>+1,000 / 7,000</p>
+            <p className={styles.titleSample}>Biggest countries by area</p>
+            <p className={typeStyles.labelBright}>Label bright</p>
+            <p className={typeStyles.label}>Label: round total</p>
+            <p className={typeStyles.readout}>1,104,300 pts</p>
             <p className={styles.uiSample}>Earth survey // form 0012 // strikes 2 of 3</p>
             <p className={styles.uiSample}>Tiny5 lower case for odd jobs: km2, 1,104,300</p>
             <p className={styles.textSample}>Biggest countries</p>

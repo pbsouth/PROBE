@@ -15,12 +15,11 @@
   display: flex;
   align-items: baseline;
   gap: calc(var(--px) * 3);
-  font-family: var(--font-text);
-  font-size: calc(var(--fs-text) * 2);
-  line-height: calc(var(--lh-text) * 2);
+  composes: readout from '../ui/type.module.css';
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
   color: var(--ok);
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 
 .of {
@@ -56,13 +55,12 @@
 }
 
 .total {
+  composes: label from '../ui/type.module.css';
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--px) calc(var(--px) * 4);
   color: var(--ink);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
 }
 
 .totalMax {
@@ -84,10 +82,9 @@
 }
 
 .verdict {
+  composes: label from '../ui/type.module.css';
   margin-bottom: calc(var(--px) * 3);
   color: var(--ink);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
 }
 
 .sep {
@@ -224,13 +221,11 @@
   border-bottom: 0;
 }
 
-.facts dt {
+.factLabel {
+  composes: label from '../ui/type.module.css';
   display: flex;
   align-items: center;
   gap: calc(var(--px) * 3);
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
   white-space: nowrap;
 }
 

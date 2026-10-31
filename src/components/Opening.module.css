@@ -13,17 +13,13 @@
   gap: calc(var(--px) * 5);
 }
 
-.protocols b {
+.kind {
+  composes: labelBright from '../ui/type.module.css';
   font-weight: 400;
-  color: var(--ink-bright);
-  text-transform: uppercase;
-  letter-spacing: var(--track-ui);
 }
 
 .count {
-  font-family: var(--font-text);
-  font-size: var(--fs-text);
-  line-height: var(--lh-text);
+  composes: readout from '../ui/type.module.css';
   color: var(--phos);
 }
 

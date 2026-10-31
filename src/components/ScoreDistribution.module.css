@@ -24,16 +24,15 @@
   border-left: var(--px) solid var(--ink-faint);
 }
 
-.figure dt {
-  color: var(--ink-dim);
-  text-transform: uppercase;
+.figureLabel {
+  composes: label from '../ui/type.module.css';
 }
 
 .figure dd {
   color: var(--ink-bright);
   font-family: var(--font-text);
-  font-size: calc(var(--px) * 18);
-  line-height: calc(var(--px) * 14);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   overflow-wrap: anywhere;

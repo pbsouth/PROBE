@@ -87,21 +87,21 @@ function EstimateDetail({ view }: { view: Extract<ScoreCardView, { kind: 'estima
     <>
       <dl className={styles.facts}>
         <div>
-          <dt>You</dt>
+          <dt className={styles.factLabel}>You</dt>
           <dd data-estimate-guess>
             {view.guess}
             {view.hasGuess && <span className={styles.unitText}> {view.unit}</span>}
           </dd>
         </div>
         <div>
-          <dt>Answer</dt>
+          <dt className={styles.factLabel}>Answer</dt>
           <dd data-estimate-answer>
             {view.answer}
             <span className={styles.unitText}> {view.unit}</span>
           </dd>
         </div>
         <div>
-          <dt>How far</dt>
+          <dt className={styles.factLabel}>How far</dt>
           <dd data-estimate-closeness>{view.closeness}</dd>
         </div>
       </dl>

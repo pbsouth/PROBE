@@ -92,6 +92,7 @@
 
 /* Why the field is shut, printed on the glass in the label face. */
 .reason {
+  composes: label from './type.module.css';
   position: absolute;
   /* explicit, not centred: centring a 9-unit line in 18 units would land on a half unit */
   top: calc(var(--px) * 6);
@@ -105,9 +106,6 @@
   left: calc(var(--px) * 15);
   right: calc(var(--px) * 4);
   overflow: hidden;
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
   white-space: nowrap;
   pointer-events: none;
 }

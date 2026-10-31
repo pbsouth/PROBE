@@ -10,10 +10,9 @@
 }
 
 .toast {
+  composes: label from '../ui/type.module.css';
   padding: calc(var(--px) * 4) calc(var(--px) * 6);
   color: var(--phos);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
   /* Drops a unit at a time into place, then switches off just before its hold runs out. */
   animation:
     plate-in var(--motion-enter, 198ms) steps(4, end) both,

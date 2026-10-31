@@ -174,7 +174,7 @@ export function ScoreDistribution({ scores, mine, onRetry, animate = true }: Sco
       <dl className={styles.figures}>
         {figures.map(([label, value]) => (
           <div key={label} className={styles.figure}>
-            <dt>{label}</dt>
+            <dt className={styles.figureLabel}>{label}</dt>
             <dd>{value}</dd>
           </div>
         ))}

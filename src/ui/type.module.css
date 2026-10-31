@@ -1,0 +1,29 @@
+/*
+  The label and readout voices, composed by every module that prints one.
+  :where() keeps these at zero specificity, so whatever the composing rule sets
+  (a colour, a looser line) always wins, whichever stylesheet loads first.
+*/
+:where(.label),
+:where(.labelBright) {
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  letter-spacing: var(--track-ui);
+  text-transform: uppercase;
+}
+
+:where(.label) {
+  color: var(--ink-dim);
+}
+
+:where(.labelBright) {
+  color: var(--ink-bright);
+}
+
+:where(.readout) {
+  font-family: var(--font-text);
+  font-size: var(--fs-text);
+  line-height: var(--lh-text);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}

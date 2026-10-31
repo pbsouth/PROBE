@@ -11,13 +11,12 @@
 }
 
 .strip {
+  composes: label from '../ui/type.module.css';
   display: flex;
   align-items: center;
   gap: calc(var(--px) * 4);
   min-width: 0;
   color: var(--ink);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
   white-space: nowrap;
 }
 

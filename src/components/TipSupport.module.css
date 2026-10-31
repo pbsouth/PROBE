@@ -54,6 +54,6 @@
   padding-right: calc(var(--px) * 26);
   color: var(--phos);
   font-family: var(--font-text);
-  font-size: var(--fs-text);
-  line-height: var(--lh-text-loose);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
 }

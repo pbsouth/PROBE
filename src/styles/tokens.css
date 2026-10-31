@@ -221,10 +221,17 @@
   --fs-ui: calc(var(--px) * 8);
   --lh-ui: calc(var(--px) * 9);
   --track-ui: var(--px);
+  --track-wide: calc(var(--px) * 2);
 
   --fs-text: calc(var(--px) * 56 / 3);
   --lh-text: calc(var(--px) * 14);
   --lh-text-loose: calc(var(--px) * 16);
+
+  /* Jersey at one and two glyph pixels per unit: the question, and the numbers that land. */
+  --fs-title: var(--fs-text);
+  --lh-title: var(--lh-text-loose);
+  --fs-display: calc(var(--px) * 112 / 3);
+  --lh-display: calc(var(--px) * 28);
 
   --gutter: calc(var(--px) * 4);
   /*

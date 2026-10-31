@@ -6,9 +6,7 @@
 }
 
 .label {
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
+  composes: label from '../ui/type.module.css';
 }
 
 .lamps {

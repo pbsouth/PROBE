@@ -6,9 +6,9 @@
 
 .question {
   font-family: var(--font-text);
-  font-size: var(--fs-text);
+  font-size: var(--fs-title);
   font-weight: 400;
-  line-height: var(--lh-text-loose);
+  line-height: var(--lh-title);
   color: var(--phos);
   text-wrap: balance;
   overflow-wrap: anywhere;

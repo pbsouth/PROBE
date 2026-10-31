@@ -4,23 +4,21 @@
 }
 
 .unit {
+  composes: label from '../ui/type.module.css';
   margin-top: calc(var(--px) * -3);
   margin-bottom: calc(var(--px) * 6);
   color: var(--ink);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
 }
 
 /* The pad's display of the number being chosen. */
 .readout {
-  min-height: calc(var(--lh-text) * 2);
+  composes: readout from '../ui/type.module.css';
+  min-height: var(--lh-display);
   margin-bottom: calc(var(--px) * 4);
-  font-family: var(--font-text);
-  font-size: calc(var(--fs-text) * 2);
-  line-height: calc(var(--lh-text) * 2);
+  font-size: var(--fs-display);
+  line-height: var(--lh-display);
   color: var(--phos);
   text-align: right;
-  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
@@ -28,8 +26,7 @@
   display: flex;
   justify-content: space-between;
   margin-top: calc(var(--px) * 2);
-  color: var(--ink-dim);
-  letter-spacing: var(--track-ui);
+  composes: label from '../ui/type.module.css';
   padding-bottom: calc(var(--px) * 3);
 }
 

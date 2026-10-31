@@ -59,11 +59,9 @@
 }
 
 .title {
+  composes: labelBright from '../ui/type.module.css';
   flex: 1;
   font-weight: 400;
-  color: var(--ink-bright);
-  letter-spacing: var(--track-ui);
-  text-transform: uppercase;
 }
 
 .glass {
