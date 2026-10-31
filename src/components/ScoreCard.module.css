@@ -69,7 +69,7 @@
 
 .progress {
   overflow: hidden;
-  height: calc(var(--px) * 3);
+  height: calc(var(--px) * 4);
   background: var(--screen-hi);
 }
 
