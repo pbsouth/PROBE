@@ -1,4 +1,5 @@
 .pad {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto auto;
@@ -8,6 +9,33 @@
   max-height: 100%;
   /* two-unit bevel plus four units of casing */
   padding: calc(var(--px) * 6);
+  /* A dark halo parts the casing from any sky behind it. */
+  --ring: var(--void-0);
+}
+
+/* The lit lip along the casing's top edge, over its outline. */
+.pad::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--px) * -1);
+  left: 0;
+  right: 0;
+  height: var(--px);
+  background: var(--pad-hi-3);
+}
+
+/* Its shadow, dithered two on, two off, under the halo. Out of flow: measured boxes never change. */
+.pad::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + var(--px) * 2);
+  left: calc(var(--px) * 2);
+  right: calc(var(--px) * 2);
+  height: calc(var(--px) * 4);
+  background:
+    repeating-linear-gradient(90deg, var(--void-0) 0 calc(var(--px) * 2), transparent 0 calc(var(--px) * 4)) 0 0 / 100% calc(var(--px) * 2) no-repeat,
+    repeating-linear-gradient(90deg, transparent 0 calc(var(--px) * 2), var(--void-0) 0 calc(var(--px) * 4)) 0 100% / 100% calc(var(--px) * 2) no-repeat;
+  pointer-events: none;
 }
 
 .strip {
@@ -101,7 +129,8 @@
 }
 
 :global(html[data-keyboard]) .strip,
-:global(html[data-keyboard]) .hardware {
+:global(html[data-keyboard]) .hardware,
+:global(html[data-keyboard]) .pad::after {
   display: none;
 }
 
