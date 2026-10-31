@@ -105,14 +105,30 @@ function slam(scope: Scope, el: Element | null, delay: number): void {
   );
 }
 
-/** A one-unit screen-space jolt. */
-function shake(scope: Scope, el: Element | null, delay: number, u: number): void {
-  animate(
-    scope,
-    el,
-    held([{ transform: 'none' }, { transform: `translate(${u}px, ${u}px)` }, { transform: `translate(${-u}px, 0)` }, { transform: 'none' }]),
-    { duration: FRAME * 3, delay, fill: 'none' },
-  );
+/** How the pad takes a blow: each is held frames of offset, in units. */
+const WEIGHT = {
+  /** A stamp comes down: a unit of contact, and back. */
+  stamp: [[0, 0], [0, 1], [0, 0]],
+  /** Time runs out: it stumbles sideways, twice. */
+  stumble: [[0, 0], [1, 0], [-1, 0], [1, 0], [-1, 0], [0, 0]],
+  /** Something heavy lands: two units down, recovering. */
+  drop: [[0, 0], [0, 2], [0, 2], [0, 1], [0, 0]],
+} as const;
+
+/** The pad or the glass takes a blow, in the weight of what hit it. Stamps also catch the glass's lip for a frame. */
+function jolt(scope: Scope, el: Element | null, weight: keyof typeof WEIGHT, delay: number, u: number): void {
+  const frames = WEIGHT[weight];
+  animate(scope, el, held(frames.map(([x, y]) => ({ transform: x || y ? `translate(${x * u}px, ${y * u}px)` : 'none' }))), {
+    duration: FRAME * (frames.length - 1),
+    delay,
+    fill: 'none',
+  });
+  if (weight === 'stamp') lightBand(scope, el, '--lip', token('--screen-hi'), delay + FRAME);
+}
+
+/** One band of a surface's bevel catches the light for a frame. */
+function lightBand(scope: Scope, el: Element | null, band: string, color: string, delay: number): void {
+  animate(scope, el, [{ [band]: color } as Keyframe, { [band]: color } as Keyframe], { duration: FRAME, delay, easing: EASE.step, fill: 'none' });
 }
 
 /** The field's ring blinks twice in `color`: the probe was heard, and this is what it cost. */
@@ -294,7 +310,8 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
   const from = hands
     ? { x: hands.x - (box.left + box.width / 2), y: hands.y - (box.top + box.height / 2) }
     : { x: 0, y: box.height / 2 };
-  const n = frameCount(A.padLanded - A.padGrow);
+  // It overshoots for two frames and rests on the third, all inside its flight.
+  const n = frameCount(A.padLanded - A.padGrow) - 3;
   const grow: Keyframe[] = [{ transform: `translate(${from.x}px, ${from.y}px) scale(0.04)`, opacity: 0 }];
   for (const t of stepOut(n)) {
     const x = Math.round((from.x * (1 - t)) / u) * u;
@@ -302,12 +319,15 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
     const s = 0.04 + 0.96 * t;
     grow.push({ transform: `translate(${x}px, ${y}px) scale(${s.toFixed(3)})`, opacity: 1 });
   }
+  const over = { transform: `translateY(${-u}px) scale(1.03)`, opacity: 1 };
+  grow.push(over, over, { transform: 'none', opacity: 1 });
   animate(scope, pad, held(grow), { duration: A.padLanded - A.padGrow, delay: A.padGrow });
+  lightBand(scope, pad, '--tl', token('--pad-hi-3'), A.padLanded);
   // The glass is dark while the pad is in flight. Its screen comes up under
   // the cover, so no text shows, vanishes and shows again as it lands.
   holdBack(scope, q(pad, '[data-screen]'), A.powerOn);
 
-  // The glass warms up row by row from the top.
+  // The glass warms up from the top, a bright line leading the way down.
   if (g) {
     const cover = document.createElement('div');
     cover.className = 'fx-box';
@@ -317,10 +337,15 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
       width: `${g.width}px`,
       height: `${g.height}px`,
       background: token('--screen-lo'),
-      borderBottom: `${u}px solid ${token('--phos-soft')}`,
     });
-    stage.fx.append(cover);
-    onEnd(scope, () => cover.remove());
+    const line = document.createElement('div');
+    line.className = 'fx-box';
+    Object.assign(line.style, { left: `${g.left}px`, top: `${g.top}px`, width: `${g.width}px`, height: `${u}px`, background: token('--phos-hi'), opacity: '0' });
+    stage.fx.append(cover, line);
+    onEnd(scope, () => {
+      cover.remove();
+      line.remove();
+    });
     animate(scope, cover, [{ opacity: 0 }, { opacity: 1 }], { duration: A.powerOn, easing: EASE.step, fill: 'both' });
     animate(scope, cover, [{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(100% 0 0 0)' }], {
       duration: A.question - A.powerOn,
@@ -328,6 +353,15 @@ export function playArrival(stage: Stage, { onDone }: ArrivalOptions): Scope {
       easing: stepsOver(A.question - A.powerOn),
       fill: 'both',
     });
+    const rows = frameCount(A.question - A.powerOn);
+    const lead = Array.from({ length: rows + 1 }, (_, i) => ({
+      transform: `translateY(${Math.round((g.height * i) / rows / u) * u}px)`,
+      opacity: i < rows ? 1 : 0,
+    }));
+    animate(scope, line, held(lead), { duration: A.question - A.powerOn, delay: A.powerOn, fill: 'forwards' });
+    // A frame of full-glass flash as the tube strikes, and a flicker before the first print.
+    animate(scope, cover, [{ backgroundColor: token('--screen-hi') }, { backgroundColor: token('--screen-hi') }], { duration: FRAME, delay: A.powerOn, easing: EASE.step, fill: 'none' });
+    animate(scope, q(pad, '[data-screen]'), held([{ opacity: 0.4 }, { opacity: 1 }, { opacity: 0.4 }]), { duration: FRAME * 2, delay: A.question - FRAME * 2, fill: 'none' });
   }
 
   // The question prints; the qualifier follows it.
@@ -425,7 +459,7 @@ export function playLock(stage: Stage, { rank, typed, name, next, flourish = nul
     });
   }
   slam(scope, stamp, T.stamp);
-  shake(scope, q(stage.pad, '[data-glass]'), T.stamp + FRAME * 3, u);
+  jolt(scope, q(stage.pad, '[data-glass]'), 'stamp', T.stamp + FRAME * 3, u);
   if (cell) {
     const lit = getComputedStyle(cell);
     animate(
@@ -787,7 +821,13 @@ export function playPromptIn(stage: Stage): Promise<void> {
   if (estimate) {
     qa(estimate, ':scope > :not([data-question])').forEach((el, i) => slideIn(scope, el, T.body + i * T.slotStagger, u));
   }
-  holdBack(scope, q(pad, '[data-dock]'), T.dock);
+  // The dock powers up in order: the lamps, the field, its key, the line beneath.
+  const field = q(pad, '[data-field]')?.parentElement ?? null;
+  const parts = [q(pad, '[data-strikes]'), field, q(pad, '[data-submit]'), q(pad, '[data-hint]')];
+  parts.forEach((el, i) => holdBack(scope, el, T.dock + i * T.dockStagger));
+  holdBack(scope, q(pad, '[data-rank-skip]'), T.dock + 3 * T.dockStagger);
+  ringPulse(scope, field, token('--phos'), T.dock + T.dockStagger, FRAME * 4);
+  scene?.react('glance', T.question);
   return done(scope, T.done);
 }
 
@@ -810,7 +850,7 @@ export function playTimeUp(stage: Stage): Promise<void> {
     delay: TIME_UP.flash,
     fill: 'none',
   });
-  shake(scope, q(pad, '[data-glass]'), TIME_UP.freeze, u);
+  jolt(scope, q(pad, '[data-glass]'), 'stumble', TIME_UP.freeze, u);
   rows.forEach((el) => {
     const locked = el.querySelector('[data-slot-name]');
     if (!locked) animate(scope, el, held([{ opacity: 1 }, { opacity: 0.35 }]), { duration: FRAME * 2, delay: TIME_UP.dim, fill: 'forwards' });
@@ -857,7 +897,7 @@ export function playEstimate(stage: Stage, { flourish = null, count = null }: Es
     delay: E.lock,
     fill: 'none',
   });
-  shake(scope, q(pad, '[data-glass]'), E.stamp + FRAME * 3, u);
+  jolt(scope, q(pad, '[data-glass]'), 'stamp', E.stamp + FRAME * 3, u);
   countBank(scope, pad, E.total);
   const rest = rollAnswer(scope, stage, count, u);
   const near = pin ? pin.dataset.sliderPin === 'near' : flourish?.mood !== 'miss';
@@ -874,7 +914,7 @@ export function playEstimate(stage: Stage, { flourish = null, count = null }: Es
       delay: E.land,
       fill: 'none',
     });
-    shake(scope, q(pad, '[data-glass]'), E.land, u);
+    jolt(scope, q(pad, '[data-glass]'), 'drop', E.land, u);
   }
   const out = Math.max(E.fileOut, end);
   fileOut(scope, stage, out);
@@ -1099,7 +1139,8 @@ function playFanfare(scope: Scope, stage: Stage, kind: 'max' | 'close', roll: Ro
       delay: t0 + F.flash,
       fill: 'none',
     });
-    shake(scope, q(pad, '[data-glass]'), t0 + F.flash, u * 2);
+    jolt(scope, q(pad, '[data-glass]'), 'drop', t0 + F.flash, u);
+    lightBand(scope, pad, '--tl', token('--pad-hi-3'), t0 + F.flash);
     scene?.react('celebrate', t0 + F.cheer);
     scene?.flareStars(t0 + F.cheer);
   } else {

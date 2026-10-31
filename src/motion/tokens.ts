@@ -51,7 +51,7 @@ export const DURATION = {
   /** A typed letter of the alien's printout (question, hint line). */
   typeChar: 22,
   /** Most letters a printout spends time on; longer text prints faster. */
-  typeMaxChars: 36,
+  typeMaxChars: 34,
   /** A glyph cell flying from the field to its slot. */
   flight: FRAME * 11,
   /** Extra delay per letter, so a word peels off left to right. */
@@ -362,8 +362,9 @@ export const PROMPT_IN = {
   body: 300,
   /** Delay between one slot and the next. */
   slotStagger: 60,
-  /** The field and key come up in the dock. */
+  /** The dock powers up, its parts a frame apart. */
   dock: 420,
+  dockStagger: FRAME,
   /** The prompt is live and the clock runs. */
   done: 760,
 } as const satisfies Timeline;
@@ -591,6 +592,7 @@ export const REDUCED: Readonly<Record<SequenceName, number>> = {
 /** Beats that are spacings between repeated things rather than moments on the timeline. */
 export const SPACING_BEATS = new Set([
   'slotStagger',
+  'dockStagger',
   'rowStagger',
   'rowStaggerSlow',
   'flareStagger',
