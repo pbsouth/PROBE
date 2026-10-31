@@ -1053,7 +1053,7 @@ export class Scene {
   /** The frame of a still surveyor: breathing, with a blink and a look at the pad now and then. */
   private restFrame(now: number): AlienFrame {
     if (this.reduced) return 'idleA';
-    if (now % AMBIENT.glance < AMBIENT.glanceBeat) return 'hold';
+    if (now % AMBIENT.glance < AMBIENT.glanceBeat) return 'lookDown';
     if (Math.floor(now / AMBIENT.blink) % this.blinkEvery === 0) return 'blink';
     return Math.floor(now / AMBIENT.breath) % 2 ? 'idleB' : 'idleA';
   }
@@ -1297,7 +1297,8 @@ export class Scene {
       this.alien.flip = false;
       this.alien.frame = p < 1 ? 'idleA' : 'hold';
     });
-    this.at(delay + A.padGrow + 250, 1, () => (this.alien.frame = 'auto'));
+    // The real pad takes off from its hands, so its hands are empty from here.
+    this.at(delay + A.padGrow, 1, () => (this.alien.frame = 'auto'));
   }
 
   /**
@@ -1326,7 +1327,7 @@ export class Scene {
       else if (kind === 'wave') this.reaction = { frame: 'waveA', alternate: 'waveB', flip: false, until };
       else if (kind === 'headshake') this.reaction = { frame: 'lookL', alternate: 'lookR', flip: false, until };
       else if (kind === 'tilt') this.reaction = { frame: 'nod', flip: true, until };
-      else if (kind === 'glance') this.reaction = { frame: 'hold', flip: false, until };
+      else if (kind === 'glance') this.reaction = { frame: 'lookDown', flip: false, until };
       else this.reaction = { frame: kind, flip: false, until };
     });
   }

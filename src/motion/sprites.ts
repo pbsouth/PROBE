@@ -207,14 +207,20 @@ export const ALIEN = {
     armsDown(g);
     return g.done();
   })(),
-  /** Holding a datapad up in front of it, eyes down at the glass. */
+  /** The pad folded small in both hands, held at its chest, eyes down at it. The suit stays a suit. */
   hold: (() => {
     const g = clearArms(alienBase(openEyes(0, 1)));
-    g.span(2, 15, 17, 'k');
-    for (const y of [18, 19, 20, 21]) g.put(2, y, 'k').span(3, 3, y, 's').put(4, y, 'p').span(5, 12, y, 'q').put(13, y, 'p').put(14, y, 'S').put(15, y, 'k');
-    g.span(2, 15, 22, 'k');
+    for (let y = 16; y <= 19; y++) g.put(1, y, 'k').span(2, 3, y, 'b').span(14, 15, y, 'B').put(16, y, 'k');
+    g.span(1, 3, 15, '.').span(14, 16, 15, '.');
+    g.put(2, 20, 'k').put(3, 20, 'b').put(14, 20, 'B').put(15, 20, 'k');
+    g.span(3, 4, 21, 'k').span(13, 14, 21, 'k');
+    g.span(5, 12, 18, 'k');
+    for (const y of [19, 20]) g.put(4, y, 's').put(5, y, 'k').span(6, 11, y, 'q').put(12, y, 'k').put(13, y, 'S');
+    g.span(5, 12, 21, 'k');
     return g.done();
   })(),
+  /** A look down at the pad in your hands: it has none of its own now. */
+  lookDown: alienBase(openEyes(0, 1)).done(),
   /** A nod: the head dips two pixels, eyes shut. */
   nod: dropHead(alienBase(shutEyes), 2).done(),
   /** Recoil: it leans two pixels away, eyes wide, arms flung out. */

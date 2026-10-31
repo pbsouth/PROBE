@@ -245,6 +245,17 @@ describe('scene rendering', () => {
     }
   });
 
+  it('keeps the suit a suit when the surveyor holds the pad, and empty hands once it is yours', async () => {
+    const pixels = (frame: keyof typeof ALIEN, key: string) => ALIEN[frame].join('').split(key).length - 1;
+    expect(pixels('hold', 'q')).toBeLessThanOrEqual(12);
+    expect(pixels('hold', 'b') + pixels('hold', 'B')).toBeGreaterThan(pixels('idleA', 'b') / 2);
+    expect(pixels('lookDown', 'q')).toBe(0);
+    const { scene } = makeScene();
+    scene.react('glance');
+    await vi.advanceTimersByTimeAsync(20);
+    expect((scene as unknown as { reaction: { frame: string } | null }).reaction?.frame).toBe('lookDown');
+  });
+
   it('keeps a small visitor at the horizon when the cast cannot fit', () => {
     vi.stubGlobal('innerWidth', 300);
     vi.stubGlobal('innerHeight', 200);
