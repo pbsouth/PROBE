@@ -14,7 +14,7 @@ export function RoundResults({ view, distribution }: { view: RoundResultsView; d
     <div className={styles.results} data-results data-results-tier={view.tier}>
       <div className={styles.head}>
         <h2 className={styles.title}>Round results</h2>
-        <Stamp text={view.stamp} tone={view.tier} size={2} angle={0} clean data-results-stamp />
+        <Stamp text={view.stamp} tone={view.tier} angle={0} clean data-results-stamp />
       </div>
       <p className={styles.total} data-results-total>
         <span className={styles.totalLabel}>Total</span>

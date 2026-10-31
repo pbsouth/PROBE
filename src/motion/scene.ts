@@ -128,9 +128,6 @@ const FLOOR = { share: 0.14, min: 12, max: 64 } as const;
 /** The faint glow off the top left: its peak mix, its centre row, and the rows it stays out of at the very top. */
 const GLOW = { peak: 0.3, y: 40, clearTop: 24 } as const;
 
-/** The glass's light on the sand: past the pad's halo, how deep it reaches and how strongly it mixes. */
-const PAD_POOL = { gap: 3, rows: 8, topRows: 16, near: 0.25, far: 0.15, inset: 6, taper: 24 } as const;
-
 /** How much of the desert's daytime colour survives the moonlight. */
 const MOONLIT = 0.5;
 
@@ -366,8 +363,6 @@ export class Scene {
   private engine = 0;
   private flight = 0;
   private endingCamera = 0;
-  /** How much of the glass's light reaches the sand, 0-1: none until the pad is in hand. */
-  private padLight = 0;
   /** While true, everything drawn lies out in the sky, behind the range and the cacti. */
   private behindSkyline = false;
   /** 0-1: once the ship has gone, the camera tips back down to the empty site. */
@@ -1133,7 +1128,6 @@ export class Scene {
     this.starFade = 1;
     this.planetRise = 0;
     this.starBoost = 0;
-    this.padLight = 1;
     this.saucer.y = this.saucer.restY;
     this.saucer.visible = true;
     this.saucer.hatch = 1;
@@ -1163,7 +1157,6 @@ export class Scene {
     this.settle();
     this.starFade = 0;
     this.planetRise = 1;
-    this.padLight = 0;
     this.saucer.visible = false;
     this.alien.visible = false;
     this.rim = 'off';
@@ -1205,7 +1198,6 @@ export class Scene {
     this.settle();
     this.completion = true;
     this.farewell = 1;
-    this.padLight = 0;
     this.wake();
   }
 
@@ -1217,7 +1209,6 @@ export class Scene {
     this.flight = 1;
     this.endingCamera = 1;
     this.cameraRest = 1;
-    this.padLight = 0;
     this.saucer.visible = false;
     this.saucer.y = this.saucer.restY;
     this.saucer.hatch = 0;
@@ -1249,7 +1240,6 @@ export class Scene {
     this.nextFlyby = Math.max(this.nextFlyby, landed + AMBIENT.flybyFirst);
     this.starFade = 0;
     this.planetRise = 1;
-    this.padLight = 0;
     this.saucer.visible = true;
     this.saucer.y = -SAUCER_H - 4;
     this.saucer.hatch = 0;
@@ -1278,7 +1268,6 @@ export class Scene {
       if (p === 1) this.puffs({ x: this.saucer.x + 10, y: this.groundY - 1, w: SAUCER_W - 20, h: 1 }, 6, false);
     });
     this.at(delay + A.lightsSteady, 1, () => (this.rim = 'chase'));
-    this.at(delay + A.padLanded, FRAME * 4, (p) => (this.padLight = p));
     this.at(delay + A.hatchOpen, A.alienOut - A.hatchOpen, (p) => (this.saucer.hatch = p));
     const hatchX = this.saucer.x + HATCH_X - Math.floor(ALIEN_W / 2);
     // Rise through the hatch, revealing the body progressively as it steps out.
@@ -1552,7 +1541,6 @@ export class Scene {
     const T = salute ? COMPLETION_SALUTE : COMPLETION;
     this.react('celebrate', delay + T.celebrate);
     this.at(delay, T.board, (p) => (this.endingCamera = smooth(p)));
-    this.at(delay + T.lowerPad, FRAME * 4, (p) => (this.padLight = 1 - p));
     // Until the glass has cleared: the salute's own cheer must outlive this.
     this.at(delay + T.lowerPad, COMPLETION.thanks - T.lowerPad, () => {
       this.reaction = null;
@@ -1685,7 +1673,6 @@ export class Scene {
     this.drawMeteor(now);
     this.behindSkyline = false;
     this.drawMastLight(now);
-    this.drawPadLight();
     if (this.actorsFit) {
       this.drawContactShadows();
       this.drawContrail();
@@ -1826,29 +1813,6 @@ export class Scene {
       }
       from = to;
     }
-  }
-
-  /**
-   * The glass's faint green on the sand, dithered and mixed over whatever floor
-   * is there: at the pad's foot, and past its top edge when the sand runs behind it.
-   */
-  private drawPadLight(): void {
-    if (this.padLight <= 0) return;
-    const { x, y, w, h } = this.pad;
-    const left = x + PAD_POOL.inset;
-    const right = x + w - PAD_POOL.inset;
-    const green = this.col('phos-soft');
-    const row = (wy: number, depth: number) => {
-      if (wy <= this.groundY || wy >= this.H) return;
-      const amount = PAD_POOL.near + (PAD_POOL.far - PAD_POOL.near) * depth;
-      for (let wx = left; wx < right; wx++) {
-        const edge = clamp01(Math.min(wx - left + 1, right - wx) / PAD_POOL.taper);
-        if (bayer(wx, wy) >= this.padLight * edge * (1 - depth) ** 2) continue;
-        this.set(this.b32, wx, wy, mix(this.b32[wy * this.W + wx] ?? 0, green, amount));
-      }
-    };
-    for (let i = 0; i < PAD_POOL.rows; i++) row(y + h + PAD_POOL.gap + i, i / PAD_POOL.rows);
-    if (this.layout === 'top') for (let i = 0; i < PAD_POOL.topRows; i++) row(y - PAD_POOL.gap - i, i / PAD_POOL.topRows);
   }
 
   private set(buf: Uint32Array, x: number, y: number, c: RGBA): void {
@@ -2149,7 +2113,7 @@ export class Scene {
     const soil = rgb(this.col('dirt'));
     // A wide screen's floor runs all the way down into the dark, reaching it at the bottom edge.
     const short = this.layout === 'top';
-    const dark = rgb(mix(this.col('void-0'), this.col('dirt'), short ? 0.16 : 0.03));
+    const dark = rgb(mix(this.col('void-0'), this.col('dirt'), 0.03));
     const fade = short ? FIELD.fadeShort : Math.max(1, H - groundY - FIELD.rows);
     const fall = (y: number) => clamp01((y - groundY - FIELD.rows) / fade);
     const lip = mix(this.col('void-3'), this.col('dirt-hi'), 0.4);
@@ -2173,9 +2137,9 @@ export class Scene {
     const shade = this.col('void-0');
     let y = groundY + 2;
     let gap = 2;
-    // Behind a phone's pad they carry on over the dark sand, solider toward the viewer.
-    for (let row = 0; y < H && (short || fall(y) < 1); row++) {
-      const depth = short ? 0.5 : 0.35 * (1 - fall(y));
+    // On a phone they start solider and run closer together toward the pad.
+    for (let row = 0; y < H && fall(y) < 1; row++) {
+      const depth = (short ? 0.5 : 0.35) * (1 - fall(y));
       const sway = Math.min(1, gap / 5);
       const skip = short ? 0.25 * (1 - fall(y) * 0.8) : 0.25;
       for (let x = 0; x < W; x++) {
