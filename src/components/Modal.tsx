@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../ui/Button';
+import { cx } from '../ui/cx';
+import { Hardware } from '../ui/Hardware';
+import { Lamp } from '../ui/Lamp';
 import { Panel } from '../ui/Panel';
 import { PixelIcon } from '../ui/PixelArt';
 import styles from './Modal.module.css';
@@ -9,6 +12,8 @@ export interface ModalProps {
   title: string;
   /** Keep the dialog name available to assistive technology without a visible heading. */
   hideTitle?: boolean;
+  /** Dresses the title, for a dialog with a voice of its own. */
+  titleClassName?: string;
   onClose: () => void;
   children: ReactNode;
   /** Keys under the glass. Mark the one to focus first with data-autofocus. */
@@ -29,7 +34,7 @@ const FOCUSABLE =
  * open, and returns to where it was on close. Escape and the backdrop close
  * it. The app behind is made inert by the caller.
  */
-export function Modal({ title, hideTitle = false, onClose, children, actions, withPage = false }: ModalProps) {
+export function Modal({ title, hideTitle = false, titleClassName, onClose, children, actions, withPage = false }: ModalProps) {
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   const close = useRef(onClose);
@@ -84,17 +89,6 @@ export function Modal({ title, hideTitle = false, onClose, children, actions, wi
     };
   }, [previous, withPage]);
 
-  const header = (
-    <div className={hideTitle ? `${styles.strip} ${styles.closeOnly}` : styles.strip}>
-      <h2 id={id} className={hideTitle ? 'visually-hidden' : styles.title}>
-        {title}
-      </h2>
-      <Button icon aria-label="Close" onClick={onClose}>
-        <PixelIcon name="close" />
-      </Button>
-    </div>
-  );
-
   return createPortal(
     <div
       className={withPage ? `${styles.backdrop} ${styles.veiled}` : styles.backdrop}
@@ -109,16 +103,22 @@ export function Modal({ title, hideTitle = false, onClose, children, actions, wi
         aria-modal="true"
         aria-labelledby={id}
         tabIndex={-1}
-        className={hideTitle ? `${styles.dialog} ${styles.compact}` : styles.dialog}
+        className={styles.dialog}
       >
-        {!hideTitle && header}
+        <Panel tone="plate" className={styles.strip}>
+          <h2 id={id} className={hideTitle ? 'visually-hidden' : cx(styles.title, titleClassName)}>
+            {title}
+          </h2>
+          <Lamp tone="scan" state="lit" className={styles.lamp} />
+          <Button icon aria-label="Close" onClick={onClose}>
+            <PixelIcon name="close" />
+          </Button>
+        </Panel>
         <Panel tone="sunken" className={styles.glass}>
-          <div className={styles.scroll}>
-            {hideTitle && header}
-            {children}
-          </div>
+          <div className={styles.scroll}>{children}</div>
         </Panel>
         {actions && <div className={styles.actions}>{actions}</div>}
+        <Hardware />
       </Panel>
     </div>,
     document.body,

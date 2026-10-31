@@ -23,10 +23,17 @@
   color: var(--phos);
 }
 
+/* A stepped bar in place of a bare figure: a cell for each five seconds. */
 .time {
+  display: flex;
+  gap: var(--px);
   margin-left: auto;
-  color: var(--scan);
-  white-space: nowrap;
+}
+
+.time i {
+  width: calc(var(--px) * 3);
+  height: calc(var(--px) * 4);
+  background: var(--scan);
 }
 
 .dock {

@@ -1,6 +1,7 @@
 .region {
   position: fixed;
-  top: calc(var(--px) * 24);
+  /* Sits just above the pad, or under the top edge when the pad leaves no room. */
+  top: max(calc(var(--px) * 2), calc(var(--pad-top, calc(var(--px) * 45)) - var(--px) * 22));
   left: 0;
   right: 0;
   z-index: 30;
@@ -11,12 +12,19 @@
 
 .toast {
   composes: label from '../ui/type.module.css';
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 3);
   padding: calc(var(--px) * 4) calc(var(--px) * 6);
   color: var(--phos);
   /* Drops a unit at a time into place, then switches off just before its hold runs out. */
   animation:
     plate-in var(--motion-plate, 132ms) steps(4, end) both,
     plate-out var(--motion-hover, 99ms) steps(3, end) calc(var(--hold, 2200ms) - var(--motion-hover, 99ms)) forwards;
+}
+
+.warn {
+  color: var(--warn-hi);
 }
 
 @keyframes plate-in {

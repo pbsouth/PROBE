@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import buttonStyles from '../ui/Button.module.css';
 import { cx } from '../ui/cx';
+import { PixelIcon } from '../ui/PixelArt';
 import { Modal } from './Modal';
 import styles from './TipSupport.module.css';
 
@@ -16,7 +17,10 @@ export function TipSupport({ inDialog = false }: { inDialog?: boolean }) {
   const testId = `${id}-test`;
   return (
     <section className={cx(styles.support, inDialog && styles.inDialog)} aria-labelledby={titleId}>
-      <h3 id={titleId} className={styles.supportTitle}>Enjoyed today's probe?</h3>
+      <h3 id={titleId} className={styles.supportTitle}>
+        {inDialog && <PixelIcon name="gift" scale={2} className={styles.gift} />}
+        Enjoyed today's probe?
+      </h3>
       <p id={disclosureId} className={styles.supportCopy}>
         Support PROBE with a tip. We donate 50% of every tip to Junglekeepers to help save the Amazon.{' '}
         <a className={styles.learnMoreLink} href="https://junglekeepers.org/" target="_blank" rel="noopener noreferrer">
@@ -26,7 +30,7 @@ export function TipSupport({ inDialog = false }: { inDialog?: boolean }) {
       {inDialog && (
         <>
           <a
-            className={cx(buttonStyles.button, buttonStyles.phos, buttonStyles.small, styles.tipLink)}
+            className={cx(buttonStyles.button, buttonStyles.tip, buttonStyles.small, styles.tipLink)}
             href={TIP_PAYMENT_LINK}
             target="_blank"
             rel="noopener noreferrer"

@@ -164,7 +164,7 @@
   --scrub: #8f8a62;
 
   /* The veil drawn over the world while a dialog is open. */
-  --veil: rgb(5 4 15 / 0.86);
+  --veil: rgb(5 4 15 / 0.7);
 
   --px: 2px;
 }

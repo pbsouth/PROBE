@@ -259,7 +259,7 @@ export function App() {
       </div>
 
       <div ref={fxRef} className="fx-layer" aria-hidden="true" />
-      <Toast toast={state.toast} onDone={onToastDone} />
+      <Toast toast={state.toast} tone={state.toast?.message === SHARE_TOAST.failed ? 'warn' : 'ok'} onDone={onToastDone} />
       {state.phase === 'welcome' && <OpeningDialog resuming={resuming} onOk={() => dispatch({ type: 'welcomeDone' })} />}
       {state.dialog === 'howto' && <HowToPlay onClose={closeDialog} />}
       {state.dialog === 'stats' && <StatsPanel scores={shared.scores} mine={shared.mine} onClose={closeDialog} onRetry={shared.retry} />}

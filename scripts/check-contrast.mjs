@@ -50,7 +50,7 @@ function textPairs(button) {
   }
   for (const lit of ['phos', 'scan', 'warn', 'ok', 'rare']) pairs.push([lit, 'screen', 'lit text']);
   pairs.push(['phos-ink', 'phos', 'phosphor key']);
-  for (const tone of ['pad', 'phos', 'warn']) {
+  for (const tone of ['pad', 'phos', 'warn', 'tip']) {
     const rule = readRule(button, `.${tone}`);
     pairs.push([rule.label, rule.face, `${tone} key at rest`]);
     pairs.push([rule['label-hover'], rule['face-hover'], `${tone} key hover`]);

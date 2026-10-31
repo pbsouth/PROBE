@@ -25,6 +25,10 @@
   text-underline-offset: var(--px);
 }
 
+.gift {
+  color: var(--tip);
+}
+
 @media (hover: hover) {
   .learnMoreLink:hover {
     color: var(--phos-hover);
@@ -50,8 +54,7 @@
 .inDialog .supportTitle {
   display: flex;
   align-items: center;
-  min-height: calc(var(--px) * 22);
-  padding-right: calc(var(--px) * 26);
+  gap: calc(var(--px) * 4);
   color: var(--phos);
   font-family: var(--font-text);
   font-size: var(--fs-title);

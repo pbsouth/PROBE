@@ -1,5 +1,8 @@
 import { OPENING } from '../app/copy';
+import { ESTIMATE_PROMPTS, ESTIMATE_SECONDS, RANK_PROMPTS, RANK_SECONDS } from '../game/round';
 import { Button } from '../ui/Button';
+import { Lamp } from '../ui/Lamp';
+import { PixelIcon } from '../ui/PixelArt';
 import styles from './Dialogs.module.css';
 import { Modal } from './Modal';
 import { QuestionHead } from './QuestionHead';
@@ -10,6 +13,7 @@ export function OpeningDialog({ onOk, resuming = false }: { onOk: () => void; re
   return (
     <Modal
       title={resuming ? OPENING.resumeTitle : OPENING.title}
+      titleClassName={styles.stamped}
       onClose={onOk}
       withPage
       actions={
@@ -18,8 +22,9 @@ export function OpeningDialog({ onOk, resuming = false }: { onOk: () => void; re
         </Button>
       }
     >
-      <div className={styles.text}>
-        <p className={styles.lead}>{resuming ? OPENING.resumeBody : OPENING.body}</p>
+      <div className={styles.transmission}>
+        <PixelIcon name="saucer" scale={2} className={styles.saucer} />
+        <p className={styles.incoming}>{resuming ? OPENING.resumeBody : OPENING.body}</p>
       </div>
     </Modal>
   );
@@ -31,9 +36,27 @@ export function ReadyGlass({ resumeAt }: { resumeAt?: string }) {
     <div className={readyStyles.ready} data-ready>
       <QuestionHead question={resumeAt ? `Resume at ${resumeAt}` : OPENING.readyTitle} />
       <div className={readyStyles.protocols}>
-        <div data-protocol><span className={readyStyles.count}>03</span><b className={readyStyles.kind}>Rank</b><span className={readyStyles.time}>60s</span></div>
-        <div data-protocol><span className={readyStyles.count}>04</span><b className={readyStyles.kind}>Estimate</b><span className={readyStyles.time}>30s</span></div>
+        <Protocol count={RANK_PROMPTS} kind="Rank" seconds={RANK_SECONDS} />
+        <Protocol count={ESTIMATE_PROMPTS} kind="Estimate" seconds={ESTIMATE_SECONDS} />
       </div>
+    </div>
+  );
+}
+
+/** Seconds on the ready card's time bars, per cell. */
+const SECONDS_PER_CELL = 5;
+
+/** One kind of prompt on the mission card: how many, and how long each one gets. */
+function Protocol({ count, kind, seconds }: { count: number; kind: string; seconds: number }) {
+  return (
+    <div data-protocol>
+      <Lamp tone="phos" state="dim" />
+      <span className={readyStyles.count}>{String(count).padStart(2, '0')}</span>
+      <b className={readyStyles.kind}>{kind}</b>
+      <span className={readyStyles.time}>
+        <span className="visually-hidden">{seconds}s</span>
+        {Array.from({ length: seconds / SECONDS_PER_CELL }, (_, i) => <i key={i} aria-hidden="true" />)}
+      </span>
     </div>
   );
 }

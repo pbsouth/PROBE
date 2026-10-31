@@ -16,6 +16,7 @@
   --dw: round(down, min(var(--col-max), 100%), var(--px));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-auto-rows: auto;
   gap: calc(var(--px) * 4);
   width: var(--dw);
   max-height: calc(100% - var(--px) * 8);
@@ -23,7 +24,7 @@
   margin-left: round(down, (100% - var(--dw)) / 2, var(--px));
   padding: calc(var(--px) * 6);
   outline: none;
-  animation: dialogIn var(--motion-enter, 198ms) steps(6, end) both;
+  animation: dialogIn var(--motion-plate, 132ms) steps(4, end) both;
 }
 
 @supports not (width: round(down, 7px, 2px)) {
@@ -34,6 +35,7 @@
   }
 }
 
+/* The same bezel the datapad wears: the title, a lamp, the close key. */
 .strip {
   display: flex;
   align-items: center;
@@ -41,21 +43,8 @@
   padding: calc(var(--px) * 2);
 }
 
-.compact {
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.compact .scroll {
-  position: relative;
-}
-
-/* Share the content heading's row, and scroll away with it on short screens. */
-.closeOnly {
-  position: absolute;
-  z-index: 1;
-  top: calc(var(--px) * 7);
-  right: calc(var(--px) * 5);
-  padding: 0;
+.lamp {
+  margin-left: auto;
 }
 
 .title {
@@ -72,7 +61,7 @@
 
 .scroll {
   min-height: 0;
-  max-height: calc(100dvh - var(--px) * 90);
+  max-height: calc(100dvh - var(--px) * 110);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: calc(var(--px) * 5);
@@ -86,6 +75,6 @@
 }
 
 @keyframes veilIn { from { background-color: transparent; } }
-@keyframes dialogIn { from { opacity: 0; transform: translateY(calc(var(--px) * 3)); } to { opacity: 1; transform: translateY(0); } }
+@keyframes dialogIn { from { opacity: 0; transform: translateY(calc(var(--px) * 4)); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .dialog { animation-name: fadeIn; animation-timing-function: linear; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }

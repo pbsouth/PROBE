@@ -121,25 +121,6 @@
   padding: calc(var(--px) * 2);
 }
 
-.hardware {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--px) * 4);
-  padding: 0 var(--px);
-  color: var(--ink-dim);
-}
-
-.screw {
-  width: calc(var(--px) * 3);
-  height: calc(var(--px) * 3);
-  background: var(--pad-edge);
-  border-top: var(--px) solid var(--pad-hi);
-}
-
-.vents { display: flex; gap: var(--px); }
-.vents i { width: calc(var(--px) * 2); height: var(--px); background: var(--pad-lo); }
-.hardware > :last-child { margin-left: auto; }
-
 /* A short landscape screen spends its height on the glass. */
 @media (max-height: 459px) and (min-aspect-ratio: 1/1) {
   .pad { grid-template-rows: auto minmax(0, 1fr) auto; }

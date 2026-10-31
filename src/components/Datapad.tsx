@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { playResize } from '../motion/sequences';
+import { Hardware } from '../ui/Hardware';
 import { Lamp, type LampTone } from '../ui/Lamp';
 import { Panel } from '../ui/Panel';
 import styles from './Datapad.module.css';
@@ -64,11 +65,7 @@ export const Datapad = forwardRef<HTMLElement, DatapadProps>(function Datapad({ 
       <div className={styles.dock} data-dock>
         {dock}
       </div>
-      <div className={styles.hardware} aria-hidden="true">
-        <span className={styles.screw} />
-        <span className={styles.vents}><i /><i /><i /><i /><i /></span>
-        <span className={styles.screw} />
-      </div>
+      <Hardware className={styles.hardware} />
     </Panel>
   );
 });

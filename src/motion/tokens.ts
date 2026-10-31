@@ -23,6 +23,8 @@ export const UI_MOTION = {
   veil: FRAME * 6,
   /** A plate dropping into place, one unit a frame. */
   plate: FRAME * 4,
+  /** The opening's line printing in. */
+  print: FRAME * 18,
 } as const;
 
 export const EASE = {

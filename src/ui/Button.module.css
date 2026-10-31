@@ -64,6 +64,19 @@
   --focus: var(--warn-hi);
 }
 
+/* Support: the warm gift colour. */
+.tip {
+  --face: var(--tip);
+  --lit: var(--tip-hover);
+  --shade: var(--rare-soft);
+  --label: var(--phos-ink);
+  --face-hover: var(--tip-hover);
+  --label-hover: var(--phos-ink);
+  --lit-hover: var(--ink-bright);
+  --face-press: var(--rare);
+  --focus: var(--ink-bright);
+}
+
 /* 18 units tall: a quiet key for secondary actions, as wide in the shoulder as any other. */
 .small {
   min-height: calc(var(--px) * 18);

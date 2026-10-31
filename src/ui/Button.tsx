@@ -5,7 +5,7 @@ import { PixelIcon } from './PixelArt';
 import styles from './Button.module.css';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  tone?: 'pad' | 'phos' | 'warn';
+  tone?: 'pad' | 'phos' | 'warn' | 'tip';
   /** Square padding for a lone PixelIcon. Give the button an aria-label. */
   icon?: boolean;
   /** Compact key for secondary actions on the casing. */

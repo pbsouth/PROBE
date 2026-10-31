@@ -27,8 +27,11 @@
 }
 
 .rules li::before {
-  content: '>';
-  color: var(--phos);
+  content: '';
+  width: calc(var(--px) * 3);
+  height: calc(var(--px) * 3);
+  margin-top: calc(var(--px) * 3);
+  background: var(--phos);
 }
 
 .keys {
@@ -39,13 +42,58 @@
 }
 
 .kbd {
+  composes: box from '../ui/pixel.module.css';
+  display: inline-block;
+  margin-right: var(--px);
+  padding: var(--px) calc(var(--px) * 3);
   color: var(--ink-bright);
-  background: var(--screen-hi);
-  padding: var(--px) calc(var(--px) * 2);
+  background: var(--pad-hi);
+  --tl: var(--pad-hi-3);
+  --br: var(--pad-lo);
+  --edge: var(--pad-edge);
 }
 
 .heading {
   composes: label from '../ui/type.module.css';
   margin-top: calc(var(--px) * 2);
   font-weight: 400;
+}
+
+/* The opening: a transmission rather than a form. Its OK is the only phosphor on it. */
+.stamped {
+  composes: box from '../ui/pixel.module.css';
+  flex: none;
+  padding: var(--px) calc(var(--px) * 3);
+  background: var(--screen);
+  letter-spacing: var(--track-wide);
+  --tl: var(--screen-lo);
+  --br: var(--screen-hi);
+  --edge: var(--pad-edge);
+}
+
+.transmission {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--px) * 6);
+}
+
+.saucer {
+  color: var(--scan);
+}
+
+.incoming {
+  font-family: var(--font-text);
+  font-size: var(--fs-title);
+  line-height: var(--lh-title);
+  color: var(--ink-bright);
+  animation: print-in var(--motion-print, 594ms) steps(18, end) both;
+}
+
+@keyframes print-in {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .incoming { animation: none; }
 }

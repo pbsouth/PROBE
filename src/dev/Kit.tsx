@@ -219,7 +219,7 @@ export function Kit() {
             {TOASTS.map((message, seq) => (
               <Sample key={message} label={message}>
                 <span className={styles.toastSample}>
-                  <Toast toast={{ seq, message }} onDone={ignore} />
+                  <Toast toast={{ seq, message }} tone={message === SHARE_TOAST.failed ? 'warn' : 'ok'} onDone={ignore} />
                 </span>
               </Sample>
             ))}
