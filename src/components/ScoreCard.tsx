@@ -59,7 +59,7 @@ function RankDetail({ view }: { view: Extract<ScoreCardView, { kind: 'rank' }> }
   return (
     <>
       <div className={styles.verdict}>
-        <Stamp text={view.ending} tone={ENDING_TONE[view.ended]} slashed={view.ended === 'struck-out'} angle={-2} data-score-stamp />
+        <Stamp text={view.ending} tone={ENDING_TONE[view.ended]} angle={0} clean data-score-stamp />
         {view.locked !== '5 / 5' && <span>{view.locked} found</span>}
       </div>
       <ol className={styles.rows}>

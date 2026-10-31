@@ -13,6 +13,8 @@ export interface StampProps extends Omit<HTMLAttributes<HTMLCanvasElement>, 'rol
   slashed?: boolean;
   /** 1 for row stamps, 2 for the big outcome stamp (doubled, over-inked lettering). */
   size?: 1 | 2;
+  /** Solid ink with no wear. */
+  clean?: boolean;
   seed?: number;
   className?: string;
 }
@@ -24,9 +26,9 @@ const WORN_ALPHA = 140;
  * An over-inked rubber stamp drawn into a canvas at one canvas pixel per unit
  * and scaled up by CSS with nearest-neighbour sampling.
  */
-export function Stamp({ text, tone = 'ok', angle = -6, slashed = false, size = 1, seed = 0, className, style, ...rest }: StampProps) {
+export function Stamp({ text, tone = 'ok', angle = -6, slashed = false, size = 1, clean = false, seed = 0, className, style, ...rest }: StampProps) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const bitmap = useMemo(() => rasterizeStamp({ text, angle, slashed, seed, size }), [text, angle, slashed, seed, size]);
+  const bitmap = useMemo(() => rasterizeStamp({ text, angle, slashed, seed, size, clean }), [text, angle, slashed, seed, size, clean]);
 
   useLayoutEffect(() => {
     const canvas = ref.current;

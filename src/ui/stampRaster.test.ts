@@ -48,6 +48,13 @@ describe('rasterizeStamp', () => {
     `);
   });
 
+  it('prints solid ink when asked to be clean, with the same footprint', () => {
+    const worn = rasterizeStamp({ text: 'TIME UP', angle: 0 });
+    const clean = rasterizeStamp({ text: 'TIME UP', angle: 0, clean: true });
+    expect([clean.w, clean.h]).toEqual([worn.w, worn.h]);
+    expect(new Set(clean.data)).toEqual(new Set([0, 1]));
+  });
+
   it('is deterministic for the same spec', () => {
     const a = rasterizeStamp({ text: 'LOCKED', angle: -6 });
     const b = rasterizeStamp({ text: 'LOCKED', angle: -6 });

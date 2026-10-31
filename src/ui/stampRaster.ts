@@ -24,6 +24,8 @@ export interface StampSpec {
    * at a time instead of in two-pixel chunks.
    */
   size?: 1 | 2;
+  /** Solid ink, with none of the wear: for a stamp that has to be read at a glance. */
+  clean?: boolean;
 }
 
 /** Border thickness and padding inside it, per size. */
@@ -37,12 +39,12 @@ const BLEED = 0.03;
 /** Empty rows between stamped lines. */
 const LINE_GAP = 2;
 
-export function rasterizeStamp({ text, angle, slashed = false, seed = 0, size = 1 }: StampSpec): Bitmap {
+export function rasterizeStamp({ text, angle, slashed = false, seed = 0, size = 1, clean = false }: StampSpec): Bitmap {
   const letters = lines(text);
   const flat = frame(size === 2 ? embolden(upscale(letters, 2)) : letters, BORDER[size], PADDING[size]);
   if (slashed) slash(flat, size + 1);
   const turned = crop(rotate(flat, angle));
-  wear(turned, mulberry32(hash(text) ^ seed));
+  if (!clean) wear(turned, mulberry32(hash(text) ^ seed));
   return turned;
 }
 
