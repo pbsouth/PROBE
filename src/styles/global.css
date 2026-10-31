@@ -35,6 +35,16 @@
   inherits: false;
   initial-value: transparent;
 }
+@property --tl2 {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --br2 {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
 @property --edge {
   syntax: '<color>';
   inherits: false;

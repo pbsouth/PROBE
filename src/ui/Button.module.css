@@ -16,6 +16,8 @@
   --edge: var(--pad-edge);
   --tl: var(--lit);
   --br: var(--shade);
+  /* The rim's core: one unit of the key's hover face just inside the lit band. */
+  --tl2: var(--face-hover);
 }
 
 /* A key on the casing. */
@@ -96,6 +98,7 @@
 :global([data-force='pressed']) .button {
   --tl: var(--shade);
   --br: var(--lit);
+  --tl2: transparent;
 }
 .button:active:not(:disabled) .content,
 .button[data-pressed]:not(:disabled) .content,
@@ -109,6 +112,7 @@
   --label: var(--ink-dim);
   --tl: transparent;
   --br: transparent;
+  --tl2: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) { .button { transition: none; } }

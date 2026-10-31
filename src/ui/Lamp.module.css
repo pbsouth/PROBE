@@ -52,10 +52,15 @@
 .lit {
   background: var(--on);
   --ring: var(--glow);
+  /* The lens: its rim stays the unlit colour. */
+  --tl: var(--soft);
+  --br: var(--soft);
 }
 
 .dim {
   background: var(--soft);
+  --tl: var(--pad-lo);
+  --br: var(--pad-lo);
 }
 
 .dead {
@@ -80,4 +85,11 @@
 }
 .sm::after {
   display: none;
+}
+
+/* Two units across leave no room for a rim. */
+.sm.lit,
+.sm.dim {
+  --tl: transparent;
+  --br: transparent;
 }

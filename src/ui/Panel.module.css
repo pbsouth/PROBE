@@ -17,6 +17,9 @@
   --bevel-n: 2;
   --tl: var(--pad-hi);
   --br: var(--pad-lo);
+  /* A darker seam under the bands, where the casing's shell meets its face. */
+  --tl2: var(--pad-lo);
+  --br2: var(--pad-edge);
 }
 
 /* Display glass set into the casing: shadow top-left, lit lip bottom-right. */
