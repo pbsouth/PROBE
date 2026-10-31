@@ -17,6 +17,8 @@ import {
   ALIEN,
   ALIEN_H,
   ALIEN_HANDS,
+  ALIEN_HEAD_Y,
+  ALIEN_SINK,
   ALIEN_W,
   BARRELS,
   BELLY_LAMPS,
@@ -102,6 +104,15 @@ const GROUND_SHARE = 0.36;
  * on a tall one.
  */
 const FIELD = { far: 0.27, near: 0.45, rows: 12, fade: 90, fadeShort: 48 } as const;
+
+/** The stride, a frame at a time. */
+const WALK: readonly AlienFrame[] = ['walkA', 'walkB', 'walkC', 'walkD'];
+
+/** The left room that makes a landing site side-on. Frozen: a larger cast runs off the edge instead of hiding behind the pad. */
+const SIDE_ROOM = 66;
+
+/** The ending camera looks at this height above the ground: about the middle of the cast. */
+const CAMERA_LIFT = 30;
 
 /** The floor a wide screen raises under the cast: this share of its height, within these rows. */
 const FLOOR = { share: 0.14, min: 12, max: 64 } as const;
@@ -414,7 +425,7 @@ export class Scene {
     const cs = getComputedStyle(document.documentElement);
     const c = (name: string) => cs.getPropertyValue(name).trim() || '#ff00ff';
     const names = [
-      'void-0', 'void-1', 'void-2', 'void-3', 'pad-edge', 'pad-lo', 'pad', 'pad-hi', 'pad-hi-2', 'ink-faint', 'ink-dim',
+      'void-0', 'void-1', 'void-2', 'void-3', 'pad-edge', 'pad-lo', 'pad', 'pad-hi', 'pad-hi-2', 'pad-hi-3', 'ink-faint', 'ink-dim',
       'ink', 'ink-bright', 'phos', 'phos-soft', 'scan', 'scan-soft', 'warn', 'ok', 'rare', 'planet-lit', 'planet-1',
       'planet-2', 'planet-3', 'planet-4', 'planet-storm', 'planet-dark', 'planet-glow', 'planet-ring', 'planet-ring-dim',
       'companion-ocean', 'companion-cloud', 'companion-lit', 'companion-dark', 'companion-glow',
@@ -436,7 +447,9 @@ export class Scene {
       q: p('phos-soft'),
       d: p('scan-soft'),
       D: p('scan'),
+      g: mix(p('scan-soft'), p('scan'), 0.3),
       h: p('pad-hi-2'),
+      l: p('pad-hi-3'),
       m: p('pad-hi'),
       M: p('pad'),
       n: p('pad-lo'),
@@ -543,7 +556,7 @@ export class Scene {
   /** CSS px point for a named spot in the world: the alien's hands, the top of its head, the ground at its feet, or the beam emitter. */
   anchor(name: 'hands' | 'head' | 'ground' | 'emitter'): { x: number; y: number } {
     const standY = this.saucer.restY + SAUCER_H - ALIEN_H;
-    if (name === 'head') return { x: (this.alien.homeX + ALIEN_W / 2) * this.cssPer, y: (standY + 3) * this.cssPer };
+    if (name === 'head') return { x: (this.alien.homeX + ALIEN_W / 2) * this.cssPer, y: (standY + ALIEN_HEAD_Y) * this.cssPer };
     if (name === 'ground') return { x: (this.alien.homeX + ALIEN_W / 2) * this.cssPer, y: (standY + ALIEN_H) * this.cssPer };
     if (name === 'hands') {
       return {
@@ -561,12 +574,12 @@ export class Scene {
 
     // Where the ground is, and which side the landing site is on.
     const leftRoom = this.pad.x;
-    this.layout = leftRoom >= SAUCER_W + ALIEN_W + 22 ? 'side' : 'top';
+    this.layout = leftRoom >= SIDE_ROOM ? 'side' : 'top';
     this.groundY =
       this.layout === 'side'
         ? H - Math.max(FLOOR.min, Math.min(FLOOR.max, Math.round(H * FLOOR.share)))
         : Math.min(H - 16, Math.max(this.topLimit + SAUCER_H + 12, Math.round(H * GROUND_SHARE)));
-    this.actorsFit = this.layout === 'side' || this.groundY - this.topLimit >= SAUCER_H + 6;
+    this.actorsFit = this.layout === 'side' || this.groundY - this.topLimit >= ALIEN_H + 6;
 
     // Sky: one continuous gradient through the night's tones down to the horizon,
     // ordered-dithered below a whole channel step so no row of it reads as a band.
@@ -1571,7 +1584,8 @@ export class Scene {
     const ship = this.saucerPose();
     const follow = this.completion ? smooth(clamp01(this.flight * 1.5)) : 0;
     const cx = castX + (ship.x + ship.w / 2 - castX) * follow;
-    const cy = this.groundY - 20 + (ship.y - (this.groundY - 20)) * follow * 0.5;
+    const rest = this.groundY - CAMERA_LIFT;
+    const cy = rest + (ship.y - rest) * follow * 0.5;
     return {
       x: Math.max(0, Math.min(this.W - w, Math.round(cx - w / 2))),
       y: Math.max(0, Math.min(this.H - h, Math.round(cy - h / 2))),
@@ -1608,7 +1622,7 @@ export class Scene {
       const strength = clamp01(1 - height / 36);
       // Cast away from the light, one pixel to the lower right.
       const cx = pose.x + Math.floor(pose.w / 2) + 1;
-      const radius = Math.round(16 - height * 0.08);
+      const radius = Math.round(SAUCER_W * 0.48 - height * 0.08);
       if (strength > 0) {
         for (let dy = -2; dy <= 3; dy++) {
           for (let dx = -radius - 4; dx <= radius + 4; dx++) {
@@ -1627,9 +1641,9 @@ export class Scene {
     }
     if (this.alien.visible) {
       const cx = this.alien.x + Math.floor(ALIEN_W / 2) + 1;
-      for (let dx = -4; dx <= 4; dx++) {
+      for (let dx = -6; dx <= 6; dx++) {
         this.set(this.b32, cx + dx, this.groundY + 2, this.col('void-0'));
-        if (Math.abs(dx) < 3 && (cx + dx) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 3, this.col('hill'));
+        if (Math.abs(dx) < 4 && (cx + dx) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 3, this.col('hill'));
       }
     }
   }
@@ -1722,7 +1736,7 @@ export class Scene {
     if (this.engine <= 0) {
       if (this.saucer.hatch > 0 && this.boarding < 1) {
         // A quiet spill while the visitor is out; the full light once it heads home.
-        const half = Math.round(this.saucer.hatch * (this.completion ? 4 : 2));
+        const half = Math.round(this.saucer.hatch * (this.completion ? 7 : 3));
         const pitch = this.completion ? 2 : 4;
         for (let y = this.saucer.y + HATCH_Y1; y <= this.groundY; y++) {
           for (let dx = -half; dx <= half; dx++) {
@@ -2143,7 +2157,10 @@ export class Scene {
     const n = RIM_LIGHTS.length;
     const step = this.rimPeriod() ?? AMBIENT.rimStep;
     const lead = this.reduced ? 0 : Math.floor(now / step) % n;
+    const lamp = w === SAUCER_W ? 2 : 1;
     RIM_LIGHTS.forEach((lx, i) => {
+      // The light in the middle goes dark while the hatch stands open beneath it.
+      if (hw > 0 && Math.abs(lx + 0.5 - (HATCH_X - 0.5)) <= hw / 2) return;
       let c = this.col('pad');
       if (this.rim === 'chase' || this.rim === 'fast') {
         if (i === lead) c = this.col('phos');
@@ -2155,7 +2172,7 @@ export class Scene {
       } else if (this.rim === 'dim') {
         c = this.col('pad-lo');
       }
-      this.set(this.b32, sx(lx), sy(RIM_Y), c);
+      for (let k = 0; k < lamp; k++) this.set(this.b32, sx(lx) + k, sy(RIM_Y), c);
     });
 
     // Belly lamps: the strike lamps' twins.
@@ -2163,7 +2180,7 @@ export class Scene {
       const flicker = this.bellyFlicker[i];
       let lit = this.belly[i] ?? false;
       if (flicker !== null && flicker !== undefined) lit = Math.floor(flicker * 8) % 2 === 0;
-      this.set(this.b32, sx(lx), sy(BELLY_Y), lit ? this.col(this.engine > 0 ? 'engineCore' : 'phos') : this.col('pad-edge'));
+      for (let k = 0; k < lamp; k++) this.set(this.b32, sx(lx) + k, sy(BELLY_Y), lit ? this.col(this.engine > 0 ? 'engineCore' : 'phos') : this.col('pad-edge'));
     });
   }
 
@@ -2178,13 +2195,13 @@ export class Scene {
       frame = second && r.alternate ? r.alternate : r.frame;
       flip = second && r.mirror ? !r.flip : r.flip;
     } else if (a.walking) {
-      frame = Math.floor(now / 120) % 2 ? 'walkB' : 'walkA';
+      frame = WALK[Math.floor(now / 120) % WALK.length] ?? 'walkA';
     } else if (a.frame === 'auto') {
       frame = !this.reduced && Math.floor(now / AMBIENT.breath) % 2 ? 'idleB' : 'idleA';
     } else frame = a.frame;
-    const hop = a.walking && Math.floor(now / 120) % 2 ? -1 : 0;
+    const hop = a.walking && Math.floor(now / 120) % 2 ? -1 : 0; // the passing frames ride high
     const tucked = smooth(this.boarding);
-    const boardDip = Math.round(tucked * 9);
+    const boardDip = Math.round(tucked * ALIEN_SINK);
     const y = a.y + hop + boardDip - a.lift;
     // Keep the same layer throughout the hatch transition. Its lower edge
     // reveals the body a row at a time instead of the hull hiding the whole

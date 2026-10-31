@@ -6,8 +6,8 @@
  * Palette keys:
  *   k outline      s skin        S skin shade   e eye       w eye glint
  *   b suit         B suit shade  p held pad     q pad glass
- *   d dome glass   D dome shine  h hull top     m hull      M hull shade
- *   n underside
+ *   d dome glass   D dome shine  g dome foot    h hull top  l hull highlight
+ *   m hull         M hull shade  n underside
  */
 
 export type Sprite = readonly string[];
@@ -39,6 +39,22 @@ class Grid {
     moved.forEach((r, y) => (this.rows[y] = r));
     return this;
   }
+  /** Moves rows y0-y1 down by `dy`, over whatever is there; what they leave behind is empty. */
+  moveRows(y0: number, y1: number, dy: number): this {
+    const block = this.rows.slice(y0, y1 + 1).map((r) => r.slice());
+    for (let y = y0; y <= y1; y++) this.rows[y] = Array<string>(this.w).fill('.');
+    block.forEach((row, i) => row.forEach((c, x) => c !== '.' && this.put(x, y0 + i + dy, c)));
+    return this;
+  }
+  /** Moves the same rows sideways by `dx`. */
+  moveCols(y0: number, y1: number, dx: number): this {
+    for (let y = y0; y <= y1; y++) {
+      const row = this.rows[y]?.slice() ?? [];
+      this.rows[y] = Array<string>(this.w).fill('.');
+      row.forEach((c, x) => c !== '.' && this.put(x + dx, y, c));
+    }
+    return this;
+  }
   done(): Sprite {
     return this.rows.map((r) => r.join(''));
   }
@@ -46,152 +62,192 @@ class Grid {
 
 /* ------------------------------------------------------------------ alien */
 
-export const ALIEN_W = 11;
-export const ALIEN_H = 16;
+export const ALIEN_W = 18;
+export const ALIEN_H = 27;
 /** Where its hands hold the pad, from the sprite's top-left. The datapad grows from here. */
-export const ALIEN_HANDS = { x: 5, y: 12 } as const;
+export const ALIEN_HANDS = { x: 9, y: 20 } as const;
+/** The top of its head, from the sprite's top-left: the rows above are room for raised hands. */
+export const ALIEN_HEAD_Y = 4;
+/** How far it sinks through the hatch to be gone from view. */
+export const ALIEN_SINK = 16;
 
-/** Standing pose, with blank rows above the head so jumps have room. */
-function alienBase(): Grid {
+/** Each row of the head: y, first and last column. */
+const HEAD_ROWS = [[5, 4, 13], [6, 3, 14], [7, 2, 15], [8, 2, 15], [9, 2, 15], [10, 2, 15], [11, 3, 14], [12, 4, 13]] as const;
+
+type Face = (g: Grid) => void;
+
+/** Big dark eyes, each with a glint, `dx` columns off centre and `dy` rows down. */
+const openEyes = (dx = 0, dy = 0): Face => (g) => {
+  const y = 8 + dy;
+  g.span(5 + dx, 7 + dx, y, 'e').span(10 + dx, 12 + dx, y, 'e');
+  g.span(4 + dx, 7 + dx, y + 1, 'e').span(10 + dx, 13 + dx, y + 1, 'e');
+  g.span(5 + dx, 7 + dx, y + 2, 'e').span(10 + dx, 12 + dx, y + 2, 'e');
+  g.put(5 + dx, y, 'w').put(10 + dx, y, 'w');
+};
+/** Shut, in a flat line. */
+const shutEyes: Face = (g) => {
+  g.span(4, 7, 9, 'k').span(10, 13, 9, 'k');
+};
+/** Shut with glee: two arcs. */
+const gladEyes: Face = (g) => {
+  g.span(5, 6, 8, 'k').span(11, 12, 8, 'k').put(4, 9, 'k').put(7, 9, 'k').put(10, 9, 'k').put(13, 9, 'k');
+};
+/** Wide open: the whole eye is dark, with a glint up top. */
+const wideEyes: Face = (g) => {
+  g.span(5, 7, 7, 'e').span(10, 12, 7, 'e');
+  openEyes()(g);
+  g.put(5, 7, 'w').put(10, 7, 'w').put(5, 8, 'e').put(10, 8, 'e');
+};
+/** Lids half down. */
+const lowEyes: Face = (g) => {
+  openEyes()(g);
+  g.span(4, 7, 8, 'k').span(10, 13, 8, 'k').put(5, 9, 'e').put(10, 9, 'e');
+};
+
+/** Standing pose, lit from the upper left, with blank rows above the head so jumps have room. */
+function alienBase(face: Face = openEyes()): Grid {
   const g = new Grid(ALIEN_W, ALIEN_H);
-  g.span(3, 7, 3, 'k'); // head
-  g.band(2, 8, 4, 's');
-  g.band(1, 9, 5, 's');
-  g.band(1, 9, 6, 's').put(3, 6, 'w').put(4, 6, 'e').put(6, 6, 'w').put(7, 6, 'e');
-  g.band(1, 9, 7, 's').put(3, 7, 'e').put(4, 7, 'e').put(6, 7, 'e').put(7, 7, 'e');
-  g.band(2, 8, 8, 's');
-  g.band(3, 7, 9, 'S'); // neck
-  g.band(2, 8, 10, 'b'); // suit
-  g.band(1, 9, 11, 'b');
-  g.band(1, 9, 12, 'b').put(0, 12, 's').put(10, 12, 's'); // hands at its sides
-  g.band(1, 9, 13, 'b').put(4, 13, 'B').put(6, 13, 'B');
-  g.put(2, 14, 'k').put(3, 14, 'b').put(4, 14, 'k').put(6, 14, 'k').put(7, 14, 'b').put(8, 14, 'k');
-  g.span(2, 3, 15, 'k').span(7, 8, 15, 'k');
+  g.span(6, 11, 4, 'k');
+  for (const [y, x0, x1] of HEAD_ROWS) g.band(x0, x1, y, 's').span(x1 - 2, x1 - 1, y, 'S');
+  g.band(6, 11, 13, 'S').band(7, 10, 14, 'S'); // chin and neck
+  face(g);
+  g.band(6, 11, 15, 'b'); // shoulders
+  for (let y = 16; y <= 21; y++) g.band(4, 13, y, 'b').span(11, 12, y, 'B'); // suit
+  g.span(5, 12, 21, 'B');
+  for (let y = 22; y <= 24; y++) g.band(5, 8, y, 'b').band(9, 12, y, 'b').put(7, y, 'B').put(11, y, 'B'); // legs
+  g.band(4, 8, 25, 'B').band(9, 13, 25, 'B').span(4, 8, 26, 'k').span(9, 13, 26, 'k'); // boots
+  armsDown(g);
   return g;
 }
 
-const closedEyes = (g: Grid, y: number) => g.span(3, 4, y, 'k').span(6, 7, y, 'k').span(3, 4, y + 1, 's').span(6, 7, y + 1, 's');
-const handsDown = (g: Grid) => g.put(0, 12, '.').put(10, 12, '.');
+/** Arms at its sides, two-pixel hands hanging at the hips. */
+function armsDown(g: Grid, leftDrop = 0, rightDrop = 0): void {
+  for (let y = 16; y <= 20; y++) g.put(1, y + leftDrop, 'k').span(2, 3, y + leftDrop, 'b').span(14, 15, y + rightDrop, 'B').put(16, y + rightDrop, 'k');
+  g.span(1, 3, 16 + leftDrop - 1, '.').span(14, 16, 16 + rightDrop - 1, '.');
+  g.put(1, 21 + leftDrop, 'k').span(2, 3, 21 + leftDrop, 's').put(1, 22 + leftDrop, 'k').span(2, 3, 22 + leftDrop, 's');
+  g.span(14, 15, 21 + rightDrop, 'S').put(16, 21 + rightDrop, 'k').span(14, 15, 22 + rightDrop, 'S').put(16, 22 + rightDrop, 'k');
+  g.span(2, 3, 23 + leftDrop, 'k').span(14, 15, 23 + rightDrop, 'k');
+}
+
+function clearArm(g: Grid, side: 'left' | 'right'): Grid {
+  for (let y = 14; y <= 24; y++) {
+    if (side === 'left') g.span(0, 3, y, '.');
+    else g.span(14, 17, y, '.');
+  }
+  return g;
+}
+const clearArms = (g: Grid) => clearArm(clearArm(g, 'left'), 'right');
+
+/** An arm straight up beside the head, its hand `top` rows from the sprite's top. */
+function armUp(g: Grid, side: 'left' | 'right', top = 3): Grid {
+  const [edge, fill, skin] = side === 'left' ? [0, 1, 's'] : [17, 16, 'S'];
+  const tone = side === 'left' ? 'b' : 'B';
+  g.put(edge, top, skin).put(fill, top, skin).put(edge, top + 1, skin).put(fill, top + 1, skin);
+  for (let y = top + 2; y <= 16; y++) g.put(edge, y, 'k').put(fill, y, tone);
+  return side === 'left' ? g.span(1, 3, 16, 'b') : g.span(14, 16, 16, 'B');
+}
+
+/** The head (and whatever overlaps it) sinks `dy` rows into the shoulders. */
+const dropHead = (g: Grid, dy: number) => g.moveRows(0, 14, dy);
+
+/** Boots mid-stride: `front` reaches out and plants, the other trails a row off the ground. */
+function stride(g: Grid, front: 'left' | 'right'): Grid {
+  for (let y = 22; y <= 26; y++) g.span(2, 15, y, '.');
+  const leg = (x0: number, dy: number) => {
+    for (let y = 22; y <= 24 + dy; y++) g.band(x0, x0 + 3, y, 'b').put(x0 + 2, y, 'B');
+    g.band(x0 - 1, x0 + 3, 25 + dy, 'B').span(x0 - 1, x0 + 3, 26 + dy, 'k');
+  };
+  if (front === 'left') {
+    leg(10, -1);
+    leg(4, 0);
+  } else {
+    leg(5, -1);
+    leg(11, 0);
+  }
+  return g;
+}
+
+/** Legs together under the body, the whole figure a pixel higher on the passing step. */
+function passing(g: Grid, leading: 'left' | 'right'): Grid {
+  for (let y = 22; y <= 26; y++) g.span(2, 15, y, '.');
+  for (let y = 22; y <= 24; y++) g.band(6, 11, y, 'b').put(9, y, 'k').put(10, y, 'B');
+  g.band(5, 12, 25, 'B').span(5, 12, 26, 'k');
+  if (leading === 'left') g.span(5, 8, 25, 'B').put(5, 25, 'k');
+  return g;
+}
 
 export const ALIEN = {
   /** Breathing out. */
   idleA: alienBase().done(),
-  /** Breathing in: the chest fills a pixel wider. */
-  idleB: alienBase().band(1, 9, 10, 'b').done(),
-  /** A deliberate little stride: the far foot stays planted as the near one steps. */
+  /** Breathing in: the shoulders fill out. */
+  idleB: alienBase().band(5, 12, 15, 'b').done(),
+  /** A blink: one breath in a while, seeded. */
+  blink: alienBase(shutEyes).done(),
+  /** A four-frame stride. The left boot leads, and the arms swing against it. */
   walkA: (() => {
-    const g = alienBase();
-    g.span(1, 9, 14, '.').span(1, 9, 15, '.');
-    g.put(2, 14, 'k').put(3, 14, 'b').put(4, 14, 'k').put(6, 14, 'k').put(7, 14, 'b').put(8, 14, 'k');
-    g.span(1, 3, 15, 'k').span(7, 9, 15, 'k');
-    g.put(0, 11, 's').put(0, 12, '.').put(10, 12, '.').put(10, 13, 's');
+    const g = stride(clearArms(alienBase()), 'left');
+    armsDown(g, 0, -1);
     return g.done();
   })(),
-  /** The other foot passes beneath the body. */
+  /** Passing: the body rides a pixel higher here. */
   walkB: (() => {
-    const g = alienBase();
-    g.span(1, 9, 14, '.').span(1, 9, 15, '.');
-    g.span(3, 5, 14, 'k').put(4, 14, 'b').span(6, 8, 14, 'k').put(7, 14, 'b');
-    g.span(3, 5, 15, 'k').span(6, 7, 15, 'k');
-    g.put(0, 12, '.').put(0, 13, 's').put(10, 11, 's').put(10, 12, '.');
+    const g = passing(clearArms(alienBase()), 'right');
+    armsDown(g);
     return g.done();
   })(),
-  /** Holding a datapad up in front of it. */
+  /** The right boot leads. */
+  walkC: (() => {
+    const g = stride(clearArms(alienBase()), 'right');
+    armsDown(g, -1, 0);
+    return g.done();
+  })(),
+  /** Passing the other way. */
+  walkD: (() => {
+    const g = passing(clearArms(alienBase()), 'left');
+    armsDown(g);
+    return g.done();
+  })(),
+  /** Holding a datapad up in front of it, eyes down at the glass. */
   hold: (() => {
-    const g = alienBase();
-    g.span(0, 10, 11, 'k');
-    for (const y of [12, 13]) g.put(0, y, 'k').put(1, y, 's').put(2, y, 'p').span(3, 7, y, 'q').put(8, y, 'p').put(9, y, 's').put(10, y, 'k');
-    g.span(1, 9, 14, 'k');
-    // eyes down at the pad
-    g.span(3, 7, 6, 's').put(3, 7, 'w').put(6, 7, 'w');
+    const g = clearArms(alienBase(openEyes(0, 1)));
+    g.span(2, 15, 17, 'k');
+    for (const y of [18, 19, 20, 21]) g.put(2, y, 'k').span(3, 3, y, 's').put(4, y, 'p').span(5, 12, y, 'q').put(13, y, 'p').put(14, y, 'S').put(15, y, 'k');
+    g.span(2, 15, 22, 'k');
     return g.done();
   })(),
-  /** A nod: head dips a pixel, eyes close. */
-  nod: (() => {
-    const g = alienBase();
-    const head = new Grid(ALIEN_W, ALIEN_H);
-    for (let y = 0; y <= 9; y++) for (let x = 0; x < ALIEN_W; x++) head.put(x, y + 1, g.rows[y]?.[x] ?? '.');
-    for (let y = 0; y <= 10; y++) g.rows[y] = head.rows[y]?.slice() ?? [];
-    closedEyes(g, 7);
-    return g.done();
-  })(),
-  /** Recoil: eyes wide, arms flung out. */
+  /** A nod: the head dips two pixels, eyes shut. */
+  nod: dropHead(alienBase(shutEyes), 2).done(),
+  /** Recoil: it leans two pixels away, eyes wide, arms flung out. */
   recoil: (() => {
-    const g = alienBase();
-    g.put(3, 5, 'w').put(4, 5, 'w').put(6, 5, 'w').put(7, 5, 'w');
-    g.span(3, 4, 6, 'e').span(6, 7, 6, 'e');
-    handsDown(g);
-    g.put(0, 11, 's').put(10, 11, 's');
+    const g = clearArms(alienBase(wideEyes));
+    g.moveCols(4, 21, -2);
+    g.span(0, 1, 18, 'b').span(0, 0, 17, 's').span(0, 0, 16, 's');
+    g.span(12, 15, 18, 'B').put(16, 18, 'B').put(17, 17, 'S').put(17, 16, 'S').put(17, 18, 'B');
     return g.done();
   })(),
   /** Shrug: palms up beside its head. */
   shrug: (() => {
-    const g = alienBase();
-    handsDown(g);
-    g.put(0, 8, 's').put(10, 8, 's').put(0, 9, 'k').put(10, 9, 'k').put(1, 10, 'k').put(9, 10, 'k');
+    const g = clearArms(alienBase(openEyes(0, 0)));
+    g.span(1, 3, 16, 'b').span(14, 16, 16, 'B');
+    g.span(0, 1, 15, 'b').span(16, 17, 15, 'B').span(0, 1, 14, 's').span(16, 17, 14, 'S');
     return g.done();
   })(),
   /** Celebration, arms up. */
-  cheerA: (() => {
-    const g = alienBase();
-    handsDown(g);
-    closedEyes(g, 6);
-    for (let y = 4; y <= 10; y++) g.put(0, y, 'k').put(10, y, 'k');
-    g.put(0, 3, 's').put(10, 3, 's');
-    return g.done();
-  })(),
+  cheerA: armUp(armUp(clearArms(alienBase(gladEyes)), 'left'), 'right').done(),
   /** Celebration, mid-hop. */
-  cheerB: (() => {
-    const g = alienBase();
-    handsDown(g);
-    closedEyes(g, 6);
-    for (let y = 4; y <= 10; y++) g.put(0, y, 'k').put(10, y, 'k');
-    g.put(0, 3, 's').put(10, 3, 's');
-    return g.shiftRows(-1).done();
-  })(),
+  cheerB: armUp(armUp(clearArms(alienBase(gladEyes)), 'left'), 'right').shiftRows(-2).done(),
   /** One arm thrown up, eyes shut with glee. Mirrored, it is the other arm: a dance. */
-  waveA: (() => {
-    const g = alienBase();
-    g.put(0, 12, '.');
-    closedEyes(g, 6);
-    for (let y = 4; y <= 10; y++) g.put(0, y, 'k');
-    g.put(0, 3, 's');
-    return g.done();
-  })(),
-  /** The raised hand dips a pixel, mid-wave. */
-  waveB: (() => {
-    const g = alienBase();
-    g.put(0, 12, '.');
-    closedEyes(g, 6);
-    for (let y = 5; y <= 10; y++) g.put(0, y, 'k');
-    g.put(0, 4, 's');
-    return g.done();
-  })(),
+  waveA: armUp(clearArm(alienBase(gladEyes), 'left'), 'left').done(),
+  /** The raised hand dips two pixels, mid-wave. */
+  waveB: armUp(clearArm(alienBase(gladEyes), 'left'), 'left', 5).done(),
   /** Eyes slid left: half of a head shake. */
-  lookL: (() => {
-    const g = alienBase();
-    for (const y of [6, 7]) g.span(2, 8, y, 's');
-    g.put(2, 6, 'w').put(3, 6, 'e').put(5, 6, 'w').put(6, 6, 'e');
-    g.span(2, 3, 7, 'e').span(5, 6, 7, 'e');
-    return g.done();
-  })(),
+  lookL: alienBase(openEyes(-1)).done(),
   /** Eyes slid right: the other half. */
-  lookR: (() => {
-    const g = alienBase();
-    for (const y of [6, 7]) g.span(2, 8, y, 's');
-    g.put(4, 6, 'w').put(5, 6, 'e').put(7, 6, 'w').put(8, 6, 'e');
-    g.span(4, 5, 7, 'e').span(7, 8, 7, 'e');
-    return g.done();
-  })(),
-  /** Crestfallen: the head drops a pixel, lids half down, hands hanging low. */
+  lookR: alienBase(openEyes(1)).done(),
+  /** Crestfallen: the head drops two pixels, lids half down, hands hanging low. */
   slump: (() => {
-    const g = alienBase();
-    const head = new Grid(ALIEN_W, ALIEN_H);
-    for (let y = 0; y <= 9; y++) for (let x = 0; x < ALIEN_W; x++) head.put(x, y + 1, g.rows[y]?.[x] ?? '.');
-    for (let y = 0; y <= 10; y++) g.rows[y] = head.rows[y]?.slice() ?? [];
-    g.span(3, 4, 7, 'k').span(6, 7, 7, 'k').span(3, 4, 8, 'e').span(6, 7, 8, 'e');
-    handsDown(g);
-    g.put(0, 13, 's').put(10, 13, 's');
+    const g = clearArms(dropHead(alienBase(lowEyes), 2));
+    armsDown(g, 1, 1);
     return g.done();
   })(),
 } as const satisfies Record<string, Sprite>;
@@ -200,40 +256,55 @@ export type AlienFrame = keyof typeof ALIEN;
 
 /* ----------------------------------------------------------------- saucer */
 
-export const SAUCER_W = 33;
-export const SAUCER_H = 11;
-/** Running lights along the rim: x positions on RIM_Y. */
-export const RIM_LIGHTS = [4, 8, 12, 16, 20, 24, 28] as const;
-export const RIM_Y = 6;
-/** The three underside lamps, twins of the strike lamps on the pad. */
-export const BELLY_LAMPS = [10, 16, 22] as const;
-export const BELLY_Y = 9;
+export const SAUCER_W = 56;
+export const SAUCER_H = 19;
+/** Running lights along the rim, two pixels wide: x positions on RIM_Y. */
+export const RIM_LIGHTS = [3, 9, 15, 21, 27, 33, 39, 45, 51] as const;
+export const RIM_Y = 9;
+/** The three underside lamps, two pixels wide, twins of the strike lamps on the pad. */
+export const BELLY_LAMPS = [15, 27, 39] as const;
+export const BELLY_Y = 14;
 /** Hatch: centred on HATCH_X, rows HATCH_Y0-HATCH_Y1, up to HATCH_W wide. */
-export const HATCH_X = 16;
-export const HATCH_Y0 = 5;
-export const HATCH_Y1 = 8;
-export const HATCH_W = 5;
+export const HATCH_X = 28;
+export const HATCH_Y0 = 7;
+export const HATCH_Y1 = 14;
+export const HATCH_W = 8;
 /** Where the beam leaves the hull. */
-export const EMITTER = { x: 16, y: 10 } as const;
+export const EMITTER = { x: 28, y: 15 } as const;
 
 export const SAUCER: Sprite = (() => {
   const g = new Grid(SAUCER_W, SAUCER_H);
-  g.span(13, 19, 0, 'k');
-  g.band(11, 21, 1, 'd').span(13, 14, 1, 'D');
-  g.band(10, 22, 2, 'd').put(12, 2, 'D');
-  g.band(9, 23, 3, 'd');
-  g.span(4, 28, 4, 'k');
-  g.band(2, 30, 5, 'h');
-  g.band(1, 31, 6, 'h');
-  g.band(0, 32, 7, 'm');
-  g.band(1, 31, 8, 'M');
-  g.band(3, 29, 9, 'n');
-  g.span(7, 25, 10, 'k');
+  // The dome: two shine pixels up on the lit side, a reflection along its foot.
+  g.span(20, 35, 0, 'k');
+  g.band(18, 37, 1, 'd').span(21, 22, 1, 'D');
+  g.band(16, 39, 2, 'd').put(19, 2, 'D');
+  g.band(15, 40, 3, 'd');
+  g.band(14, 41, 4, 'g');
+  // The hull, lit along its upper left.
+  g.span(9, 46, 5, 'k');
+  g.band(6, 49, 6, 'h').span(9, 22, 6, 'l');
+  g.band(4, 51, 7, 'h').span(6, 12, 7, 'l');
+  g.band(2, 53, 8, 'h').span(3, 6, 8, 'l');
+  g.band(1, 54, RIM_Y, 'm');
+  g.band(0, 55, 10, 'm');
+  g.band(0, 55, 11, 'M');
+  g.band(1, 54, 12, 'M');
+  g.band(3, 52, 13, 'n');
+  g.band(6, 49, 14, 'n');
+  // A housing under each running light.
+  for (const x of RIM_LIGHTS) g.span(x - 1, x + 2, RIM_Y + 1, 'n');
+  g.span(9, 46, 15, 'k');
+  // Struts and skids.
+  g.span(14, 15, 16, 'k').span(40, 41, 16, 'k').span(13, 14, 17, 'k').span(41, 42, 17, 'k');
+  g.span(9, 19, 18, 'k').span(36, 46, 18, 'k');
   return g.done();
 })();
 
 /** The hull a pixel shorter at touchdown: the dome's middle row is pressed out. */
 export const SAUCER_SQUASH: Sprite = ['.'.repeat(SAUCER_W), ...SAUCER.filter((_, y) => y !== 2)];
+
+/** The frame before contact: a row taller, as if reaching for the ground. Drawn a row higher. */
+export const SAUCER_STRETCH: Sprite = [...SAUCER.slice(0, 3), SAUCER[2] as string, ...SAUCER.slice(3)];
 
 /* ----------------------------------------------------------- passing ship */
 

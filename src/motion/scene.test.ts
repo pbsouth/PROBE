@@ -207,6 +207,44 @@ describe('scene rendering', () => {
     }
   });
 
+  it.each([[800, 600, 162], [844, 390, 184]])('stays side-on at %ix%i, the ship running off the edge rather than hiding', (width, height, padX) => {
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+    vi.stubGlobal('devicePixelRatio', 1);
+    const previousStyle = document.documentElement.getAttribute('style');
+    document.documentElement.style.setProperty('--px', '2px');
+    try {
+      const { scene } = makeScene();
+      scene.setLayout(new DOMRect(padX, 150, 476, 300), new DOMRect(padX, 8, 476, 90));
+      const world = scene as unknown as { layout: string; saucer: { x: number }; alien: { homeX: number } };
+      expect(world.layout).toBe('side');
+      expect(world.saucer.x).toBeGreaterThanOrEqual(-20);
+      expect(world.alien.homeX).toBeGreaterThan(world.saucer.x + SAUCER_W);
+    } finally {
+      if (previousStyle === null) document.documentElement.removeAttribute('style');
+      else document.documentElement.setAttribute('style', previousStyle);
+    }
+  });
+
+  it('keeps the cast clear of the bezel when the site is above the pad', () => {
+    vi.stubGlobal('innerWidth', 390);
+    vi.stubGlobal('innerHeight', 844);
+    vi.stubGlobal('devicePixelRatio', 2);
+    const previousStyle = document.documentElement.getAttribute('style');
+    document.documentElement.style.setProperty('--px', '1.5px');
+    try {
+      const { scene } = makeScene();
+      scene.setLayout(new DOMRect(8, 400, 374, 330), new DOMRect(8, 8, 374, 90));
+      const world = scene as unknown as { layout: string; W: number; saucer: { x: number }; alien: { homeX: number } };
+      expect(world.layout).toBe('top');
+      expect(world.W - (world.saucer.x + SAUCER_W)).toBeGreaterThanOrEqual(10);
+      expect(world.alien.homeX).toBeGreaterThanOrEqual(10);
+    } finally {
+      if (previousStyle === null) document.documentElement.removeAttribute('style');
+      else document.documentElement.setAttribute('style', previousStyle);
+    }
+  });
+
   it('redraws the light on the sand when only the pad\'s height changes', async () => {
     const { scene, back } = makeScene();
     scene.setLayout(new DOMRect(400, 200, 400, 300), new DOMRect(400, 30, 400, 100));
