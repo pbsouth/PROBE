@@ -13,11 +13,19 @@ export interface SliderProps {
   disabled?: boolean;
   /** Positions (0-1) for small tick marks under the track, e.g. each power of ten. */
   marks?: readonly number[];
+  /** Printed under the ticks: one short label per mark, and each end of the scale. */
+  scale?: SliderScale | null;
   /** Distinct positions the track snaps to. Arrow keys move one, Page keys ten. */
   steps?: number;
   /** Once the value is locked in: where the truth sits, its label, and whether the value was near it. */
   reveal?: SliderReveal | null;
   className?: string;
+}
+
+export interface SliderScale {
+  readonly marks: readonly string[];
+  readonly min: string;
+  readonly max: string;
 }
 
 export interface SliderReveal {
@@ -31,6 +39,10 @@ export interface SliderReveal {
 
 /** Thumb width in units; the track's travel is its width less this. */
 const THUMB = 6;
+/** The cursor band around the thumb, in units. The track carries no fill: position on a log scale is not a quantity. */
+const CURSOR = 12;
+/** A Tiny5 label's advance per letter, in units, near enough to keep labels apart. */
+const LABEL_CHAR = 6;
 
 /**
  * A pixel slider. Not a native range input, so the thumb lands on whole
@@ -41,7 +53,7 @@ const THUMB = 6;
  * on a tag hanging under it, and a trail lit between the thumb and the pin,
  * all green when the thumb was near and red when it was far.
  */
-export function Slider({ value, onChange, label, valueText, disabled = false, marks = [], steps = 200, reveal = null, className }: SliderProps) {
+export function Slider({ value, onChange, label, valueText, disabled = false, marks = [], scale = null, steps = 200, reveal = null, className }: SliderProps) {
   const ref = useRef<HTMLDivElement>(null);
   const tag = useRef<HTMLSpanElement>(null);
   const [box, setBox] = useState({ width: 0, unit: 2 });
@@ -69,6 +81,16 @@ export function Slider({ value, onChange, label, valueText, disabled = false, ma
   const snap = (px: number) => Math.round(px / box.unit) * box.unit;
   const left = snap(value * travel);
   const pin = reveal ? snap(reveal.at * travel) : 0;
+  const tickAt = (m: number) => snap(m * travel) + snap((THUMB * box.unit) / 2);
+  // A decade prints only where it clears both ends of the scale.
+  const decades = marks.flatMap((m, i) => {
+    const text = scale?.marks[i];
+    if (!scale || !text) return [];
+    const half = (text.length * LABEL_CHAR * box.unit) / 2;
+    const x = tickAt(m);
+    const clear = x - half > (scale.min.length + 1) * LABEL_CHAR * box.unit && x + half < box.width - (scale.max.length + 1) * LABEL_CHAR * box.unit;
+    return clear ? [{ text, left: snap(x - half) }] : [];
+  });
 
   // The tag centres under the pin but never leaves the track's span. Set here
   // rather than rendered: a child's layout effect runs before the pad's
@@ -109,7 +131,7 @@ export function Slider({ value, onChange, label, valueText, disabled = false, ma
   return (
     <div
       ref={ref}
-      className={cx(styles.slider, disabled && styles.disabled, reveal && (reveal.near ? styles.near : styles.far), className)}
+      className={cx(styles.slider, scale && styles.scaled, disabled && styles.disabled, reveal && (reveal.near ? styles.near : styles.far), className)}
       role="slider"
       tabIndex={disabled ? -1 : 0}
       aria-label={label}
@@ -135,7 +157,7 @@ export function Slider({ value, onChange, label, valueText, disabled = false, ma
       data-slider
     >
       <span className={styles.track}>
-        <span className={styles.fill} style={{ width: `${left + (THUMB * box.unit) / 2}px` }} />
+        <span className={styles.fill} style={{ left: `${snap(left + ((THUMB - CURSOR) * box.unit) / 2)}px`, width: `${CURSOR * box.unit}px` }} />
         {reveal && (
           <span
             className={styles.trail}
@@ -145,8 +167,21 @@ export function Slider({ value, onChange, label, valueText, disabled = false, ma
         )}
       </span>
       {marks.map((m) => (
-        <span key={m} className={styles.mark} style={{ '--x': `${snap(m * travel) + snap((THUMB * box.unit) / 2)}px` } as CSSProperties} />
+        <span key={m} className={styles.mark} style={{ '--x': `${tickAt(m)}px` } as CSSProperties} />
       ))}
+      {scale && (
+        <>
+          <span className={cx(styles.mark, styles.end)} style={{ '--x': '0px' } as CSSProperties} />
+          <span className={cx(styles.mark, styles.end)} style={{ '--x': `${Math.max(0, box.width - box.unit)}px` } as CSSProperties} />
+          <span className={styles.scaleLabels} aria-hidden="true">
+            <span>{scale.min}</span>
+            {decades.map(({ text, left: x }) => (
+              <span key={text} className={styles.decade} style={{ left: `${x}px` }}>{text}</span>
+            ))}
+            <span>{scale.max}</span>
+          </span>
+        </>
+      )}
       <span className={styles.thumb} style={{ transform: `translateX(${left}px)` }} data-slider-thumb />
       {reveal && (
         <>

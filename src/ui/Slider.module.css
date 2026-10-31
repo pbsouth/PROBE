@@ -1,7 +1,7 @@
 /*
-  A track of sunken glass with a lit run up to the thumb, tick marks under
-  it, and a phosphor key for the thumb. 24 units tall. Bevels and outlines
-  use the shared box-shadow stack.
+  A track of sunken glass with a short cursor band at the thumb, tick marks
+  under it, and a phosphor key for the thumb. 24 units tall, more with its
+  scale printed. Bevels and outlines use the shared box-shadow stack.
 */
 .slider {
   position: relative;
@@ -11,6 +11,10 @@
   user-select: none;
   -webkit-user-select: none;
   outline: none;
+}
+
+.scaled {
+  height: calc(var(--px) * 34);
 }
 
 .track {
@@ -27,12 +31,11 @@
   --edge: var(--pad-lo);
 }
 
-/* The run from the left end to the thumb, lit dim phosphor. */
+/* A short band of dim phosphor around the thumb: where you are, not how much. */
 .fill {
   position: absolute;
   top: var(--px);
   bottom: var(--px);
-  left: var(--px);
   background: var(--phos-soft);
 }
 
@@ -41,8 +44,27 @@
   top: calc(var(--px) * 19);
   left: var(--x);
   width: var(--px);
-  height: calc(var(--px) * 2);
-  background: var(--ink-faint);
+  height: calc(var(--px) * 3);
+  background: var(--ink-dim);
+}
+
+.end {
+  height: calc(var(--px) * 4);
+}
+
+.scaleLabels {
+  composes: label from './type.module.css';
+  position: absolute;
+  top: calc(var(--px) * 24);
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: space-between;
+}
+
+.decade {
+  position: absolute;
+  top: 0;
 }
 
 .thumb {
@@ -135,10 +157,22 @@
   --ring: var(--verdict-glow);
 }
 
-.pin::after { content: ''; position: absolute; top: calc(var(--px) * 5); left: calc(var(--px) * 2); width: var(--px); height: calc(var(--px) * 6); background: var(--verdict-lo); box-shadow: calc(var(--px) * 2) 0 var(--verdict-hi); }
+/* A needle: an arrowhead over the track, a stepped point on the truth. It never widens the pin's box. */
+.pin::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--px) * -4);
+  left: 0;
+  width: calc(var(--px) * 6);
+  height: calc(var(--px) * 3);
+  background:
+    linear-gradient(var(--verdict), var(--verdict)) top / 100% var(--px) no-repeat,
+    linear-gradient(var(--verdict), var(--verdict)) center / calc(var(--px) * 4) var(--px) no-repeat,
+    linear-gradient(var(--verdict), var(--verdict)) bottom / calc(var(--px) * 2) var(--px) no-repeat;
+}
 
-/* The notch the tag hangs from, under the pin's outline. */
-.pin::before { content: ''; position: absolute; top: calc(100% + var(--px)); left: calc(var(--px) * 2); width: calc(var(--px) * 2); height: var(--px); background: var(--verdict); }
+/* The notch the tag hangs from, under the pin's outline and into its top edge. */
+.pin::before { content: ''; position: absolute; top: calc(100% + var(--px)); left: calc(var(--px) * 2); width: calc(var(--px) * 2); height: calc(var(--px) * 3); background: var(--verdict); }
 
 /* Over the scale's end labels, which the answer outranks once it is out. */
 .tag {

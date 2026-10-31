@@ -22,14 +22,6 @@
   overflow-wrap: anywhere;
 }
 
-.ends {
-  display: flex;
-  justify-content: space-between;
-  margin-top: calc(var(--px) * 2);
-  composes: label from '../ui/type.module.css';
-  padding-bottom: calc(var(--px) * 3);
-}
-
 .form {
   display: flex;
   align-items: center;
@@ -39,9 +31,4 @@
 .form > :first-child {
   flex: 1;
   min-width: 0;
-}
-
-/* Leave the whole instrument in reach on a laptop, including the scale. */
-@media (min-width: 600px) and (max-height: 900px) {
-  .readout { min-height: var(--lh-text); font-size: var(--fs-text); line-height: var(--lh-text); }
 }

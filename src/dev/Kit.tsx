@@ -20,6 +20,7 @@ const LAMP_STATES: LampState[] = ['lit', 'dim', 'dead'];
 const FORCED = ['idle', 'hover', 'focus', 'pressed'] as const;
 const SLIDER_FORCED = ['idle', 'hover', 'focus', 'active'] as const;
 const SLIDER_MARKS = [0.2, 0.4, 0.6, 0.8];
+const SLIDER_SCALE = { marks: ['100', '1K', '10K', '100K'], min: '10', max: '1,000,000' };
 const REVEALS: Array<[string, SliderReveal]> = [
   ['reveal near', { at: 0.42, label: '8,849', near: true }],
   ['reveal far', { at: 0.8, label: '1,104,300', near: false }],
@@ -160,6 +161,9 @@ export function Kit() {
             ))}
             <Sample label="disabled" wide>
               <Slider value={0.3} onChange={ignore} label="disabled" valueText="30" marks={SLIDER_MARKS} disabled />
+            </Sample>
+            <Sample label="with scale" wide>
+              <Slider value={0.3} onChange={ignore} label="with scale" valueText="30" marks={SLIDER_MARKS} scale={SLIDER_SCALE} />
             </Sample>
             {REVEALS.map(([label, reveal]) => (
               <Sample key={label} label={label} wide>

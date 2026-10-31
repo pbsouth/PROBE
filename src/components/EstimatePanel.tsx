@@ -1,4 +1,5 @@
 import { forwardRef, useState } from 'react';
+import { decadeLabel } from '../app/copy';
 import type { EstimateView, HintView } from '../app/selectors';
 import { formatNumber, niceNumber, sliderValue } from '../game/round';
 import { Button, pressKey } from '../ui/Button';
@@ -41,12 +42,13 @@ export function EstimateGlass({ view, eyebrow, onSlide }: EstimateGlassProps) {
         valueText={view.value === null ? 'No estimate yet' : `${readout} ${view.unit}`}
         disabled={!view.enabled}
         marks={view.marks}
+        scale={{
+          marks: view.marks.map((t) => decadeLabel(10 ** Math.round(Math.log10(sliderValue(t, view.min, view.max))))),
+          min: view.minLabel,
+          max: view.maxLabel,
+        }}
         reveal={view.reveal && { at: view.reveal.at, label: view.reveal.answer, near: view.reveal.near }}
       />
-      <p className={styles.ends} aria-hidden="true">
-        <span>{view.minLabel}</span>
-        <span>{view.maxLabel}</span>
-      </p>
     </div>
   );
 }

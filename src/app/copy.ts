@@ -56,6 +56,14 @@ export function estimateHint(refused: number): HintView {
 
 export const KIND_LABEL = { rank: 'Rank', estimate: 'Estimate' } as const;
 
+/** A power of ten on the estimate slider's scale, short enough to print under its tick. */
+export function decadeLabel(value: number): string {
+  if (value >= 1e9) return `${value / 1e9}B`;
+  if (value >= 1e6) return `${value / 1e6}M`;
+  if (value >= 1e3) return `${value / 1e3}K`;
+  return String(value);
+}
+
 /** The opening: a popup on every load, then a Begin key on the pad once it has arrived. */
 export const OPENING = {
   title: 'Begin daily probe',
