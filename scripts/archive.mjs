@@ -18,7 +18,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { formatSchedule } from './schedule.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const DAYS_FILE = join(ROOT, 'archive/days.jsonl');
@@ -37,6 +36,13 @@ export function writeJsonl(file, rows) {
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : ''));
   renameSync(tmp, file);
+}
+
+/** schedule.json text: one day per line, so a diff shows exactly which days changed. */
+export function formatSchedule(schedule) {
+  const dates = Object.keys(schedule).sort();
+  const lines = dates.map((date, i) => `  ${JSON.stringify(date)}: ${JSON.stringify(schedule[date]).replace(/","/g, '", "')}${i < dates.length - 1 ? ',' : ''}`);
+  return `{\n${lines.join('\n')}\n}\n`;
 }
 
 export const readDays = (file = DAYS_FILE) => readJsonl(file).sort((a, b) => a.date.localeCompare(b.date));

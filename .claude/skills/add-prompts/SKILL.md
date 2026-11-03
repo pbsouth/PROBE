@@ -5,7 +5,7 @@ description: Write new PROBE prompts (rank surveys and estimates) into the pool 
 
 # Add prompts to the pool
 
-`npm run tomorrow` picks each day from prompts never played or retired: three rank prompts and four estimates a day. More prompts mean more days and better mixes. Check what is left with `npm run tomorrow -- --pool` (add a theme, or `rank` / `estimate`, to narrow it).
+The user schedules days in PROBE Studio (`npm run studio`), which picks from prompts never played or retired: three rank prompts and four estimates a day. More prompts mean more days and better mixes. The Studio's Prompts page shows what is left, filtered by status, kind and theme.
 
 ## Before writing
 
@@ -43,5 +43,5 @@ Use only facts you are confident in, from a stable, citable source. Prefer thing
 ## Finish
 
 1. `npm run validate:surveys`, then `npm test`. Both must pass.
-2. Tell the user how many were added per theme and the new pool runway (`npm run tomorrow -- --dry` prints it).
-3. Commit the content files with a message like "Add 24 prompts to the pool". The nightly review is where individual prompts get judged. Do not deploy: the next nightly ship carries them.
+2. Tell the user how many were added per theme. They appear in the Studio's pool straight away.
+3. Commit the content files with a message like "Add 24 prompts to the pool". The user judges each prompt when they arrange a week in the Studio. Do not deploy: the next deploy from the Studio carries them.

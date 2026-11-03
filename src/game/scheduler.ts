@@ -1,7 +1,7 @@
 /**
  * The daily scheduler: lays unplayed prompts out into the days ahead, so
  * every prompt is played once, by everyone, on one date. It runs offline
- * (npm run schedule) and its output is committed: days already written never
+ * (PROBE Studio's Fill) and its output is committed: days already written never
  * change, and adding prompts only ever fills new days.
  *
  * Every day it writes is three rank prompts and four estimates making a

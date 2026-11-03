@@ -13,8 +13,6 @@
     "check:emoji": "node scripts/check-emoji.mjs src",
     "prepare": "git config core.hooksPath .githooks || true",
     "validate:surveys": "node scripts/validate-surveys.mjs",
-    "schedule": "node scripts/schedule.mjs",
-    "tomorrow": "node scripts/tomorrow.mjs",
     "ship": "node scripts/ship.mjs",
     "archive": "node scripts/archive.mjs",
     "studio": "npm --prefix studio start",

@@ -4,8 +4,8 @@
  * new round unlocks at midnight in New York.
  *
  * Lineups live in schedule.json. 20-23 October 2026 were hand-mixed; after
- * that, `npm run tomorrow` picks each next day from the unplayed prompts the
- * afternoon before, for review before it goes live. Refs are "r" + a survey
+ * that, days are picked, arranged and deployed a week ahead in PROBE Studio
+ * (studio/), which draws on the unplayed prompts. Refs are "r" + a survey
  * id or "e" + an estimate id. A date without a written lineup draws its seven
  * from every prompt still in rotation, seeded by the date, so it stays the
  * same for everyone that day. Retired prompts (retired.json, ref -> why) are

@@ -4,6 +4,7 @@ export interface Live { ok: boolean; dates: Record<string, string[]>; error?: st
 export const DAYS_FILE: string;
 export const DEPLOYS_FILE: string;
 export const SCHEDULE_FILE: string;
+export function formatSchedule(schedule: Record<string, readonly string[]>): string;
 export function readJsonl(file: string): any[];
 export function writeJsonl(file: string, rows: readonly unknown[]): void;
 export function readDays(file?: string): ArchivedDay[];

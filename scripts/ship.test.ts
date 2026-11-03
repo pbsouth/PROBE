@@ -1,8 +1,8 @@
-import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import * as calendar from '../src/game/schedule';
 import SCHEDULE from '../src/data/schedule.json';
-import { blockingChanges, HORIZON } from './ship.mjs';
+import { formatSchedule } from './archive.mjs';
+import { blockingChanges } from './ship.mjs';
 
 describe('the ship guard', () => {
   it('lets puzzle data, the archive and tooling through', () => {
@@ -16,16 +16,14 @@ describe('the ship guard', () => {
   });
 });
 
-describe('tomorrow --fill', () => {
-  it('picks every unwritten day through a week ahead', () => {
-    const run = spawnSync('node', ['scripts/tomorrow.mjs', '--fill', '--dry'], { encoding: 'utf8' });
-    expect(run.status).toBe(0);
-    const today = calendar.dateKey(new Date());
-    const week = Array.from({ length: HORIZON }, (_, i) => calendar.addDays(today, i + 1));
-    const schedule: Record<string, unknown> = SCHEDULE;
-    for (const date of week) {
-      if (!schedule[date]) expect(run.stdout).toContain(`${date}: picked`);
-    }
-    expect(run.stdout).not.toContain(`${calendar.addDays(today, HORIZON + 1)}: picked`);
-  }, 30_000);
+describe('the schedule file', () => {
+  it('is written one day per line, in date order', () => {
+    expect(formatSchedule({ '2026-11-05': ['e2', 'r2'], '2026-11-04': ['e1', 'r1'] })).toBe(
+      '{\n  "2026-11-04": ["e1", "r1"],\n  "2026-11-05": ["e2", "r2"]\n}\n',
+    );
+  });
+
+  it('round-trips the real schedule unchanged', () => {
+    expect(formatSchedule(SCHEDULE)).toBe(readFileSync('src/data/schedule.json', 'utf8'));
+  });
 });

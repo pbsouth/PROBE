@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Put the puzzle data live: one pipeline for the Studio, /tomorrow and the 4pm job.
+ * Put the puzzle data live. PROBE Studio's Deploy page runs this; it also works on its own.
  *
  *   npm run ship                          check, build, commit the data, deploy, verify
  *   npm run ship -- --dry                 everything up to and including the build, nothing written

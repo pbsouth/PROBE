@@ -6,11 +6,10 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchLive, playedRefs, readDays, SCHEDULE_FILE } from '../../scripts/archive.mjs';
+import { fetchLive, formatSchedule, playedRefs, readDays, SCHEDULE_FILE } from '../../scripts/archive.mjs';
 import { addLexiconNames, writePrompt } from '../../scripts/catalog.mjs';
 import { ROOT } from '../../scripts/game.mjs';
 import { addIdeas, readIdeas, stats as ideaStats, updateIdea } from '../../scripts/ideas.mjs';
-import { formatSchedule } from '../../scripts/schedule.mjs';
 import { HORIZON } from '../../scripts/ship.mjs';
 import { validateSurveys } from '../../scripts/validate-surveys.mjs';
 

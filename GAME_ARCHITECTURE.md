@@ -91,7 +91,7 @@ Dialogs make the background inert and trap/restore focus. **They do not pause th
 
 ### Choosing a daily lineup
 
-`data/daily.ts` first consults `data/schedule.json`. October 20–23, 2026 were hand-mixed; each later date is written the afternoon before by `npm run tomorrow` (run by the daily 4pm routine), reviewed, and deployed. Prompts listed in `data/retired.json` (ref to reason) are never picked or drawn again, though dates already written keep them. An unscheduled date (one the afternoon pick missed) draws from the prompts still in rotation:
+`data/daily.ts` first consults `data/schedule.json`. October 20–23, 2026 were hand-mixed; later dates are picked, arranged and deployed a week ahead in PROBE Studio (`npm run studio`), which also records what each day actually ran in `archive/days.jsonl`. Prompts listed in `data/retired.json` (ref to reason) are never picked or drawn again, though dates already written keep them. An unscheduled date (one the afternoon pick missed) draws from the prompts still in rotation:
 
 1. FNV-1a hash of its `YYYY-MM-DD` key.
 2. Mulberry32 seeded randomness.
@@ -286,7 +286,7 @@ firebase emulators:exec --only firestore --project demo-probe-score-rules 'npm r
 - Add regression/characterization tests before changing matching, timers, scoring, persistence, schedules, or animation lifecycle. Keep seed algorithms and content order stable: both affect unscheduled future rounds.
 - Preserve content IDs and canonical names in released lineups. A lineup key records refs, not a content revision; editing answers under existing IDs can change restore/replay results.
 - Run survey validation after editing survey names/aliases/noise or the lexicon. Estimate and daily-lineup tests validate their respective datasets. Sources/as-of fields are authoring metadata, not fetched during play.
-- `npm run tomorrow` shows tomorrow's lineup with answers and sources, picking it first if it is not written; `--swap`, `--for`, `--retire --why`, `--pool` and `--dry` edit or preview it (see the script header). It refuses to change today or earlier. `npm run schedule -- --days 30 --dry` still previews a longer run of dates. Existing dates must stay fixed.
+- PROBE Studio (`npm run studio`, or the installed `PROBE Studio.app`) is the only place the schedule is edited: its Week page fills, reorders and swaps the next 7 days, and its Deploy page runs `npm run ship`. It refuses to change today or earlier. Existing dates must stay fixed.
 - Keep rules in pure modules and presentation in selectors/components. Retain public exported APIs and storage keys unless deliberately designing a migration.
 - Review real browsers for focus, keyboard, reduced motion, resizing, loading/retry states, and a complete round. jsdom does not render actual Canvas/WAAPI pixels or mobile keyboards. Deterministic scene/raster fingerprints help detect changes to generated art but are not screenshot tests.
 - When art changes the scene's fingerprints, `npm test` goes red on `scene.test.ts` hashes only. Review the world in the app at `--px` 2 and 1.6667, then run `npx vitest run src/motion/scene.test.ts -u` and commit the hashes with the art. Never update them as a reflex. New scene colours go in `readColors` as `#rrggbb` or `rgb()`, the two forms the fingerprint test reads.

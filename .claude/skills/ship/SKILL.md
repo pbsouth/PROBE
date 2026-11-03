@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Check, build and deploy PROBE to probedaily.com (Firebase Hosting, plus Firestore rules when they changed). Use when the user says ship it, deploy, release or push live for code or content changes. For the nightly puzzle, /tomorrow ships on its own.
+description: Check, build and deploy PROBE to probedaily.com (Firebase Hosting, plus Firestore rules when they changed). Use when the user says ship it, deploy, release or push live for code or content changes. Puzzle schedules are arranged and deployed by the user in PROBE Studio, not here.
 ---
 
 # Ship PROBE
