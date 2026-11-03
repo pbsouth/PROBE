@@ -77,6 +77,7 @@ export interface Overview {
   live: { ok: boolean; error?: string; checkedAt?: string };
   pool: { ranks: number; estimates: number; days: number };
   ideas: IdeaCounts;
+  archive: { days: number; prompts: number; recorded: string[]; error?: string };
 }
 
 export type IdeaStatus = 'new' | 'keep' | 'nope' | 'promoted';
@@ -152,13 +153,29 @@ export interface PromptDetail extends Checks {
   options: { categories: string[] };
 }
 
+export interface PlayedPrompt {
+  ref: string;
+  kind: Kind;
+  theme: Theme;
+  difficulty: Difficulty;
+  question: string;
+  qualifier?: string;
+  five?: { name: string; value?: string }[];
+  answer?: number;
+  unit?: string;
+}
+
 export interface ArchivedDay {
   date: string;
   day: number;
   source: 'written' | 'random draw';
   refs: string[];
-  prompts: { ref: string; kind: Kind; question: string; five?: { name: string }[]; answer?: number; unit?: string }[];
+  prompts: PlayedPrompt[];
+  recordedAt: string;
 }
+
+export const playedAnswer = (p: PlayedPrompt) =>
+  p.kind === 'rank' ? (p.five ?? []).map((f) => f.name).join(', ') : `${p.answer?.toLocaleString('en-US')} ${p.unit ?? ''}`.trim();
 
 export interface Job {
   id: string;

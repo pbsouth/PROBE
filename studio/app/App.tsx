@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, shortDate, type Overview } from './api';
+import { Archive } from './Archive';
 import { Deploy } from './Deploy';
 import { Editor } from './Editor';
 import { Prompts } from './Prompts';
@@ -7,8 +8,8 @@ import { Review } from './Review';
 import { useToast } from './ui';
 import { Week } from './Week';
 
-type Section = 'review' | 'week' | 'prompts' | 'deploy';
-const SECTIONS: [Section, string][] = [['review', 'Review'], ['week', 'Week'], ['prompts', 'Prompts'], ['deploy', 'Deploy']];
+type Section = 'review' | 'week' | 'prompts' | 'archive' | 'deploy';
+const SECTIONS: [Section, string][] = [['review', 'Review'], ['week', 'Week'], ['prompts', 'Prompts'], ['archive', 'Archive'], ['deploy', 'Deploy']];
 
 export function App() {
   const toast = useToast();
@@ -46,6 +47,7 @@ export function App() {
     review: overview ? String(toReview) : '',
     week: overview ? `${ahead.filter((d) => d.status !== 'empty').length}/${ahead.length}` : '',
     prompts: overview ? `${overview.pool.ranks + overview.pool.estimates} left` : '',
+    archive: overview ? `${overview.archive.days} days` : '',
     deploy: notLive ? `${notLive} pending` : '',
   };
   const lastLive = [...ahead].reverse().find((d) => d.status === 'live');
@@ -79,7 +81,8 @@ export function App() {
           : section === 'review' ? <Review onCounts={() => reload()} />
             : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} />
               : section === 'prompts' ? <Prompts openPrompt={setEditing} version={version} />
-                : <Deploy overview={overview} reload={reload} />}
+                : section === 'archive' ? <Archive overview={overview} openPrompt={setEditing} />
+                  : <Deploy overview={overview} reload={reload} />}
       </main>
       {editing && <Editor key={editing} promptRef={editing} onClose={closeEditor} onChanged={changed} onOpen={setEditing} />}
     </div>

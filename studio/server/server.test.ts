@@ -72,6 +72,13 @@ describe('Studio edits', () => {
     await expect(studio.savePrompt(ref, {})).rejects.toThrow(/already seen/);
   });
 
+  it('reports the archive, and records nothing while the live site is unreadable', async () => {
+    const o = await studio.overview();
+    expect(o.archive.days).toBeGreaterThanOrEqual(15);
+    expect(o.archive.recorded).toEqual([]);
+    expect(o.archive.error).toMatch(/offline/);
+  });
+
   it('flags a question over the limit and a broken slider', async () => {
     const ref = 'e1';
     const { problems } = await studio.checkDraft(ref, { ...estimates.ESTIMATES[0], question: 'x'.repeat(80), min: 200, max: 100 });

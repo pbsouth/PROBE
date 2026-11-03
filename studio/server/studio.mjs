@@ -6,7 +6,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchLive, formatSchedule, playedRefs, readDays, SCHEDULE_FILE } from '../../scripts/archive.mjs';
+import { fetchLive, formatSchedule, playedRefs, readDays, SCHEDULE_FILE, syncArchive } from '../../scripts/archive.mjs';
 import { addLexiconNames, writePrompt } from '../../scripts/catalog.mjs';
 import { ROOT } from '../../scripts/game.mjs';
 import { addIdeas, readIdeas, stats as ideaStats, updateIdea } from '../../scripts/ideas.mjs';
@@ -103,9 +103,22 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     return ctx.m.daily.candidates().filter((c) => !c.retired && !used.has(c.ref));
   }
 
-  async function overview({ refreshLive = false } = {}) {
+  /**
+   * Record every day that has started and is not archived yet, so the archive
+   * stays complete whether or not anyone deploys. Needs the live site.
+   */
+  async function recordPlayed() {
     const ctx = await load();
-    const liveNow = await liveSchedule(refreshLive);
+    const liveNow = await liveSchedule();
+    const result = syncArchive({ game: ctx.m, live: liveNow, today: ctx.today, schedule: ctx.schedule, days: ctx.days });
+    return { recorded: result.recorded?.map((d) => d.date) ?? [], error: result.error };
+  }
+
+  async function overview({ refreshLive = false } = {}) {
+    if (refreshLive) await liveSchedule(true);
+    const archived = await recordPlayed();
+    const ctx = await load();
+    const liveNow = await liveSchedule();
     const { calendar, scheduler, round } = ctx.m;
     const pool = new Map(ctx.m.daily.candidates().map((c) => [c.ref, c]));
     const day = (date, refs, extra) => ({
@@ -131,6 +144,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       days: [day(ctx.today, today.refs, { status: 'today', source: today.source, locked: true }), ...ahead],
       live: { ok: liveNow.ok, error: liveNow.error, checkedAt: liveNow.checkedAt },
       pool: { ranks, estimates: left.length - ranks, days: Math.floor(Math.min(ranks / round.RANK_PROMPTS, (left.length - ranks) / round.ESTIMATE_PROMPTS)) },
+      archive: { days: ctx.days.length, prompts: playedRefs(ctx.days).size, recorded: archived.recorded, ...(archived.error && { error: archived.error }) },
       ideas: ideaStats(readIdeas()),
     };
   }
