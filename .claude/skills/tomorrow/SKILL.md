@@ -5,7 +5,9 @@ description: Show tomorrow's PROBE puzzle (picking it from the unplayed prompt p
 
 # Tomorrow's puzzle
 
-Each day is seven prompts (three rank prompts, four estimates) written into `src/data/schedule.json`. `npm run tomorrow` picks the next day from prompts that have never been played or retired, so the mix stays healthy and each prompt is used once. The user reviews it the evening before and anything not up to par gets swapped or retired. A date that never gets written falls back to a random draw.
+Each day is seven prompts (three rank prompts, four estimates) written into `src/data/schedule.json`. The schedule is kept 7 days ahead, and every ship puts all of them on the site, so one missed night costs nothing. `npm run tomorrow` picks from prompts never played or retired, so the mix stays healthy and each prompt is used once. A date that never gets written falls back to a random draw. What actually ran each day, random draws included, is recorded in `archive/days.jsonl`.
+
+The user can also do all of this by hand in PROBE Studio (`npm run studio`): drag prompts between days, edit them, and deploy. Studio and these commands write the same files.
 
 ## 1. Show it
 
@@ -34,6 +36,7 @@ npm run tomorrow -- --swap r73                     # replace with an unplayed pr
 npm run tomorrow -- --swap r73 --for r12           # replace with a specific one
 npm run tomorrow -- --retire r73 --why "too obscure"   # never use again; swapped out of every day not yet live
 npm run tomorrow -- --pool sports                  # browse unplayed prompts by theme, or rank / estimate
+npm run tomorrow -- --fill                         # write every missing day through a week ahead
 npm run tomorrow -- --dry ...                      # preview any of the above without writing
 ```
 
@@ -42,14 +45,17 @@ npm run tomorrow -- --dry ...                      # preview any of the above wi
 - **Want something specific** ("a sports one"): use `--pool` to find candidates, offer two or three, then `--swap ... --for ...`. The command reports any mix rule a named swap breaks. Pass that on and let the user decide.
 - **Fix a fact or wording**: edit the entry in `src/data/surveys.ts` or `src/data/estimates.ts` under the same id. If the ref already appears on a date up to today in `schedule.json`, players have seen it. Retire it and write a corrected prompt with a new id instead. Never renumber ids.
 
-The command refuses to change today or earlier: players may already be on it. Tomorrow is live early in timezones ahead of the user's (Eastern); by their afternoon it is morning in Asia and Australia, so an edit restarts any player there who has begun it.
+The command refuses to change today or earlier: players may already be on it. Every player's day starts at midnight New York time (`src/game/schedule.ts`), so tomorrow can be changed freely until then.
 
 ## 3. Ship
 
 The user has approved deploying puzzle changes made through this workflow without asking again (chosen on 21 October 2026). That covers the daily pick and any swap, retire or content fix made here. It covers nothing else.
 
-1. **Guard.** Run `git branch --show-current` and `git status --porcelain`. Ship only from `main` and only when every changed or untracked file is one of `src/data/schedule.json`, `src/data/retired.json`, `src/data/surveys.ts`, `src/data/estimates.ts`, `src/data/lexicon.ts`. Anything else is someone's unfinished work, and building would deploy it. In that case stop: list those files, say the puzzle is written but not live, and ask the user to commit or stash and then say "ship it".
-2. `npm test`, then `npm run build`. If either fails, stop and report the failure.
-3. Commit only the data files you changed, e.g. `git add src/data/schedule.json src/data/retired.json`. Use a message like "Pick the 24 October puzzle" or "Swap r73 out of the 24 October puzzle: too obscure". The commit hook typechecks.
-4. `firebase deploy --only hosting --project probe-ee546`
-5. Say it is live, in one line. Do not push unless asked.
+Run `npm run ship -- --message "<message>"`, with a message like "Pick the 24 October puzzle" or "Swap r73 out of the 24 October puzzle: too obscure". It does every step and stops at the first problem:
+
+1. **Guard.** Ships only from `main`, and only when every changed file is puzzle data (`src/data/schedule.json`, `retired.json`, `surveys.ts`, `estimates.ts`, `lexicon.ts`, `archive/`). Changes under `.claude/` and `studio/` never reach the build, so they do not block it. Anything else is someone's unfinished work.
+2. **Archive.** Reads the live site, records any day that has started, and corrects `schedule.json` for a past day that never went live.
+3. `validate:surveys`, `npm test`, `npm run build`.
+4. Commits only the data files, then deploys, then reads the live site back to confirm the next 7 days are on it.
+
+If it stops at the guard, list the files it names, say the puzzle is written but not live, and ask the user to commit or set them aside and then say "ship it". `npm run ship -- --dry` runs every check without committing or deploying. Say the result in one line. Do not push unless asked.

@@ -1,0 +1,149 @@
+#!/usr/bin/env node
+/**
+ * Put the puzzle data live: one pipeline for the Studio, /tomorrow and the 4pm job.
+ *
+ *   npm run ship                          check, build, commit the data, deploy, verify
+ *   npm run ship -- --dry                 everything up to and including the build, nothing written
+ *   npm run ship -- --preview <channel>   deploy to a Firebase preview channel instead of the live site
+ *   npm run ship -- --message "..."       the commit message for the data
+ *
+ * Steps: guard the working tree, bring the archive up to date (which corrects
+ * past days that never went live), validate, test, build, commit the data
+ * files, deploy, then read the live bundle back to confirm the next days are on it.
+ */
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { appendDeploy, fetchLive, SCHEDULE_FILE, syncArchive } from './archive.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const PROJECT = 'probe-ee546';
+/** The only files a ship commits. */
+export const DATA_FILES = ['src/data/schedule.json', 'src/data/retired.json', 'src/data/surveys.ts', 'src/data/estimates.ts', 'src/data/lexicon.ts'];
+const DATA_DIRS = ['archive/'];
+/** Tooling that never reaches the game build, so it may be mid-edit during a ship. */
+const IGNORED_DIRS = ['.claude/', 'studio/'];
+export const HORIZON = 7;
+
+/** Paths from `git status --porcelain` that would make a ship unsafe. */
+export function blockingChanges(porcelain) {
+  return porcelain.split('\n').filter(Boolean).map((line) => line.slice(3).split(' -> ').at(-1).replace(/^"|"$/g, ''))
+    .filter((path) => !DATA_FILES.includes(path) && !DATA_DIRS.some((d) => path.startsWith(d)) && !IGNORED_DIRS.some((d) => path.startsWith(d)));
+}
+
+function option(name) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i === -1 ? undefined : process.argv[i + 1];
+}
+
+const step = (text) => console.log(`\n== ${text}`);
+
+function run(command, args, { capture = false } = {}) {
+  const result = spawnSync(command, args, { cwd: ROOT, stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', encoding: 'utf8' });
+  if (result.error) throw new Error(`${command} could not start: ${result.error.message}`);
+  if (capture && result.status !== 0) process.stderr.write(result.stderr ?? '');
+  return { ok: result.status === 0, out: (result.stdout ?? '').trim() };
+}
+
+function must(command, args, what) {
+  if (!run(command, args).ok) throw new Error(`${what} failed. Nothing was deployed.`);
+}
+
+const git = (...args) => run('git', args, { capture: true }).out;
+
+async function main() {
+  const dry = process.argv.includes('--dry');
+  const preview = option('preview');
+  const message = option('message');
+
+  step('Checking the working tree');
+  const branch = git('branch', '--show-current');
+  if (!preview && !dry && branch !== 'main') throw new Error(`On branch ${branch}. The live site ships only from main.`);
+  const blocking = blockingChanges(git('status', '--porcelain'));
+  if (blocking.length) {
+    throw new Error(`Uncommitted changes outside the puzzle data would go out with this build:\n${blocking.map((p) => `  ${p}`).join('\n')}\nCommit or set them aside, then ship again.`);
+  }
+  console.log(`On ${branch}, nothing unexpected changed.`);
+
+  step('Reading the live site and updating the archive');
+  const { openGame } = await import('./game.mjs');
+  const game = await openGame();
+  let today;
+  let future;
+  try {
+    const loaded = await game.load();
+    today = loaded.calendar.dateKey(new Date());
+    const live = await fetchLive();
+    const sync = syncArchive({ game: loaded, live, today, schedule: JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8')), dry });
+    if (sync.error) console.log(`Skipped: ${sync.error}`);
+    for (const d of sync.recorded) console.log(`${dry ? 'Would record' : 'Recorded'} ${d.date}, day ${d.day} (${d.source})`);
+    for (const c of sync.corrected) console.log(`${dry ? 'Would correct' : 'Corrected'} ${c.date}: it ${c.now ? 'went live with a different lineup' : 'never went live, so it ran a random draw'}`);
+    if (!sync.error && !sync.recorded.length && !sync.corrected.length) console.log('Archive already up to date.');
+    const schedule = sync.schedule ?? JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8'));
+    future = Array.from({ length: HORIZON }, (_, i) => loaded.calendar.addDays(today, i + 1));
+    const missing = future.filter((d) => !schedule[d]);
+    console.log(missing.length ? `Warning: ${missing.length} of the next ${HORIZON} days are not written (${missing.join(', ')}). They would run a random draw.` : `All ${HORIZON} days ahead are written.`);
+    future = future.filter((d) => schedule[d]).map((d) => ({ date: d, refs: schedule[d] }));
+  } finally {
+    await game.close();
+  }
+
+  step('Validating rank answers');
+  must('npm', ['run', '--silent', 'validate:surveys'], 'Validation');
+  step('Running the tests');
+  must('npm', ['test', '--silent'], 'The tests');
+  step('Building the site');
+  must('npm', ['run', '--silent', 'build'], 'The build');
+
+  if (dry) {
+    step('Dry run finished: checks pass and the build is ready. Nothing was committed or deployed.');
+    return;
+  }
+
+  step('Committing the puzzle data');
+  run('git', ['add', '--', ...DATA_FILES, ...DATA_DIRS], { capture: true });
+  if (run('git', ['diff', '--cached', '--quiet'], { capture: true }).ok) {
+    console.log('No data changes to commit.');
+  } else {
+    must('git', ['commit', '-q', '-m', message ?? 'Update the puzzle schedule'], 'The commit');
+    console.log(git('log', '-1', '--format=%h %s'));
+  }
+  const commit = git('rev-parse', '--short', 'HEAD');
+
+  step(preview ? `Deploying to the preview channel "${preview}"` : 'Deploying to probedaily.com');
+  const firebase = process.env.FIREBASE_BIN ?? 'firebase';
+  const deployArgs = preview
+    ? ['hosting:channel:deploy', preview, '--expires', '1d', '--project', PROJECT]
+    : ['deploy', '--only', 'hosting', '--project', PROJECT];
+  const deployed = spawnSync(firebase, deployArgs, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  process.stdout.write(deployed.stdout ?? '');
+  process.stderr.write(deployed.stderr ?? '');
+  if (deployed.error) throw new Error(`firebase could not start: ${deployed.error.message}`);
+  if (deployed.status !== 0) throw new Error('The deploy failed. The data is committed but not live.');
+  const site = preview ? (deployed.stdout.match(/https:\/\/[\w-]+--[\w-]+\.web\.app/)?.[0] ?? null) : 'https://probedaily.com';
+
+  step('Confirming the days ahead are live');
+  let missing = future.map((d) => d.date);
+  if (site) {
+    for (let attempt = 0; attempt < 5 && missing.length; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 3000));
+      const live = await fetchLive(site);
+      missing = future.filter((d) => (live.dates[d.date] ?? []).join(' ') !== d.refs.join(' ')).map((d) => d.date);
+    }
+  }
+  appendDeploy({ at: new Date().toISOString(), commit, channel: preview ?? 'live', site, dates: future.map((d) => d.date), unconfirmed: missing });
+  if (!preview) {
+    run('git', ['add', '--', 'archive/deploys.jsonl'], { capture: true });
+    run('git', ['commit', '-q', '-m', `Record the ${today} deploy`], { capture: true });
+  }
+  if (!site) console.log('Deployed, but the preview address was not in the output, so nothing could be confirmed.');
+  else if (missing.length) console.log(`Deployed, but ${site} does not show ${missing.join(', ')} yet. Check again in a minute.`);
+  else console.log(`Live at ${site}: ${future.length ? `${future[0].date} to ${future.at(-1).date}` : 'no days ahead are written'}.`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`\nStopped: ${error.message}`);
+    process.exitCode = 1;
+  });
+}

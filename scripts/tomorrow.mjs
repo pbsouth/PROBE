@@ -11,14 +11,18 @@
  *                                              never use r73 again, and swap it out of every day not yet live
  *   npm run tomorrow -- --pool [sports|rank|estimate]
  *                                              list the unplayed prompts still in rotation
+ *   npm run tomorrow -- --fill                 write every missing day from tomorrow through a week ahead
  *
  * Writes src/data/schedule.json and src/data/retired.json. Days up to today
- * never change: players may already have them. Shipping the change (test,
- * build, commit, deploy) is left to the caller.
+ * never change: players may already have them. A prompt counts as played once
+ * it is on any written day or in the archive (random-draw days included).
+ * Shipping the change is left to `npm run ship`.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { playedRefs } from './archive.mjs';
 import { formatSchedule } from './schedule.mjs';
+import { HORIZON } from './ship.mjs';
 
 const SCHEDULE_FILE = fileURLToPath(new URL('../src/data/schedule.json', import.meta.url));
 const RETIRED_FILE = fileURLToPath(new URL('../src/data/retired.json', import.meta.url));
@@ -55,18 +59,32 @@ async function main() {
     const swap = required('swap');
     const retire = required('retire');
     const pool = option('pool');
+    const fill = process.argv.includes('--fill');
 
     const schedule = JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8'));
     const retiredWhy = JSON.parse(readFileSync(RETIRED_FILE, 'utf8'));
     let candidates = daily.candidates();
     const changed = [];
-    const used = () => new Set(Object.values(schedule).flat());
+    const archived = playedRefs();
+    const used = () => new Set([...Object.values(schedule).flat(), ...archived]);
     const unplayed = () => candidates.filter((c) => !c.retired && !used().has(c.ref));
+    // The scheduler only knows written days, so prompts already used on a random-draw day go in as out of rotation.
+    const picking = () => candidates.map((c) => (archived.has(c.ref) && !c.retired ? { ...c, retired: true } : c));
     const runway = () => {
       const left = unplayed();
       const ranks = left.filter((c) => c.kind === 'rank').length;
       return { ranks, estimates: left.length - ranks, days: Math.floor(Math.min(ranks / round.RANK_PROMPTS, (left.length - ranks) / round.ESTIMATE_PROMPTS)) };
     };
+
+    if (fill) {
+      for (let i = 1; i <= HORIZON; i++) {
+        const day = calendar.addDays(today, i);
+        if (schedule[day]) continue;
+        const added = scheduler.extendSchedule({ schedule, pool: picking(), days: 1, from: day, horizon: Math.max(1, runway().days) });
+        Object.assign(schedule, added);
+        changed.push(`${day}: picked ${added[day].join(' ')}`);
+      }
+    }
 
     let status = 'written';
     if (!schedule[date]) {
@@ -74,7 +92,7 @@ async function main() {
         status = 'not written, so a random draw';
       } else {
         // Paced over everything left, so one day does not spend the scarcest prompts.
-        const added = scheduler.extendSchedule({ schedule, pool: candidates, days: 1, from: date, horizon: Math.max(1, runway().days) });
+        const added = scheduler.extendSchedule({ schedule, pool: picking(), days: 1, from: date, horizon: Math.max(1, runway().days) });
         Object.assign(schedule, added);
         status = dry ? 'picked just now, dry run so not written' : 'picked just now';
         changed.push(`${date}: picked ${added[date].join(' ')}`);
@@ -89,7 +107,7 @@ async function main() {
       changed.push(`retired ${retire}${why ? ` (${why})` : ''}`);
       for (const d of Object.keys(schedule).filter((d) => d > today && schedule[d].includes(retire))) {
         const before = schedule[d];
-        const { refs, problems } = scheduler.swapPrompt({ schedule, pool: candidates, date: d, out: retire });
+        const { refs, problems } = scheduler.swapPrompt({ schedule, pool: picking(), date: d, out: retire });
         schedule[d] = refs;
         changed.push(`${d}: swapped ${retire} for ${refs.find((r) => !before.includes(r))}${note(problems)}`);
       }
@@ -99,7 +117,7 @@ async function main() {
       if (date <= today) throw new Error(`${date} is already live (today is ${today}); only later days can change`);
       const replacement = required('for');
       const before = schedule[date];
-      const { refs, problems } = scheduler.swapPrompt({ schedule, pool: candidates, date, out: swap, ...(replacement && { replacement }) });
+      const { refs, problems } = scheduler.swapPrompt({ schedule, pool: picking(), date, out: swap, ...(replacement && { replacement }) });
       schedule[date] = refs;
       changed.push(`${date}: swapped ${swap} for ${refs.find((r) => !before.includes(r))}${note(problems)}`);
     }

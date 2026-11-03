@@ -4,15 +4,15 @@
  *
  *   node .claude/skills/ideas/prepare.mjs existing <file>
  *       write every prompt in the game, one per line, for idea writers to avoid
- *   node .claude/skills/ideas/prepare.mjs docs <ideasDir> <outDir> [pileDir]
+ *   node .claude/skills/ideas/prepare.mjs add <ideasDir> [--dry]
  *       check <ideasDir>/<lens>.json, drop malformed ideas and near-repeats of the
- *       game's prompts or the pile, and write one document per idea plus index.json
- *
- * Nothing here touches the project or the pile itself.
+ *       game's prompts or the pile, and append the rest to archive/ideas.jsonl
+ *       (the pile PROBE Studio reviews)
  */
-import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { addIdeas, readIdeas } from '../../../scripts/ideas.mjs';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const THEMES = ['geography', 'space', 'science', 'nature', 'body', 'history', 'culture', 'sports', 'everyday', 'records'];
@@ -61,49 +61,34 @@ function problem(idea) {
   return `unknown kind ${idea.kind}`;
 }
 
-function loadPile(dir) {
-  const found = [];
-  for (const entry of readdirSync(dir)) {
-    const path = join(dir, entry);
-    if (statSync(path).isDirectory()) found.push(...loadPile(path));
-    else if (entry.endsWith('.json')) found.push(JSON.parse(readFileSync(path, 'utf8')));
-  }
-  return found;
-}
-
-async function docs(ideasDir, outDir, pileDir) {
+async function add(ideasDir, dry) {
   const seen = (await gamePrompts()).map(shape);
-  if (pileDir) seen.push(...loadPile(pileDir).filter((d) => d.q).map(shape));
-  mkdirSync(outDir, { recursive: true });
-  const stamp = Date.now();
-  const index = [];
-  const dropped = {};
+  seen.push(...readIdeas().filter((d) => d.q).map(shape));
+  const ready = [];
+  const dropped = [];
   for (const file of readdirSync(ideasDir).filter((f) => f.endsWith('.json')).sort()) {
     const lens = file.slice(0, -5);
     let kept = 0;
-    JSON.parse(readFileSync(join(ideasDir, file), 'utf8')).forEach((idea, n) => {
+    for (const idea of JSON.parse(readFileSync(join(ideasDir, file), 'utf8'))) {
       const wrong = problem(idea);
       const near = wrong ? null : seen.find((s) => closeTo(shape(idea), s));
       if (wrong || near) {
-        dropped[wrong ?? `close to: ${near.q}`] = `${lens}: ${idea.q}`;
-        return;
+        dropped.push(`${lens}: ${idea.q}  (${wrong ?? `close to: ${near.q}`})`);
+        continue;
       }
       seen.push(shape(idea));
-      const docId = `${stamp.toString(36)}-${lens}-${n}`;
-      const path = join(outDir, `${docId}.json`);
       const { kind, q, five, answer, hook, theme, difficulty, shaky, source } = idea;
-      writeFileSync(path, JSON.stringify({
-        kind, q, hook: hook ?? '', theme, difficulty: difficulty ?? '', lens, status: 'new', ts: stamp,
+      ready.push({
+        kind, q, hook: hook ?? '', theme, difficulty: difficulty ?? '', lens,
         ...(five && { five }), ...(answer && { answer }), ...(shaky && { shaky: true }), ...(source && { source }),
-      }));
-      index.push({ doc_id: docId, file_path: path });
+      });
       kept += 1;
-    });
+    }
     console.log(`${lens}: ${kept}`);
   }
-  writeFileSync(join(outDir, 'index.json'), JSON.stringify(index));
-  console.log(`\n${index.length} ready, ${Object.keys(dropped).length} dropped`);
-  for (const [why, what] of Object.entries(dropped)) console.log(`  ${what}  (${why})`);
+  if (!dry) addIdeas(ready);
+  console.log(`\n${ready.length} ${dry ? 'would be added' : 'added to archive/ideas.jsonl'}, ${dropped.length} dropped`);
+  for (const line of dropped) console.log(`  ${line}`);
 }
 
 const [mode, ...args] = process.argv.slice(2);
@@ -111,9 +96,9 @@ if (mode === 'existing' && args[0]) {
   const lines = (await gamePrompts()).map((p) => `${p.ref} [${p.theme}] ${p.q}: ${p.five?.join(', ') ?? p.answer}`);
   writeFileSync(args[0], `${lines.join('\n')}\n`);
   console.log(`${lines.length} prompts written`);
-} else if (mode === 'docs' && args[1]) {
-  await docs(...args);
+} else if (mode === 'add' && args[0]) {
+  await add(args[0], args.includes('--dry'));
 } else {
-  console.error('usage: prepare.mjs existing <file> | docs <ideasDir> <outDir> [pileDir]');
+  console.error('usage: prepare.mjs existing <file> | add <ideasDir> [--dry]');
   process.exitCode = 1;
 }
