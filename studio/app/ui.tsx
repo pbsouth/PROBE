@@ -1,0 +1,125 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { answerText, type Summary } from './api';
+
+export function KindBadge({ kind }: { kind: string }) {
+  const label = kind === 'rank' ? 'Rank' : kind === 'estimate' ? 'Estimate' : 'Your idea';
+  return <span className={`badge ${kind}`}>{label}</span>;
+}
+
+const STATUS: Record<string, [string, string]> = {
+  live: ['good', 'Live'],
+  changed: ['warn', 'Not deployed'],
+  empty: ['bad', 'Empty'],
+  today: ['accent', 'Today'],
+  played: ['', 'Played'],
+  scheduled: ['accent', 'Scheduled'],
+  unplayed: ['good', 'Unplayed'],
+  retired: ['bad', 'Retired'],
+  written: ['', 'Written'],
+  'random draw': ['warn', 'Random draw'],
+};
+
+export function StatusBadge({ status }: { status: string }) {
+  const [tone, label] = STATUS[status] ?? ['', status];
+  return <span className={`badge ${tone}`}>{label}</span>;
+}
+
+export function PromptCard({ prompt, onOpen, dragProps, className = '' }: {
+  prompt: Summary;
+  onOpen?: () => void;
+  dragProps?: Record<string, unknown>;
+  className?: string;
+}) {
+  if (prompt.missing) return <div className="card"><span className="ref">{prompt.ref}</span> missing from the catalog</div>;
+  return (
+    <div
+      className={`card ${className}`}
+      onClick={onOpen}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen?.(); }}
+      {...dragProps}
+    >
+      <div className="meta">
+        <KindBadge kind={prompt.kind} />
+        <span>{prompt.theme}</span>
+        <span>{prompt.difficulty}</span>
+        {prompt.retired && <StatusBadge status="retired" />}
+      </div>
+      <div className="card-q">{prompt.question}</div>
+      <div className="card-a" title={answerText(prompt)}>{answerText(prompt)}</div>
+    </div>
+  );
+}
+
+/* Toasts */
+type Toast = { text: string; tone?: 'bad'; action?: { label: string; run: () => void } };
+const ToastContext = createContext<(t: Toast) => void>(() => {});
+export const useToast = () => useContext(ToastContext);
+
+export function ToastHost({ children }: { children: ReactNode }) {
+  const [toast, setToast] = useState<Toast | null>(null);
+  const timer = useRef<number>();
+  const show = useCallback((t: Toast) => {
+    setToast(t);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setToast(null), t.tone === 'bad' ? 7000 : 4000);
+  }, []);
+  return (
+    <ToastContext.Provider value={show}>
+      {children}
+      {toast && (
+        <div className={`toast ${toast.tone ?? ''}`} role="status">
+          <span>{toast.text}</span>
+          {toast.action && <button type="button" onClick={() => { toast.action!.run(); setToast(null); }}>{toast.action.label}</button>}
+        </div>
+      )}
+    </ToastContext.Provider>
+  );
+}
+
+/* Dialogs: Electron has no window.prompt, so the app asks with its own. */
+type Ask = { title: string; body?: string; input?: string; confirm: string; danger?: boolean };
+const AskContext = createContext<(a: Ask) => Promise<string | null>>(async () => null);
+export const useAsk = () => useContext(AskContext);
+
+export function AskHost({ children }: { children: ReactNode }) {
+  const [ask, setAsk] = useState<(Ask & { resolve: (v: string | null) => void }) | null>(null);
+  const [value, setValue] = useState('');
+  const open = useCallback((a: Ask) => new Promise<string | null>((resolve) => { setValue(''); setAsk({ ...a, resolve }); }), []);
+  const close = (v: string | null) => { ask?.resolve(v); setAsk(null); };
+  useEffect(() => {
+    if (!ask) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  return (
+    <AskContext.Provider value={open}>
+      {children}
+      {ask && (
+        <>
+          <div className="scrim dialog-scrim" onClick={() => close(null)} />
+          <form
+            className="dialog panel"
+            role="dialog"
+            aria-modal="true"
+            onSubmit={(e) => { e.preventDefault(); if (ask.input === undefined || value.trim()) close(ask.input === undefined ? 'yes' : value.trim()); }}
+          >
+            <h3>{ask.title}</h3>
+            {ask.body && <div className="muted" style={{ whiteSpace: 'pre-line' }}>{ask.body}</div>}
+            {ask.input !== undefined && (
+              <input className="input" autoFocus placeholder={ask.input} value={value} onChange={(e) => setValue(e.target.value)} />
+            )}
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <button type="button" className="btn ghost" onClick={() => close(null)}>Cancel</button>
+              <button type="submit" className={`btn ${ask.danger ? 'danger' : 'primary'}`} autoFocus={ask.input === undefined} disabled={ask.input !== undefined && !value.trim()}>
+                {ask.confirm}
+              </button>
+            </div>
+          </form>
+        </>
+      )}
+    </AskContext.Provider>
+  );
+}

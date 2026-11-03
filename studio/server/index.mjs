@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+/**
+ * PROBE Studio's local server: the JSON API over studio.mjs, the app's UI, and
+ * deploy jobs. It listens on 127.0.0.1 only and answers the API only with the
+ * token printed at start, because it can edit the repo and deploy the site.
+ *
+ *   node studio/server/index.mjs          random port and token; prints STUDIO_READY <url>
+ *   node studio/server/index.mjs --port 5180 --token dev   a fixed port and token, for the Browser pane
+ */
+import { spawn } from 'node:child_process';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { openGame, ROOT } from '../../scripts/game.mjs';
+import { createStudio, StudioError } from './studio.mjs';
+
+const APP_ROOT = fileURLToPath(new URL('../app', import.meta.url));
+const MAX_BODY = 1_000_000;
+
+/** Deploy runs, kept in memory while the app is open. */
+function createJobs() {
+  const jobs = new Map();
+  let running = null;
+  return {
+    start(args) {
+      if (running && !running.done) throw new StudioError('A deploy is already running.', 409);
+      const id = randomBytes(6).toString('hex');
+      const job = { id, args, lines: [], done: false, ok: null, startedAt: new Date().toISOString() };
+      const child = spawn(process.execPath, ['scripts/ship.mjs', ...args], { cwd: ROOT, env: process.env });
+      const take = (chunk) => job.lines.push(...String(chunk).split('\n').filter((l, i, a) => l || i < a.length - 1));
+      child.stdout.on('data', take);
+      child.stderr.on('data', take);
+      child.on('error', (error) => { job.lines.push(`Could not start: ${error.message}`); job.done = true; job.ok = false; });
+      child.on('close', (code) => { job.done = true; job.ok = code === 0; });
+      jobs.set(id, job);
+      running = job;
+      return job;
+    },
+    get: (id) => jobs.get(id),
+  };
+}
+
+export function createHandler({ studio, jobs, token, port }) {
+  const hosts = () => new Set([`127.0.0.1:${port()}`, `localhost:${port()}`]);
+  const sameToken = (given) => {
+    const a = Buffer.from(String(given ?? ''));
+    const b = Buffer.from(token);
+    return a.length === b.length && timingSafeEqual(a, b);
+  };
+
+  async function body(req) {
+    let size = 0;
+    const chunks = [];
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > MAX_BODY) throw new StudioError('Request too large.', 413);
+      chunks.push(chunk);
+    }
+    if (!chunks.length) return {};
+    try {
+      return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      throw new StudioError('Request body is not JSON.');
+    }
+  }
+
+  const routes = [
+    ['GET', /^\/api\/overview$/, (_, q) => studio.overview({ refreshLive: q.get('refresh') === '1' })],
+    ['GET', /^\/api\/pool$/, () => studio.poolList()],
+    ['GET', /^\/api\/prompts$/, () => studio.prompts()],
+    ['GET', /^\/api\/history$/, () => studio.history()],
+    ['GET', /^\/api\/prompts\/([re]\d+)$/, (m) => studio.prompt(m[1])],
+    ['POST', /^\/api\/prompts\/([re]\d+)\/check$/, (m, _, b) => studio.checkDraft(m[1], b.prompt ?? {})],
+    ['PUT', /^\/api\/prompts\/([re]\d+)$/, (m, _, b) => studio.savePrompt(m[1], b.prompt ?? {}, { addNames: b.addNames === true })],
+    ['POST', /^\/api\/prompts\/([re]\d+)\/retire$/, (m, _, b) => studio.retire(m[1], b.why)],
+    ['POST', /^\/api\/prompts\/([re]\d+)\/rewrite$/, (m, _, b) => studio.rewrite(m[1], b.why)],
+    ['PUT', /^\/api\/days$/, (_, __, b) => studio.saveDays(b.changes)],
+    ['POST', /^\/api\/fill$/, () => studio.fill()],
+    ['POST', /^\/api\/lexicon$/, (_, __, b) => studio.addNames(b.category, b.names ?? [])],
+    ['GET', /^\/api\/ideas$/, (_, q) => studio.ideas(q.get('status'))],
+    ['POST', /^\/api\/ideas$/, (_, __, b) => studio.addIdea(b.q)],
+    ['PATCH', /^\/api\/ideas\/([\w.~:@+-]+)$/, (m, _, b) => studio.decide(m[1], b)],
+    ['POST', /^\/api\/deploy$/, (_, __, b) => {
+      const args = b.dry ? ['--dry'] : b.preview ? ['--preview', 'studio-test'] : [];
+      if (b.message) args.push('--message', String(b.message).slice(0, 200));
+      return jobs.start(args);
+    }],
+    ['GET', /^\/api\/jobs\/(\w+)$/, (m) => jobs.get(m[1]) ?? Promise.reject(new StudioError('No such job.', 404))],
+  ];
+
+  return async function api(req, res) {
+    const send = (status, data) => {
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.end(JSON.stringify(data));
+    };
+    if (!hosts().has(req.headers.host)) return send(403, { error: 'Unknown host.' });
+    if (req.headers.origin && !hosts().has(req.headers.origin.replace(/^https?:\/\//, ''))) return send(403, { error: 'Cross-site request refused.' });
+    if (!sameToken(req.headers['x-studio-token'])) return send(401, { error: 'Missing or wrong Studio token. Reopen the app.' });
+    const url = new URL(req.url, 'http://studio');
+    for (const [method, pattern, handle] of routes) {
+      const match = url.pathname.match(pattern);
+      if (!match || req.method !== method) continue;
+      try {
+        return send(200, await handle(match, url.searchParams, ['POST', 'PUT', 'PATCH'].includes(method) ? await body(req) : {}));
+      } catch (error) {
+        const status = error instanceof StudioError ? error.status : 500;
+        if (status === 500) console.error(error);
+        return send(status, { error: error.message });
+      }
+    }
+    return send(404, { error: 'No such endpoint.' });
+  };
+}
+
+const flag = (name) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i === -1 ? undefined : process.argv[i + 1];
+};
+
+async function main() {
+  const token = flag('token') ?? randomBytes(24).toString('hex');
+  const game = await openGame();
+  const studio = createStudio({ game });
+  const jobs = createJobs();
+  let port = Number(flag('port') ?? 0);
+  const api = createHandler({ studio, jobs, token, port: () => port });
+
+  const server = createServer();
+  const { createServer: createVite } = await import('vite');
+  const react = (await import('@vitejs/plugin-react')).default;
+  const ui = await createVite({
+    root: APP_ROOT,
+    configFile: false,
+    plugins: [react()],
+    logLevel: 'warn',
+    appType: 'spa',
+    cacheDir: `${ROOT}/node_modules/.vite-studio`,
+    server: { middlewareMode: true, hmr: { server }, fs: { allow: [ROOT] } },
+  });
+  server.on('request', (req, res) => {
+    if (req.url.startsWith('/api/')) return api(req, res);
+    if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(req.headers.host)) {
+      res.writeHead(403).end();
+      return;
+    }
+    ui.middlewares(req, res);
+  });
+  server.listen(port, '127.0.0.1', () => {
+    port = server.address().port;
+    console.log(`STUDIO_READY http://127.0.0.1:${port}/?t=${token}`);
+  });
+  const stop = async () => {
+    server.close();
+    await Promise.allSettled([ui.close(), game.close()]);
+    process.exit(0);
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) main();

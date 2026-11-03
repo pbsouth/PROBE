@@ -13,7 +13,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts', 'studio/server/**/*.test.ts'],
     environment: 'node',
     // A fixed zone with known daylight-saving dates, so schedule tests mean the same everywhere.
     env: { TZ: 'America/New_York' },

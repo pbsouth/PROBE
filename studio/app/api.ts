@@ -1,0 +1,163 @@
+/** The Studio server's API, typed. The token arrives once in the URL and lives for the window. */
+
+const token = (() => {
+  const fromUrl = new URLSearchParams(location.search).get('t');
+  if (fromUrl) {
+    sessionStorage.setItem('studio-token', fromUrl);
+    history.replaceState(null, '', location.pathname);
+    return fromUrl;
+  }
+  return sessionStorage.getItem('studio-token') ?? '';
+})();
+
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: { 'x-studio-token': token, ...(body !== undefined && { 'content-type': 'application/json' }) },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+  const data = await res.json().catch(() => ({ error: res.statusText }));
+  if (!res.ok) throw new Error(data.error ?? res.statusText);
+  return data as T;
+}
+
+export type Kind = 'rank' | 'estimate';
+export type Theme = 'geography' | 'space' | 'science' | 'nature' | 'body' | 'history' | 'culture' | 'sports' | 'everyday' | 'records';
+export type Difficulty = 'easy' | 'medium' | 'hard';
+export const THEMES: Theme[] = ['geography', 'space', 'science', 'nature', 'body', 'history', 'culture', 'sports', 'everyday', 'records'];
+export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
+
+export interface Summary {
+  ref: string;
+  kind: Kind;
+  theme: Theme;
+  difficulty: Difficulty;
+  question: string;
+  qualifier?: string;
+  answer: string[] | string;
+  retired?: string | true;
+  missing?: true;
+}
+
+export type DayStatus = 'today' | 'live' | 'changed' | 'empty';
+
+export interface Day {
+  date: string;
+  day: number;
+  refs: string[];
+  prompts: Summary[];
+  problems: string[];
+  status: DayStatus;
+  source?: string;
+  locked: boolean;
+}
+
+export interface IdeaCounts {
+  [status: string]: { rank: number; estimate: number; raw: number };
+}
+
+export interface Overview {
+  today: string;
+  horizon: number;
+  days: Day[];
+  live: { ok: boolean; error?: string; checkedAt?: string };
+  pool: { ranks: number; estimates: number; days: number };
+  ideas: IdeaCounts;
+}
+
+export type IdeaStatus = 'new' | 'keep' | 'nope' | 'promoted';
+
+export interface Idea {
+  id: string;
+  kind: Kind | 'raw';
+  q: string;
+  five?: string[];
+  answer?: string;
+  hook?: string;
+  theme?: string;
+  difficulty?: string;
+  lens?: string;
+  status: IdeaStatus;
+  note?: string;
+  shaky?: boolean;
+  source?: string;
+  ref?: string;
+  reason?: string;
+}
+
+export interface Use {
+  date: string;
+  as: 'played' | 'today' | 'scheduled';
+}
+
+export interface PromptRow extends Summary {
+  status: 'retired' | 'today' | 'scheduled' | 'played' | 'unplayed';
+  uses: Use[];
+}
+
+export interface Item {
+  name: string;
+  aliases: string[];
+  value?: string;
+  noise?: string[];
+  alike?: string[];
+}
+
+export interface Prompt {
+  id: number;
+  question: string;
+  qualifier?: string;
+  unit?: string;
+  theme: Theme;
+  difficulty: Difficulty;
+  source?: string;
+  asOf?: string;
+  category?: string;
+  noise?: string[];
+  items?: Item[];
+  answer?: number;
+  decimals?: number;
+  min?: number;
+  max?: number;
+}
+
+export interface Checks {
+  problems: string[];
+  missingNames: string[];
+}
+
+export interface PromptDetail extends Checks {
+  ref: string;
+  kind: Kind;
+  prompt: Prompt;
+  retired?: string;
+  locked: string | null;
+  uses: Use[];
+  options: { categories: string[] };
+}
+
+export interface ArchivedDay {
+  date: string;
+  day: number;
+  source: 'written' | 'random draw';
+  refs: string[];
+  prompts: { ref: string; kind: Kind; question: string; five?: { name: string }[]; answer?: number; unit?: string }[];
+}
+
+export interface Job {
+  id: string;
+  args: string[];
+  lines: string[];
+  done: boolean;
+  ok: boolean | null;
+}
+
+const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+const longDay = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+
+/** "Wed, Nov 4" for a YYYY-MM-DD key, read as a calendar date. */
+export const shortDate = (key: string) => weekday.format(new Date(`${key}T12:00:00Z`));
+export const fullDate = (key: string) => longDay.format(new Date(`${key}T12:00:00Z`));
+
+export const answerText = (s: { kind: Kind | 'raw'; answer?: string[] | string; five?: string[] }) =>
+  Array.isArray(s.answer) ? s.answer.join(', ') : s.five ? s.five.join(', ') : (s.answer ?? '');
