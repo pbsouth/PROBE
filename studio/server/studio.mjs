@@ -84,7 +84,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     return use;
   }
 
-  function todayLineup(ctx, liveNow) {
+  /** What players are getting today: the live lineup, or the seeded random draw when none is live. */
+  function liveToday(ctx, liveNow) {
     if (liveNow.dates[ctx.today]) return { refs: liveNow.dates[ctx.today], source: 'written' };
     const archived = ctx.days.find((d) => d.date === ctx.today);
     if (archived) return { refs: archived.refs, source: archived.source };
@@ -95,6 +96,14 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       ctx.m.estimates.ESTIMATES.filter((e) => !retiredSet.has(`e${e.id}`)),
     );
     return { refs: draw.map(refOf), source: liveNow.ok ? 'random draw' : 'unknown' };
+  }
+
+  /** Today as the Studio holds it: an edit saved here wins over what is live. */
+  function todayLineup(ctx, liveNow) {
+    const live = liveToday(ctx, liveNow);
+    const saved = ctx.schedule[ctx.today];
+    if (!saved || saved.join(' ') === live.refs.join(' ')) return { ...live, changed: false };
+    return { refs: saved, source: 'written', changed: true, live: live.refs };
   }
 
   /** Every prompt as the scheduler should see it: played or unapproved ones go in as out of rotation. */
@@ -151,7 +160,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     return {
       today: ctx.today,
       horizon: HORIZON,
-      days: [day(ctx.today, today.refs, { status: 'today', source: today.source, locked: true }), ...ahead],
+      days: [day(ctx.today, today.refs, { status: today.changed ? 'changed' : 'today', source: today.source, today: true, locked: false }), ...ahead],
       live: { ok: liveNow.ok, error: liveNow.error, checkedAt: liveNow.checkedAt },
       pool: { ranks, estimates: left.length - ranks, days: Math.floor(Math.min(ranks / round.RANK_PROMPTS, (left.length - ranks) / round.ESTIMATE_PROMPTS)) },
       review: { prompts: pending },
@@ -267,7 +276,6 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
 
   function lockedReason(ctx, ref, todayRefs) {
     if (ctx.days.some((d) => d.date < ctx.today && d.refs.includes(ref))) return 'Players have already seen this prompt, so it cannot change. Retire it and rewrite it as a new prompt instead.';
-    if (todayRefs.includes(ref)) return "This prompt is in today's puzzle, which players are on now.";
     return null;
   }
 
@@ -328,7 +336,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const pool = candidates(ctx).map((c) => (c.ref === ref ? { ...c, retired: true } : c));
     const swapped = [];
     const schedule = { ...ctx.schedule };
-    for (const date of Object.keys(schedule).filter((d) => d > ctx.today && schedule[d].includes(ref))) {
+    for (const date of Object.keys(schedule).filter((d) => d >= ctx.today && schedule[d].includes(ref))) {
       const { refs } = ctx.m.scheduler.swapPrompt({ schedule, pool, date, out: ref });
       schedule[date] = refs;
       swapped.push({ date, in: refs.find((r) => !ctx.schedule[date].includes(r)) });
@@ -350,28 +358,38 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     return { ref: `${spec.kind === 'rank' ? 'r' : 'e'}${id}` };
   }
 
-  /** Rewrite whole future days at once, so a swap across two days lands together. */
+  /**
+   * Rewrite whole days at once, so a swap across two days lands together. Today
+   * can change too; past days cannot. Only prompts being added to a day must be
+   * approved, unplayed and in rotation, so a day that already holds others (a
+   * random draw, say) can still be rearranged.
+   */
   async function saveDays(changes) {
     const ctx = await load();
+    const liveNow = await liveSchedule();
     const pool = new Map(ctx.m.daily.candidates().map((c) => [c.ref, c]));
     const played = playedRefs(ctx.days);
     const next = { ...ctx.schedule };
     for (const [date, refs] of Object.entries(changes ?? {})) {
       if (!ctx.m.calendar.isDateKey(date)) throw new StudioError(`${date} is not a date.`);
-      if (date <= ctx.today) throw new StudioError(`${date} has already started, so it cannot change.`, 409);
+      if (date < ctx.today) throw new StudioError(`${date} has passed, so it cannot change.`, 409);
       if (!Array.isArray(refs) || refs.length !== 7) throw new StudioError(`${date} needs exactly seven prompts.`);
       const kinds = refs.map((r) => pool.get(r)?.kind);
       if (kinds.includes(undefined)) throw new StudioError(`${date} names a prompt that does not exist.`);
       if (kinds.filter((k) => k === 'rank').length !== 3) throw new StudioError(`${date} needs three rank prompts and four estimates.`);
-      if (refs.some((r) => pool.get(r).retired)) throw new StudioError(`${date} holds a retired prompt.`);
-      if (refs.some((r) => played.has(r))) throw new StudioError(`${date} holds a prompt players have already seen.`);
-      const unapproved = refs.filter((r) => !ctx.approved.has(r));
+      if (new Set(refs).size !== 7) throw new StudioError(`${date} holds the same prompt twice.`);
+      const current = date === ctx.today ? todayLineup(ctx, liveNow).refs : (ctx.schedule[date] ?? []);
+      const added = refs.filter((r) => !current.includes(r));
+      if (added.some((r) => pool.get(r).retired)) throw new StudioError(`${date} would gain a retired prompt.`);
+      const seen = added.filter((r) => played.has(r));
+      if (seen.length) throw new StudioError(`${seen.join(', ')} ${seen.length === 1 ? 'has' : 'have'} already been played, so ${seen.length === 1 ? 'it' : 'they'} cannot go on ${date}.`);
+      const unapproved = added.filter((r) => !ctx.approved.has(r));
       if (unapproved.length) throw new StudioError(`${unapproved.join(', ')} ${unapproved.length === 1 ? 'has' : 'have'} not been approved in Review, so ${unapproved.length === 1 ? 'it is' : 'they are'} not in the pool.`);
       next[date] = refs;
     }
     const seen = new Map();
     for (const [date, refs] of Object.entries(next)) {
-      if (date <= ctx.today) continue;
+      if (date < ctx.today) continue;
       for (const r of refs) {
         if (seen.has(r)) throw new StudioError(`${r} would be on both ${seen.get(r)} and ${date}.`);
         seen.set(r, date);

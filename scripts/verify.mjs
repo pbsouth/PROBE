@@ -6,7 +6,7 @@
  * the prompt, so any edit makes the prompt need checking again.
  *
  *   node scripts/verify.mjs r15 e74          check these prompts
- *   node scripts/verify.mjs --week           every prompt in the next 7 days without a current pass
+ *   node scripts/verify.mjs --week           every prompt in the next 7 days, and today if it has been changed, without a current pass
  *   node scripts/verify.mjs --unchecked      every unplayed prompt without a current pass
  *   ... --force                              check again even when a current pass exists
  *   ... --parallel 4                         how many checks run at once (default 3)
@@ -163,7 +163,7 @@ async function main() {
     const schedule = JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8'));
     let refs = argv.filter((a) => /^[re]\d+$/.test(a));
     if (argv.includes('--week')) {
-      refs.push(...Array.from({ length: 7 }, (_, i) => schedule[m.calendar.addDays(today, i + 1)] ?? []).flat());
+      refs.push(...(schedule[today] ?? []), ...Array.from({ length: 7 }, (_, i) => schedule[m.calendar.addDays(today, i + 1)] ?? []).flat());
     }
     if (argv.includes('--unchecked')) {
       const used = new Set([...Object.values(schedule).flat(), ...readDays().flatMap((d) => d.refs)]);

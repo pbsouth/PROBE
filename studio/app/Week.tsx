@@ -5,6 +5,9 @@ import { PromptCard, StatusBadge, useJob, useToast } from './ui';
 type Source = { date: string; index: number } | { pool: Summary };
 type Changes = Record<string, string[]>;
 
+/** Undo history for the Week page, kept for as long as the app is open so leaving the page does not lose it. */
+let savedHistory: Changes[] = [];
+
 export function Week({ overview, setOverview, openPrompt }: {
   overview: Overview;
   setOverview: (o: Overview) => void;
@@ -13,7 +16,8 @@ export function Week({ overview, setOverview, openPrompt }: {
   const toast = useToast();
   const [drag, setDrag] = useState<Source | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const [history, setHistory] = useState<Changes[]>([]);
+  const [history, setHistoryState] = useState<Changes[]>(savedHistory);
+  const setHistory = (update: (h: Changes[]) => Changes[]) => setHistoryState((h) => (savedHistory = update(h)));
   const [busy, setBusy] = useState(false);
   const [poolOpen, setPoolOpen] = useState(false);
   const days = overview.days;
@@ -22,7 +26,8 @@ export function Week({ overview, setOverview, openPrompt }: {
     setOverview(await api<Overview>('GET', '/api/overview'));
     toast({ text: job.lines.filter((l) => l.trim()).at(-1) ?? 'Fact check finished.', tone: job.ok ? undefined : 'bad' });
   });
-  const unchecked = days.filter((d) => !d.locked).flatMap((d) => d.prompts).filter((p) => p.check && p.check !== 'pass').length;
+  // Matches verify --week: the days ahead, plus today when it has been changed here.
+  const unchecked = days.filter((d) => !d.today || d.status === 'changed').flatMap((d) => d.prompts).filter((p) => p.check && p.check !== 'pass').length;
 
   const apply = async (changes: Changes, record = true) => {
     const before: Changes = Object.fromEntries(Object.keys(changes).map((d) => [d, byDate.get(d)?.refs ?? []]));
@@ -62,7 +67,7 @@ export function Week({ overview, setOverview, openPrompt }: {
   /** What a drop onto (date, index) would do, or why it cannot happen. */
   const plan = (s: Source, date: string, index: number): Changes | string => {
     const target = byDate.get(date)!;
-    if (target.locked) return "Today's puzzle is already live and cannot change.";
+    if (target.locked) return 'This day has passed and cannot change.';
     if ('pool' in s) {
       if (s.pool.kind !== kindAt(date, index)) return `Drop ${s.pool.kind === 'rank' ? 'a rank prompt on a rank prompt' : 'an estimate on an estimate'}.`;
       return { [date]: target.refs.map((r, i) => (i === index ? s.pool.ref : r)) };
@@ -113,7 +118,7 @@ export function Week({ overview, setOverview, openPrompt }: {
         <div>
           <h1>This week</h1>
           <p>
-            Drag to reorder a day, drag onto another day to swap, or drag from the pool to replace. Today is locked.
+            Drag to reorder a day, drag onto another day to swap, or drag from the pool to replace. Changing today restarts anyone partway through it once you deploy.
             {changed > 0 && ` ${changed} day${changed === 1 ? ' is' : 's are'} saved but not deployed.`}
           </p>
         </div>
@@ -156,6 +161,7 @@ export function Week({ overview, setOverview, openPrompt }: {
             <span className="muted" style={{ fontSize: 12 }}>Day {day.day}</span>
           </div>
           <div className="row">
+            {day.today && day.status !== 'today' && <StatusBadge status="today" />}
             <StatusBadge status={day.status} />
             {day.source && day.source !== 'written' && <StatusBadge status={day.source} />}
           </div>

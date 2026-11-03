@@ -17,7 +17,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { appendDeploy, fetchLive, SCHEDULE_FILE, syncArchive } from './archive.mjs';
+import { appendDeploy, fetchLive, readDays, SCHEDULE_FILE, syncArchive } from './archive.mjs';
 import { approvedRefs, readApprovals } from './approvals.mjs';
 import { readIdeas } from './ideas.mjs';
 import { unverified } from './verify.mjs';
@@ -85,16 +85,26 @@ async function main() {
     if (sync.error) console.log(`Skipped: ${sync.error}`);
     for (const d of sync.recorded) console.log(`${dry ? 'Would record' : 'Recorded'} ${d.date}, day ${d.day} (${d.source})`);
     for (const c of sync.corrected) console.log(`${dry ? 'Would correct' : 'Corrected'} ${c.date}: it ${c.now ? 'went live with a different lineup' : 'never went live, so it ran a random draw'}`);
-    if (!sync.error && !sync.recorded.length && !sync.corrected.length) console.log('Archive already up to date.');
+    for (const r of sync.revised ?? []) console.log(`${dry ? 'Would record' : 'Recorded'} today's new lineup, keeping the earlier one`);
+    if (!sync.error && !sync.recorded.length && !sync.corrected.length && !sync.revised?.length) console.log('Archive already up to date.');
     const schedule = sync.schedule ?? JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8'));
     future = Array.from({ length: HORIZON }, (_, i) => loaded.calendar.addDays(today, i + 1));
     const missing = future.filter((d) => !schedule[d]);
     console.log(missing.length ? `Warning: ${missing.length} of the next ${HORIZON} days are not written (${missing.join(', ')}). They would run a random draw.` : `All ${HORIZON} days ahead are written.`);
     future = future.filter((d) => schedule[d]).map((d) => ({ date: d, refs: schedule[d] }));
+    // An edit to today goes out with the rest. Only the prompts it adds face the checks below:
+    // the others are what players already have.
+    const playing = [...readDays(), ...sync.recorded].find((d) => d.date === today)?.refs ?? live.dates[today] ?? [];
+    const todayChanged = schedule[today] && schedule[today].join(' ') !== (live.dates[today] ?? playing).join(' ');
+    if (todayChanged) {
+      console.log(`Today's puzzle changes with this deploy. Anyone partway through it will start the new one.`);
+      future = [{ date: today, refs: schedule[today] }, ...future];
+    }
+    const gated = [...new Set(future.flatMap((d) => (d.date === today ? d.refs.filter((r) => !playing.includes(r)) : d.refs)))];
 
     step('Checking approvals');
     const approved = approvedRefs(readApprovals(), readIdeas());
-    const unapproved = [...new Set(future.flatMap((d) => d.refs))].filter((r) => !approved.has(r));
+    const unapproved = gated.filter((r) => !approved.has(r));
     if (unapproved.length) {
       const list = unapproved.map((r) => `  ${r}: ${future.filter((d) => d.refs.includes(r)).map((d) => d.date).join(', ')}`).join('\n');
       if (!dry && !preview) throw new Error(`${unapproved.length} prompt${unapproved.length === 1 ? ' in the days ahead was' : 's in the days ahead were'} never approved in Review:\n${list}\nSay yes to them in Review, or swap them out on the Week page, then deploy again.`);
@@ -105,14 +115,14 @@ async function main() {
 
     step('Checking the fact checks');
     const promptOf = (ref) => (ref.startsWith('r') ? loaded.surveys.SURVEYS : loaded.estimates.ESTIMATES).find((p) => p.id === Number(ref.slice(1)));
-    const open = unverified(future.flatMap((d) => d.refs), promptOf);
+    const open = unverified(gated, promptOf);
     if (open.length) {
       const why = { none: 'never checked', stale: 'edited since its check', fail: 'failed its check' };
       const list = open.map((o) => `  ${o.ref}: ${why[o.state]}`).join('\n');
       if (!dry && !preview) throw new Error(`${open.length} prompt${open.length === 1 ? '' : 's'} in the days ahead ${open.length === 1 ? 'has' : 'have'} not passed a fact check:\n${list}\nCheck them in the Studio (Week, Check week), fix any that fail, then deploy again.`);
       console.log(`Warning: ${open.length} prompt${open.length === 1 ? '' : 's'} not verified. A live deploy would stop here:\n${list}`);
     } else {
-      console.log(`All ${future.flatMap((d) => d.refs).length} prompts in the days ahead have passed their fact checks.`);
+      console.log(`All ${gated.length} prompts going out have passed their fact checks.`);
     }
   } finally {
     await game.close();

@@ -65,6 +65,7 @@ export interface Day {
   status: DayStatus;
   source?: string;
   locked: boolean;
+  today?: boolean;
 }
 
 export interface IdeaCounts {

@@ -52,9 +52,9 @@ export function appendDeploy(entry, file = DEPLOYS_FILE) {
   writeJsonl(file, [...readDeploys(file), entry]);
 }
 
-/** Every ref players have already had, on written and random days alike. */
+/** Every ref players have already had, on written and random days alike, including a day's earlier lineup if it changed mid-day. */
 export function playedRefs(days = readDays()) {
-  return new Set(days.flatMap((d) => d.refs));
+  return new Set(days.flatMap((d) => [...d.refs, ...(d.earlier ?? []).flatMap((e) => e.refs)]));
 }
 
 export const refOf = (spec) => (spec.kind === 'rank' ? `r${spec.survey.id}` : `e${spec.estimate.id}`);
@@ -107,9 +107,11 @@ const sameRefs = (a, b) => Array.isArray(a) && Array.isArray(b) && a.join(' ') =
 
 /**
  * Record every started day the archive is missing, and correct schedule.json for
- * past days whose written lineup never went live. Returns what it did, or would do.
- * Needs the live schedule; without it nothing is recorded, since a guess would be
- * permanent.
+ * past days whose written lineup never went live. Today is left to the editor: a
+ * change saved for today is meant to go live, and when a new lineup for today
+ * does, the archive keeps the one players had before under `earlier`. Returns
+ * what it did, or would do. Needs the live schedule; without it nothing is
+ * recorded, since a guess would be permanent.
  */
 export function syncArchive({ game, live, today, schedule, days = readDays(), dry = false, now = new Date() }) {
   const { daily, calendar, round, surveys, estimates } = game;
@@ -125,10 +127,25 @@ export function syncArchive({ game, live, today, schedule, days = readDays(), dr
 
   const recorded = [];
   const corrected = [];
+  const revised = [];
   const nextSchedule = { ...schedule };
   for (let date = launch; date <= today; date = calendar.addDays(date, 1)) {
     const liveRefs = live.dates[date];
-    if (schedule[date] && !sameRefs(schedule[date], liveRefs)) {
+    const archived = days.find((d) => d.date === date);
+    if (date === today && archived && liveRefs && !sameRefs(archived.refs, liveRefs)) {
+      const specs = liveRefs.map(daily.resolvePrompt);
+      const { earlier = [], ...before } = archived;
+      revised.push({
+        ...archived,
+        source: 'written',
+        refs: specs.map(refOf),
+        prompts: specs.map(snapshot),
+        earlier: [...earlier, { source: before.source, refs: before.refs, prompts: before.prompts, until: now.toISOString() }],
+        recordedAt: now.toISOString(),
+      });
+      continue;
+    }
+    if (date < today && schedule[date] && !sameRefs(schedule[date], liveRefs)) {
       if (liveRefs) nextSchedule[date] = liveRefs;
       else delete nextSchedule[date];
       corrected.push({ date, was: schedule[date], now: liveRefs ?? null });
@@ -145,10 +162,13 @@ export function syncArchive({ game, live, today, schedule, days = readDays(), dr
     });
   }
   if (!dry) {
-    if (recorded.length) writeJsonl(DAYS_FILE, [...days, ...recorded].sort((a, b) => a.date.localeCompare(b.date)));
+    if (recorded.length || revised.length) {
+      const kept = days.filter((d) => !revised.some((r) => r.date === d.date));
+      writeJsonl(DAYS_FILE, [...kept, ...revised, ...recorded].sort((a, b) => a.date.localeCompare(b.date)));
+    }
     if (corrected.length) writeFileSync(SCHEDULE_FILE, formatSchedule(nextSchedule));
   }
-  return { recorded, corrected, schedule: nextSchedule };
+  return { recorded, corrected, revised, schedule: nextSchedule };
 }
 
 async function main() {

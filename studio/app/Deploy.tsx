@@ -7,8 +7,10 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<HTMLPreElement>(null);
-  const ahead = overview.days.filter((d) => !d.locked);
+  const ahead = overview.days.filter((d) => !d.today);
   const pending = ahead.filter((d) => d.status !== 'live');
+  const todayDay = overview.days.find((d) => d.today);
+  const todayChanged = todayDay?.status === 'changed';
   const unchecked = ahead.flatMap((d) => d.prompts.filter((p) => p.check && p.check !== 'pass').map((p) => ({ ...p, date: d.date })));
 
   useEffect(() => {
@@ -28,7 +30,8 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
       const changed = pending.filter((d) => d.status === 'changed').map((d) => fullDate(d.date));
       const empty = pending.filter((d) => d.status === 'empty').map((d) => fullDate(d.date));
       const body = [
-        changed.length ? `Goes live: ${changed.join(', ')}.` : 'No day has changed since the last deploy.',
+        todayChanged ? "Today's puzzle changes for everyone. Anyone partway through it will start the new one." : '',
+        changed.length ? `Goes live: ${changed.join(', ')}.` : todayChanged ? '' : 'No day has changed since the last deploy.',
         empty.length ? `Still empty, so a random draw: ${empty.join(', ')}.` : '',
         'Checks run first. If any fails, nothing is deployed.',
       ].filter(Boolean).join('\n\n');
@@ -77,6 +80,7 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
             <StatusBadge status={d.status} />
             <span className="muted">
               {d.status === 'today' ? `Players are on it now${d.source && d.source !== 'written' ? ` (${d.source})` : ''}.`
+                : d.today ? 'Today, changed here and not on the site yet. Deploying restarts anyone partway through it.'
                 : d.status === 'live' ? 'On the site.'
                   : d.status === 'changed' ? 'Saved here, not on the site yet.'
                     : 'Not written. Fill it on the Week page, or players get a random draw.'}

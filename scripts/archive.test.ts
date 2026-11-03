@@ -38,11 +38,22 @@ describe('syncArchive', () => {
     expect(playedRefs(first.recorded).size).toBe(14);
   });
 
-  it('corrects a past day that never went live, and leaves the future alone', () => {
-    const schedule = { '2026-10-20': written('2026-10-20'), '2026-10-22': ['e1'], '2026-10-30': ['e2'] };
+  it('corrects a past day to what went live, and leaves today and the future to the editor', () => {
+    const schedule = { '2026-10-20': written('2026-10-20'), '2026-10-21': ['e1'], '2026-10-22': ['e2'], '2026-10-30': ['e3'] };
     const { corrected, schedule: next } = syncArchive({ game, live, today: '2026-10-22', schedule, days: [], dry: true });
-    expect(corrected).toEqual([{ date: '2026-10-22', was: ['e1'], now: null }]);
-    expect(Object.keys(next!)).toEqual(['2026-10-20', '2026-10-30']);
+    expect(corrected).toEqual([{ date: '2026-10-21', was: ['e1'], now: written('2026-10-21') }]);
+    expect(next!['2026-10-22']).toEqual(['e2']);
+    expect(next!['2026-10-30']).toEqual(['e3']);
+  });
+
+  it('keeps the earlier lineup when today changes mid-day', () => {
+    const first = syncArchive({ game, live: { ok: true, dates: {} }, today: '2026-10-22', schedule: {}, days: [], dry: true });
+    const morning = first.recorded.at(-1)!;
+    const changed = { ok: true, dates: { '2026-10-22': written('2026-10-22') } };
+    const { revised } = syncArchive({ game, live: changed, today: '2026-10-22', schedule: {}, days: first.recorded, dry: true });
+    expect(revised![0]!.refs).toEqual(written('2026-10-22'));
+    expect(revised![0]!.earlier![0]!.refs).toEqual(morning.refs);
+    expect(playedRefs(revised).size).toBe(new Set([...morning.refs, ...written('2026-10-22')]).size);
   });
 
   it('records nothing when the live site cannot be read', () => {

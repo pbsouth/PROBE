@@ -1,5 +1,5 @@
 export interface PlayedPrompt { ref: string; kind: 'rank' | 'estimate'; question: string; [key: string]: unknown }
-export interface ArchivedDay { date: string; day: number; source: 'written' | 'random draw'; refs: string[]; prompts: PlayedPrompt[]; recordedAt: string }
+export interface ArchivedDay { date: string; day: number; source: 'written' | 'random draw'; refs: string[]; prompts: PlayedPrompt[]; recordedAt: string; earlier?: { source: string; refs: string[]; prompts: PlayedPrompt[]; until: string }[] }
 export interface Live { ok: boolean; dates: Record<string, string[]>; error?: string; checkedAt?: string }
 export const DAYS_FILE: string;
 export const DEPLOYS_FILE: string;
@@ -17,4 +17,4 @@ export function fetchLive(site?: string): Promise<Live>;
 export function syncArchive(input: {
   game: any; live: Live; today: string; schedule: Record<string, readonly string[]>;
   days?: ArchivedDay[]; dry?: boolean; now?: Date;
-}): { recorded: ArchivedDay[]; corrected: { date: string; was: string[]; now: string[] | null }[]; schedule?: Record<string, string[]>; error?: string };
+}): { recorded: ArchivedDay[]; corrected: { date: string; was: string[]; now: string[] | null }[]; revised?: ArchivedDay[]; schedule?: Record<string, string[]>; error?: string };

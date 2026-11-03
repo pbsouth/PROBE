@@ -39,7 +39,7 @@ export function App() {
   const changed = useCallback(() => { reload(); setVersion((v) => v + 1); }, [reload]);
   const closeEditor = useCallback(() => setEditing(null), []);
 
-  const ahead = overview?.days.filter((d) => !d.locked) ?? [];
+  const ahead = overview?.days.filter((d) => !d.today) ?? [];
   const live = ahead.filter((d) => d.status === 'live').length;
   const notLive = ahead.length - live;
   const ideasToReview = overview ? Object.values(overview.ideas.new ?? {}).reduce((a, b) => a + b, 0) : 0;

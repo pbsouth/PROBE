@@ -56,9 +56,18 @@ describe('the Studio API', () => {
 describe('Studio edits', () => {
   const day = (date: string) => ({ [date]: ['e1', 'e2', 'e3', 'e4', 'r1', 'r2', 'r3'] });
 
-  it('refuses to change today or an earlier day', async () => {
-    await expect(studio.saveDays(day('2026-11-03'))).rejects.toThrow(/already started/);
-    await expect(studio.saveDays(day('2026-10-25'))).rejects.toThrow(/already started/);
+  it('refuses to change a day that has passed, but lets today through', async () => {
+    await expect(studio.saveDays(day('2026-10-25'))).rejects.toThrow(/has passed/);
+    // Today gets past the date check and stops at the next rule instead.
+    await expect(studio.saveDays({ '2026-11-03': ['e1', 'e2', 'e3', 'r4', 'r1', 'r2', 'r3'] })).rejects.toThrow(/three rank prompts/);
+  });
+
+  it('checks only the prompts a day gains', async () => {
+    const today = (await studio.overview()).days[0];
+    const swapped = [...today.refs].reverse();
+    // Rearranging today adds nothing, so its unapproved random-draw prompts do not block it.
+    // (Saving would write the schedule, so this stops one rule short: a repeated prompt.)
+    await expect(studio.saveDays({ '2026-11-03': [...swapped.slice(0, 6), swapped[0]] })).rejects.toThrow(/same prompt twice/);
   });
 
   it('refuses a day holding a prompt that was never approved', async () => {
@@ -72,7 +81,7 @@ describe('Studio edits', () => {
   it('refuses a day with the wrong mix of kinds or a played prompt', async () => {
     await expect(studio.saveDays({ '2026-11-05': ['e1', 'e2', 'e3', 'r4', 'r1', 'r2', 'r3'] })).rejects.toThrow(/three rank prompts/);
     const played = daily.DAILY['2026-10-20']!;
-    await expect(studio.saveDays({ '2026-11-05': played })).rejects.toThrow(/already seen/);
+    await expect(studio.saveDays({ '2026-11-05': played })).rejects.toThrow(/already been played/);
   });
 
   it('will not edit a prompt players have seen', async () => {
