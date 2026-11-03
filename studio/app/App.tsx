@@ -43,12 +43,12 @@ export function App() {
   const live = ahead.filter((d) => d.status === 'live').length;
   const notLive = ahead.length - live;
   const ideasToReview = overview ? Object.values(overview.ideas.new ?? {}).reduce((a, b) => a + b, 0) : 0;
-  const promptsToReview = overview?.review.prompts ?? 0;
+  const promptsToReview = overview?.review?.prompts ?? 0;
   const counts: Record<Section, string> = {
     review: overview ? String(ideasToReview + promptsToReview) : '',
     week: overview ? `${ahead.filter((d) => d.status !== 'empty').length}/${ahead.length}` : '',
     prompts: overview ? `${overview.pool.ranks + overview.pool.estimates} in pool` : '',
-    archive: overview ? `${overview.archive.days} days` : '',
+    archive: overview?.archive ? `${overview.archive.days} days` : '',
     deploy: notLive ? `${notLive} pending` : '',
   };
   const lastLive = [...ahead].reverse().find((d) => d.status === 'live');
