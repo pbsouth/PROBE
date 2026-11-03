@@ -53,6 +53,7 @@ export function App() {
   return (
     <div className="shell">
       <nav className="side" aria-label="Sections">
+        <div className="titlebar" aria-hidden="true" />
         <div className="brand">
           <span className="brand-mark">P</span>
           <span>PROBE Studio<small>probedaily.com</small></span>
