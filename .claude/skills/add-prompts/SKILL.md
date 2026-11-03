@@ -9,6 +9,7 @@ description: Write new PROBE prompts (rank surveys and estimates) into the pool 
 
 ## Before writing
 
+- Start from what the user has already picked. `/ideas` holds the slush pile, and ideas they kept there come before anything you invent. Write fresh prompts only to fill the gap.
 - Read `src/data/retired.json`. Each entry is a prompt the user rejected and why. Do not repeat those problems.
 - Write mostly for themes with the fewest unplayed prompts. Themes: geography, space, science, nature, body, history, culture, sports, everyday, records. Every day needs something fun (culture, sports, everyday), some science (space, science, nature, body) and some world (history, geography, records), plus at least one easy prompt.
 - Search the existing questions so you don't write near-duplicates.
