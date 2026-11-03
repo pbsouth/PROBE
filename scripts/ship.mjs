@@ -8,13 +8,16 @@
  *   npm run ship -- --message "..."       the commit message for the data
  *
  * Steps: guard the working tree, bring the archive up to date (which corrects
- * past days that never went live), validate, test, build, commit the data
- * files, deploy, then read the live bundle back to confirm the next days are on it.
+ * past days that never went live), make sure every prompt in the days ahead
+ * has passed its fact check (scripts/verify.mjs), validate, test, build,
+ * commit the data files, deploy, then read the live bundle back to confirm
+ * the next days are on it. Preview and dry runs only warn about unchecked prompts.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { appendDeploy, fetchLive, SCHEDULE_FILE, syncArchive } from './archive.mjs';
+import { unverified } from './verify.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PROJECT = 'probe-ee546';
@@ -85,6 +88,18 @@ async function main() {
     const missing = future.filter((d) => !schedule[d]);
     console.log(missing.length ? `Warning: ${missing.length} of the next ${HORIZON} days are not written (${missing.join(', ')}). They would run a random draw.` : `All ${HORIZON} days ahead are written.`);
     future = future.filter((d) => schedule[d]).map((d) => ({ date: d, refs: schedule[d] }));
+
+    step('Checking the fact checks');
+    const promptOf = (ref) => (ref.startsWith('r') ? loaded.surveys.SURVEYS : loaded.estimates.ESTIMATES).find((p) => p.id === Number(ref.slice(1)));
+    const open = unverified(future.flatMap((d) => d.refs), promptOf);
+    if (open.length) {
+      const why = { none: 'never checked', stale: 'edited since its check', fail: 'failed its check' };
+      const list = open.map((o) => `  ${o.ref}: ${why[o.state]}`).join('\n');
+      if (!dry && !preview) throw new Error(`${open.length} prompt${open.length === 1 ? '' : 's'} in the days ahead ${open.length === 1 ? 'has' : 'have'} not passed a fact check:\n${list}\nCheck them in the Studio (Week, Check week), fix any that fail, then deploy again.`);
+      console.log(`Warning: ${open.length} prompt${open.length === 1 ? '' : 's'} not verified. A live deploy would stop here:\n${list}`);
+    } else {
+      console.log(`All ${future.flatMap((d) => d.refs).length} prompts in the days ahead have passed their fact checks.`);
+    }
   } finally {
     await game.close();
   }

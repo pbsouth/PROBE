@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, DIFFICULTIES, shortDate, THEMES, type Checks, type Prompt, type PromptDetail } from './api';
-import { KindBadge, StatusBadge, useAsk, useToast } from './ui';
+import { CheckBadge, KindBadge, StatusBadge, useAsk, useJob, useToast } from './ui';
 
 /** The form keeps everything as text while typing; the server turns it back into numbers and lists. */
 type Form = Record<string, string> & { items?: never };
@@ -42,6 +42,11 @@ export function Editor({ promptRef, onClose, onChanged, onOpen }: {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const checkTimer = useRef<number>();
+  const factJob = useJob(async (job) => {
+    setDetail(await api<PromptDetail>('GET', `/api/prompts/${promptRef}`));
+    onChanged();
+    if (!job.ok) toast({ text: job.lines.filter((l) => l.trim()).at(-1) ?? 'Check finished with a problem.', tone: 'bad' });
+  });
 
   useEffect(() => {
     setDetail(null);
@@ -215,6 +220,42 @@ export function Editor({ promptRef, onClose, onChanged, onOpen }: {
               {field('source', 'Source')}
               {field('asOf', 'Facts as of')}
             </div>
+
+            <section className="panel" style={{ padding: 14, display: 'grid', gap: 10, boxShadow: 'none' }}>
+              <div className="row" style={{ justifyContent: 'space-between' }}>
+                <div className="row"><strong>Fact check</strong><CheckBadge state={detail.checkState} /></div>
+                {detail.retired === undefined && !detail.locked && (
+                  <button type="button" className="btn small" disabled={factJob.running || dirty} title={dirty ? 'Save first' : ''}
+                    onClick={() => factJob.start('/api/verify', { refs: [promptRef], force: true }).catch((e) => toast({ text: (e as Error).message, tone: 'bad' }))}>
+                    {factJob.running ? 'Checking' : detail.factCheck ? 'Check again' : 'Check now'}
+                  </button>
+                )}
+              </div>
+              {factJob.running && <div className="muted">Claude is researching this prompt on the web. This usually takes under two minutes.</div>}
+              {!factJob.running && !detail.factCheck && <div className="muted">Not checked yet. Live deploys need every prompt in the week to pass.</div>}
+              {!factJob.running && detail.factCheck && (
+                <>
+                  {detail.checkState === 'stale' && <div className="notice">Edited since this check, so it needs checking again.</div>}
+                  <div>{detail.factCheck.summary}</div>
+                  {([['Answer', detail.factCheck.answer], ['Units', detail.factCheck.units], ['Slider', detail.factCheck.slider]] as const).map(([label, part]) => (
+                    <div key={label} style={{ display: 'grid', gridTemplateColumns: '64px 1fr', gap: 8 }}>
+                      <span className={`badge ${part.ok ? 'good' : 'bad'}`} style={{ justifySelf: 'start' }}>{label}</span>
+                      <span className="muted" style={{ fontSize: 13 }}>
+                        {part.note}
+                        {'correct' in part && part.correct && <><br /><strong>Correct: </strong>{part.correct}</>}
+                        {'suggestion' in part && part.suggestion && <><br /><strong>Suggested: </strong>{part.suggestion}</>}
+                      </span>
+                    </div>
+                  ))}
+                  {detail.factCheck.sources.length > 0 && (
+                    <div className="muted" style={{ fontSize: 12, display: 'grid', gap: 2 }}>
+                      {detail.factCheck.sources.slice(0, 5).map((s) => <a key={s} href={s} target="_blank" rel="noreferrer" style={{ overflowWrap: 'anywhere' }}>{s}</a>)}
+                    </div>
+                  )}
+                  <div className="muted" style={{ fontSize: 12 }}>Checked {new Date(detail.factCheck.at).toLocaleString()}</div>
+                </>
+              )}
+            </section>
 
             {!ro && checks.problems.length > 0 && (
               <div className="notice bad"><strong>Fix before saving</strong><ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>{checks.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>

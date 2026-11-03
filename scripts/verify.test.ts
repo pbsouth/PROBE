@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { ESTIMATES } from '../src/data/estimates';
+import { checkState, latestChecks, promptHash, unverified, type CheckReport } from './verify.mjs';
+
+const e1 = ESTIMATES[0]!;
+const report = (over: Partial<CheckReport>): CheckReport => ({
+  ref: 'e1', hash: promptHash(e1), at: '2026-11-03T10:00:00Z', question: e1.question, verdict: 'pass',
+  answer: { ok: true, note: '' }, units: { ok: true, note: '' }, slider: { ok: true, note: '' }, summary: '', sources: [], ...over,
+});
+
+describe('fact checks', () => {
+  it('fingerprint a prompt by its content, not its key order', () => {
+    const reordered = Object.fromEntries(Object.entries(e1).reverse());
+    expect(promptHash(reordered)).toBe(promptHash(e1));
+    expect(promptHash({ ...e1, answer: e1.answer + 1 })).not.toBe(promptHash(e1));
+  });
+
+  it('count only the newest check for a prompt', () => {
+    const latest = latestChecks([report({ verdict: 'fail' }), report({ at: '2026-11-03T11:00:00Z' })]);
+    expect(checkState('e1', e1, latest)).toBe('pass');
+  });
+
+  it('go stale when the prompt is edited after its check', () => {
+    const latest = latestChecks([report({})]);
+    expect(checkState('e1', { ...e1, question: 'Changed?' }, latest)).toBe('stale');
+    expect(checkState('e2', ESTIMATES[1], latest)).toBe('none');
+  });
+
+  it('list every prompt that would stop a live deploy', () => {
+    const latest = latestChecks([report({}), report({ ref: 'e2', hash: promptHash(ESTIMATES[1]), verdict: 'fail' })]);
+    const promptOf = (ref: string) => ESTIMATES.find((e) => `e${e.id}` === ref);
+    expect(unverified(['e1', 'e2', 'e3'], promptOf, latest)).toEqual([{ ref: 'e2', state: 'fail' }, { ref: 'e3', state: 'none' }]);
+  });
+});

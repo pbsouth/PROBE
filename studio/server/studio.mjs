@@ -11,6 +11,7 @@ import { addLexiconNames, writePrompt } from '../../scripts/catalog.mjs';
 import { ROOT } from '../../scripts/game.mjs';
 import { addIdeas, readIdeas, stats as ideaStats, updateIdea } from '../../scripts/ideas.mjs';
 import { HORIZON } from '../../scripts/ship.mjs';
+import { checkState, latestChecks } from '../../scripts/verify.mjs';
 import { validateSurveys } from '../../scripts/validate-surveys.mjs';
 
 const RETIRED_FILE = join(ROOT, 'src/data/retired.json');
@@ -52,7 +53,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const byRef = new Map();
     for (const s of m.surveys.SURVEYS) byRef.set(`r${s.id}`, { kind: 'rank', survey: s });
     for (const e of m.estimates.ESTIMATES) byRef.set(`e${e.id}`, { kind: 'estimate', estimate: e });
-    return { m, schedule, retired, days, today, byRef };
+    return { m, schedule, retired, days, today, byRef, checks: latestChecks() };
   }
 
   function summary(ctx, ref) {
@@ -64,6 +65,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       ...(p.qualifier && { qualifier: p.qualifier }),
       answer: spec.kind === 'rank' ? p.items.map((i) => i.name) : `${ctx.m.round.formatNumber(p.answer)} ${p.unit}`,
       ...(ctx.retired[ref] !== undefined && { retired: ctx.retired[ref] || true }),
+      check: checkState(ref, p, ctx.checks),
+      ...(ctx.checks.get(ref) && { checkSummary: ctx.checks.get(ref).summary }),
     };
   }
 
@@ -229,6 +232,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       locked: lockedReason(ctx, ref, todayRefs),
       uses: usage(ctx, todayRefs).get(ref) ?? [],
       ...check(ctx, spec.kind, p),
+      checkState: checkState(ref, p, ctx.checks),
+      ...(ctx.checks.get(ref) && { factCheck: ctx.checks.get(ref) }),
       options: { categories: Object.keys(ctx.m.lexicon.LEXICON).sort() },
     };
   }

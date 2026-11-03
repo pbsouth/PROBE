@@ -17,23 +17,24 @@ import { createStudio, StudioError } from './studio.mjs';
 const APP_ROOT = fileURLToPath(new URL('../app', import.meta.url));
 const MAX_BODY = 1_000_000;
 
-/** Deploy runs, kept in memory while the app is open. */
+/** Deploys and fact checks, run as child scripts and kept in memory while the app is open. */
 function createJobs() {
   const jobs = new Map();
-  let running = null;
+  const running = new Map();
+  const scripts = { deploy: 'scripts/ship.mjs', verify: 'scripts/verify.mjs' };
   return {
-    start(args) {
-      if (running && !running.done) throw new StudioError('A deploy is already running.', 409);
+    start(kind, args) {
+      if (running.get(kind) && !running.get(kind).done) throw new StudioError(kind === 'deploy' ? 'A deploy is already running.' : 'A fact check is already running.', 409);
       const id = randomBytes(6).toString('hex');
-      const job = { id, args, lines: [], done: false, ok: null, startedAt: new Date().toISOString() };
-      const child = spawn(process.execPath, ['scripts/ship.mjs', ...args], { cwd: ROOT, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
+      const job = { id, kind, args, lines: [], done: false, ok: null, startedAt: new Date().toISOString() };
+      const child = spawn(process.execPath, [scripts[kind], ...args], { cwd: ROOT, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
       const take = (chunk) => job.lines.push(...String(chunk).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l, i, a) => l || i < a.length - 1));
       child.stdout.on('data', take);
       child.stderr.on('data', take);
       child.on('error', (error) => { job.lines.push(`Could not start: ${error.message}`); job.done = true; job.ok = false; });
       child.on('close', (code) => { job.done = true; job.ok = code === 0; });
       jobs.set(id, job);
-      running = job;
+      running.set(kind, job);
       return job;
     },
     get: (id) => jobs.get(id),
@@ -83,7 +84,13 @@ export function createHandler({ studio, jobs, token, port }) {
     ['POST', /^\/api\/deploy$/, (_, __, b) => {
       const args = b.dry ? ['--dry'] : b.preview ? ['--preview', 'studio-test'] : [];
       if (b.message) args.push('--message', String(b.message).slice(0, 200));
-      return jobs.start(args);
+      return jobs.start('deploy', args);
+    }],
+    ['POST', /^\/api\/verify$/, (_, __, b) => {
+      const refs = (Array.isArray(b.refs) ? b.refs : []).filter((r) => /^[re]\d+$/.test(r));
+      const args = [...refs, ...(b.week ? ['--week'] : []), ...(b.force ? ['--force'] : []), '--parallel', '4'];
+      if (!refs.length && !b.week) throw new StudioError('Name prompts to check, or the week.');
+      return jobs.start('verify', args);
     }],
     ['GET', /^\/api\/jobs\/(\w+)$/, (m) => jobs.get(m[1]) ?? Promise.reject(new StudioError('No such job.', 404))],
   ];

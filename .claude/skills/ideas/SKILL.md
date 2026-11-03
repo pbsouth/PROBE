@@ -53,5 +53,5 @@ Run this when the user says they have been through the pile or asks for their ke
 2. For each idea, find a real source and check every fact and the full order of a rank list. A `shaky` idea needs particular care. For a `raw` idea, work out the prompt the user means first.
 3. Write it as a real prompt following `/add-prompts`, which has the content rules, lexicon and slider checks. Reword as needed to fit the limits, keeping what the user liked.
 4. If the facts do not hold up or no source settles them, do not write it. Add what went wrong to its `note` (through `updateIdea` in `scripts/ideas.mjs`) and leave it kept, so the user can decide.
-5. Finish as `/add-prompts` says: validate, test, commit. Then run `promote <id> <ref>` for each idea that made it, and commit `archive/ideas.jsonl` with the prompts.
+5. Finish as `/add-prompts` says: fact check (`npm run verify`), validate, test, commit. A kept idea that fails its check and cannot be fixed stays kept, with the reason added to its note. Then run `promote <id> <ref>` for each idea that made it, and commit `archive/ideas.jsonl` with the prompts.
 6. Report what was written and what was held back. The new prompts show up in the Studio's pool, ready to drag into a day.

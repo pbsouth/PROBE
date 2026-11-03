@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, answerText, shortDate, THEMES, type Day, type Overview, type Summary } from './api';
-import { PromptCard, StatusBadge, useToast } from './ui';
+import { PromptCard, StatusBadge, useJob, useToast } from './ui';
 
 type Source = { date: string; index: number } | { pool: Summary };
 type Changes = Record<string, string[]>;
@@ -18,6 +18,11 @@ export function Week({ overview, setOverview, openPrompt }: {
   const [poolOpen, setPoolOpen] = useState(false);
   const days = overview.days;
   const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
+  const verify = useJob(async (job) => {
+    setOverview(await api<Overview>('GET', '/api/overview'));
+    toast({ text: job.lines.filter((l) => l.trim()).at(-1) ?? 'Fact check finished.', tone: job.ok ? undefined : 'bad' });
+  });
+  const unchecked = days.filter((d) => !d.locked).flatMap((d) => d.prompts).filter((p) => p.check && p.check !== 'pass').length;
 
   const apply = async (changes: Changes, record = true) => {
     const before: Changes = Object.fromEntries(Object.keys(changes).map((d) => [d, byDate.get(d)?.refs ?? []]));
@@ -115,10 +120,25 @@ export function Week({ overview, setOverview, openPrompt }: {
         <div className="row">
           <button type="button" className="btn ghost" onClick={undo} disabled={!history.length || busy}>Undo <span className="kbd">Cmd Z</span></button>
           {empty > 0 && <button type="button" className="btn" onClick={fill} disabled={busy}>Fill {empty} empty day{empty === 1 ? '' : 's'}</button>}
+          <button
+            type="button"
+            className="btn"
+            disabled={verify.running || !unchecked}
+            onClick={() => verify.start('/api/verify', { week: true }).catch((e) => toast({ text: (e as Error).message, tone: 'bad' }))}
+            title="Claude researches each prompt: answer, units and slider"
+          >
+            {verify.running ? 'Checking' : unchecked ? `Check week (${unchecked})` : 'Week verified'}
+          </button>
           <button type="button" className="btn" onClick={() => setPoolOpen((o) => !o)} aria-pressed={poolOpen}>{poolOpen ? 'Hide pool' : 'Show pool'}</button>
         </div>
       </div>
 
+      {verify.running && (
+        <div className="notice info" style={{ marginBottom: 14 }}>
+          Fact-checking with web research, a few prompts at a time. This takes a minute or two per prompt.
+          {verify.job && <div style={{ marginTop: 4, fontSize: 12.5 }}>{verify.job.lines.filter((l) => /^\[|^Checking/.test(l)).at(-1)}</div>}
+        </div>
+      )}
       <div className="board" style={{ opacity: busy ? 0.7 : 1 }}>
         {days.map(column)}
       </div>

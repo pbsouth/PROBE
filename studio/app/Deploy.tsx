@@ -9,6 +9,7 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
   const logRef = useRef<HTMLPreElement>(null);
   const ahead = overview.days.filter((d) => !d.locked);
   const pending = ahead.filter((d) => d.status !== 'live');
+  const unchecked = ahead.flatMap((d) => d.prompts.filter((p) => p.check && p.check !== 'pass').map((p) => ({ ...p, date: d.date })));
 
   useEffect(() => {
     if (!job || job.done) return;
@@ -62,6 +63,12 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
 
       {!overview.live.ok && <div className="notice bad" style={{ marginBottom: 14 }}>The live site could not be read ({overview.live.error}), so live status is unknown.</div>}
       {error && <div className="notice bad" style={{ marginBottom: 14 }}>{error}</div>}
+      {unchecked.length > 0 && (
+        <div className="notice bad" style={{ marginBottom: 14 }}>
+          {unchecked.length} prompt{unchecked.length === 1 ? ' has' : 's have'} not passed a fact check, so a live deploy will stop. Run Check week on the Week page and fix any that fail.
+          <div style={{ marginTop: 6, fontSize: 12.5 }}>{unchecked.slice(0, 8).map((p) => `${fullDate(p.date)}: ${p.question}`).join(' / ')}{unchecked.length > 8 ? ` and ${unchecked.length - 8} more` : ''}</div>
+        </div>
+      )}
 
       <div className="panel status-list" style={{ marginBottom: 20 }}>
         {overview.days.map((d) => (

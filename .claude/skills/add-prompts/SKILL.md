@@ -40,8 +40,19 @@ The user schedules days in PROBE Studio (`npm run studio`), which picks from pro
 
 Use only facts you are confident in, from a stable, citable source. Prefer things that do not change month to month. Use web search to verify anything uncertain when it is available. Leave a prompt out rather than guess.
 
+## Fact check
+
+Every new prompt must pass the fact check before it is committed. It has Claude research each prompt on the web and report on the answer (and a rank list's full order), whether the units make sense, and whether the slider is a fair size:
+
+```bash
+npm run verify -- r201 r202 e250   # the refs you just wrote
+```
+
+Reports go to `archive/checks.jsonl`. For each failure, fix the prompt as the report says (its `correct` and `suggestion` fields) and check it again, or remove the prompt if the facts cannot be settled. Never commit a prompt that has not passed. Live deploys also refuse any day holding a prompt without a current pass, and editing a prompt means checking it again.
+
 ## Finish
 
 1. `npm run validate:surveys`, then `npm test`. Both must pass.
-2. Tell the user how many were added per theme. They appear in the Studio's pool straight away.
-3. Commit the content files with a message like "Add 24 prompts to the pool". The user judges each prompt when they arrange a week in the Studio. Do not deploy: the next deploy from the Studio carries them.
+2. Every new prompt has passed `npm run verify`.
+3. Tell the user how many were added per theme, and anything held back after a failed check. They appear in the Studio's pool, marked Verified.
+4. Commit the content files and `archive/checks.jsonl` with a message like "Add 24 prompts to the pool". The user judges each prompt when they arrange a week in the Studio. Do not deploy: the next deploy from the Studio carries them.

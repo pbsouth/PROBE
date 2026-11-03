@@ -37,6 +37,20 @@ export interface Summary {
   answer: string[] | string;
   retired?: string | true;
   missing?: true;
+  check?: CheckState;
+  checkSummary?: string;
+}
+
+export type CheckState = 'pass' | 'fail' | 'stale' | 'none';
+
+export interface FactCheck {
+  at: string;
+  verdict: 'pass' | 'fail';
+  answer: { ok: boolean; note: string; correct?: string };
+  units: { ok: boolean; note: string };
+  slider: { ok: boolean; note: string; suggestion?: string };
+  summary: string;
+  sources: string[];
 }
 
 export type DayStatus = 'today' | 'live' | 'changed' | 'empty';
@@ -133,6 +147,8 @@ export interface PromptDetail extends Checks {
   retired?: string;
   locked: string | null;
   uses: Use[];
+  checkState: CheckState;
+  factCheck?: FactCheck;
   options: { categories: string[] };
 }
 
@@ -146,6 +162,7 @@ export interface ArchivedDay {
 
 export interface Job {
   id: string;
+  kind: 'deploy' | 'verify';
   args: string[];
   lines: string[];
   done: boolean;

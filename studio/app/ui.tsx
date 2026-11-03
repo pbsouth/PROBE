@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { answerText, type Summary } from './api';
+import { api, answerText, type CheckState, type Job, type Summary } from './api';
 
 export function KindBadge({ kind }: { kind: string }) {
   const label = kind === 'rank' ? 'Rank' : kind === 'estimate' ? 'Estimate' : 'Your idea';
@@ -24,6 +24,38 @@ export function StatusBadge({ status }: { status: string }) {
   return <span className={`badge ${tone}`}>{label}</span>;
 }
 
+const CHECK: Record<CheckState, [string, string, string]> = {
+  pass: ['good', 'Verified', 'Passed its fact check'],
+  fail: ['bad', 'Check failed', 'Failed its fact check: open it to see why'],
+  stale: ['warn', 'Recheck', 'Edited since its fact check'],
+  none: ['', 'Not checked', 'Not fact-checked yet'],
+};
+
+export function CheckBadge({ state, summary }: { state?: CheckState; summary?: string }) {
+  if (!state) return null;
+  const [tone, label, title] = CHECK[state];
+  return <span className={`badge ${tone}`} title={summary ? `${title}. ${summary}` : title}>{label}</span>;
+}
+
+/** Start a server job (deploy or fact check) and follow it until it finishes. */
+export function useJob(onDone?: (job: Job) => void) {
+  const [job, setJob] = useState<Job | null>(null);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    if (!job || job.done) return;
+    const timer = window.setTimeout(async () => {
+      const next = await api<Job>('GET', `/api/jobs/${job.id}`).catch(() => null);
+      if (!next) return;
+      setJob(next);
+      if (next.done) done.current?.(next);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [job]);
+  const start = useCallback(async (path: string, body: unknown) => setJob(await api<Job>('POST', path, body)), []);
+  return { job, start, running: job !== null && !job.done };
+}
+
 export function PromptCard({ prompt, onOpen, dragProps, className = '' }: {
   prompt: Summary;
   onOpen?: () => void;
@@ -45,6 +77,7 @@ export function PromptCard({ prompt, onOpen, dragProps, className = '' }: {
         <span>{prompt.theme}</span>
         <span>{prompt.difficulty}</span>
         {prompt.retired && <StatusBadge status="retired" />}
+        <CheckBadge state={prompt.check} summary={prompt.checkSummary} />
       </div>
       <div className="card-q">{prompt.question}</div>
       <div className="card-a" title={answerText(prompt)}>{answerText(prompt)}</div>
