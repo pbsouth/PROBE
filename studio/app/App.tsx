@@ -42,11 +42,12 @@ export function App() {
   const ahead = overview?.days.filter((d) => !d.locked) ?? [];
   const live = ahead.filter((d) => d.status === 'live').length;
   const notLive = ahead.length - live;
-  const toReview = overview ? Object.values(overview.ideas.new ?? {}).reduce((a, b) => a + b, 0) : 0;
+  const ideasToReview = overview ? Object.values(overview.ideas.new ?? {}).reduce((a, b) => a + b, 0) : 0;
+  const promptsToReview = overview?.review.prompts ?? 0;
   const counts: Record<Section, string> = {
-    review: overview ? String(toReview) : '',
+    review: overview ? String(ideasToReview + promptsToReview) : '',
     week: overview ? `${ahead.filter((d) => d.status !== 'empty').length}/${ahead.length}` : '',
-    prompts: overview ? `${overview.pool.ranks + overview.pool.estimates} left` : '',
+    prompts: overview ? `${overview.pool.ranks + overview.pool.estimates} in pool` : '',
     archive: overview ? `${overview.archive.days} days` : '',
     deploy: notLive ? `${notLive} pending` : '',
   };
@@ -70,7 +71,7 @@ export function App() {
             <>
               <span>{notLive === 0 ? `All ${ahead.length} days ahead are live.` : `${live} of ${ahead.length} days ahead are live.`}</span>
               <span>{lastLive ? `Live through ${shortDate(lastLive.date)}.` : 'No future day is live yet.'}</span>
-              <span>About {overview.pool.days} days of unplayed prompts left.</span>
+              <span>{overview.pool.days > 0 ? `About ${overview.pool.days} days of approved prompts in the pool.` : 'No approved prompts yet: say yes to some in Review.'}</span>
               {!overview.live.ok && <span style={{ color: 'var(--bad)' }}>Live site unreadable.</span>}
             </>
           ) : <span>Loading</span>}
@@ -78,7 +79,7 @@ export function App() {
       </nav>
       <main className="main">
         {!overview ? <div className="page muted">Loading</div>
-          : section === 'review' ? <Review onCounts={() => reload()} />
+          : section === 'review' ? <Review onCounts={() => reload()} openPrompt={setEditing} counts={{ ideas: ideasToReview, prompts: promptsToReview }} version={version} />
             : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} />
               : section === 'prompts' ? <Prompts openPrompt={setEditing} version={version} />
                 : section === 'archive' ? <Archive overview={overview} openPrompt={setEditing} />

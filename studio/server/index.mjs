@@ -78,6 +78,8 @@ export function createHandler({ studio, jobs, token, port }) {
     ['PUT', /^\/api\/days$/, (_, __, b) => studio.saveDays(b.changes)],
     ['POST', /^\/api\/fill$/, () => studio.fill()],
     ['POST', /^\/api\/lexicon$/, (_, __, b) => studio.addNames(b.category, b.names ?? [])],
+    ['GET', /^\/api\/review\/prompts$/, () => studio.reviewQueue()],
+    ['PATCH', /^\/api\/review\/prompts\/([re]\d+)$/, (m, _, b) => studio.review(m[1], b.verdict)],
     ['GET', /^\/api\/ideas$/, (_, q) => studio.ideas(q.get('status'))],
     ['POST', /^\/api\/ideas$/, (_, __, b) => studio.addIdea(b.q)],
     ['PATCH', /^\/api\/ideas\/([\w.~:@+-]+)$/, (m, _, b) => studio.decide(m[1], b)],

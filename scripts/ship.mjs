@@ -9,7 +9,8 @@
  *
  * Steps: guard the working tree, bring the archive up to date (which corrects
  * past days that never went live), make sure every prompt in the days ahead
- * has passed its fact check (scripts/verify.mjs), validate, test, build,
+ * was approved in Review (scripts/approvals.mjs) and has passed its fact check
+ * (scripts/verify.mjs), validate, test, build,
  * commit the data files, deploy, then read the live bundle back to confirm
  * the next days are on it. Preview and dry runs only warn about unchecked prompts.
  */
@@ -17,6 +18,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { appendDeploy, fetchLive, SCHEDULE_FILE, syncArchive } from './archive.mjs';
+import { approvedRefs, readApprovals } from './approvals.mjs';
+import { readIdeas } from './ideas.mjs';
 import { unverified } from './verify.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -88,6 +91,17 @@ async function main() {
     const missing = future.filter((d) => !schedule[d]);
     console.log(missing.length ? `Warning: ${missing.length} of the next ${HORIZON} days are not written (${missing.join(', ')}). They would run a random draw.` : `All ${HORIZON} days ahead are written.`);
     future = future.filter((d) => schedule[d]).map((d) => ({ date: d, refs: schedule[d] }));
+
+    step('Checking approvals');
+    const approved = approvedRefs(readApprovals(), readIdeas());
+    const unapproved = [...new Set(future.flatMap((d) => d.refs))].filter((r) => !approved.has(r));
+    if (unapproved.length) {
+      const list = unapproved.map((r) => `  ${r}: ${future.filter((d) => d.refs.includes(r)).map((d) => d.date).join(', ')}`).join('\n');
+      if (!dry && !preview) throw new Error(`${unapproved.length} prompt${unapproved.length === 1 ? ' in the days ahead was' : 's in the days ahead were'} never approved in Review:\n${list}\nSay yes to them in Review, or swap them out on the Week page, then deploy again.`);
+      console.log(`Warning: ${unapproved.length} prompt${unapproved.length === 1 ? '' : 's'} not approved. A live deploy would stop here:\n${list}`);
+    } else {
+      console.log('Every prompt in the days ahead was approved in Review.');
+    }
 
     step('Checking the fact checks');
     const promptOf = (ref) => (ref.startsWith('r') ? loaded.surveys.SURVEYS : loaded.estimates.ESTIMATES).find((p) => p.id === Number(ref.slice(1)));

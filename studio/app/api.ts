@@ -39,6 +39,7 @@ export interface Summary {
   missing?: true;
   check?: CheckState;
   checkSummary?: string;
+  review?: 'yes' | 'no' | 'pending';
 }
 
 export type CheckState = 'pass' | 'fail' | 'stale' | 'none';
@@ -78,6 +79,7 @@ export interface Overview {
   pool: { ranks: number; estimates: number; days: number };
   ideas: IdeaCounts;
   archive: { days: number; prompts: number; recorded: string[]; error?: string };
+  review: { prompts: number };
 }
 
 export type IdeaStatus = 'new' | 'keep' | 'nope' | 'promoted';

@@ -61,6 +61,14 @@ describe('Studio edits', () => {
     await expect(studio.saveDays(day('2026-10-25'))).rejects.toThrow(/already started/);
   });
 
+  it('refuses a day holding a prompt that was never approved', async () => {
+    const unplayed: { ref: string; kind: string; review: string }[] = await studio.reviewQueue();
+    const pending = (kind: string, n: number) => unplayed.filter((p) => p.kind === kind && p.review === 'pending').slice(0, n).map((p) => p.ref);
+    const [r1, r2, r3] = pending('rank', 3);
+    const [e1, e2, e3, e4] = pending('estimate', 4);
+    await expect(studio.saveDays({ '2026-11-05': [e1, r1, e2, r2, e3, r3, e4] })).rejects.toThrow(/not been approved/);
+  });
+
   it('refuses a day with the wrong mix of kinds or a played prompt', async () => {
     await expect(studio.saveDays({ '2026-11-05': ['e1', 'e2', 'e3', 'r4', 'r1', 'r2', 'r3'] })).rejects.toThrow(/three rank prompts/);
     const played = daily.DAILY['2026-10-20']!;

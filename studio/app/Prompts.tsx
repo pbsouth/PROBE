@@ -58,7 +58,12 @@ export function Prompts({ openPrompt, version }: { openPrompt: (ref: string) => 
                 </td>
                 <td><KindBadge kind={r.kind} /></td>
                 <td>{r.theme}<div className="muted" style={{ fontSize: 12 }}>{r.difficulty}</div></td>
-                <td><StatusBadge status={r.status} /></td>
+                <td>
+                  <StatusBadge status={r.status} />
+                  {r.status === 'unplayed' && r.review && (
+                    <div style={{ marginTop: 4 }}><span className={`badge ${r.review === 'yes' ? 'good' : r.review === 'no' ? 'bad' : ''}`}>{r.review === 'yes' ? 'In pool' : r.review === 'no' ? 'Left out' : 'Not reviewed'}</span></div>
+                  )}
+                </td>
                 <td className="muted" style={{ whiteSpace: 'nowrap' }}>{when(r)}{r.uses.filter((u) => u.as === 'played').length > 1 && ` +${r.uses.filter((u) => u.as === 'played').length - 1}`}</td>
               </tr>
             ))}

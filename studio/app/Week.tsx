@@ -204,7 +204,8 @@ function Pool({ onDrag, openPrompt }: { onDrag: (s: Summary | null) => void; ope
   return (
     <aside className="pool" aria-label="Unplayed prompts">
       <div className="pool-head">
-        <strong>Pool <span className="muted" style={{ fontWeight: 500 }}>{pool ? `${shown.length} unplayed` : ''}</span></strong>
+        <strong>Pool <span className="muted" style={{ fontWeight: 500 }}>{pool ? `${shown.length} approved and unplayed` : ''}</span></strong>
+        {pool && !pool.length && <span className="muted" style={{ fontSize: 12.5 }}>Empty: say yes to prompts in Review to fill it.</span>}
         <input className="input" placeholder="Search questions and answers" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="grid3">
           <select className="input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">

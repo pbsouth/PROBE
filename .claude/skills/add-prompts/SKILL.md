@@ -54,5 +54,5 @@ Reports go to `archive/checks.jsonl`. For each failure, fix the prompt as the re
 
 1. `npm run validate:surveys`, then `npm test`. Both must pass.
 2. Every new prompt has passed `npm run verify`.
-3. Tell the user how many were added per theme, and anything held back after a failed check. They appear in the Studio's pool, marked Verified.
+3. Tell the user how many were added per theme, and anything held back after a failed check. New prompts wait in the Studio's Review (Prompts) for the user's yes; only approved prompts enter the pool the week is planned from. A prompt written up from an idea the user kept is approved already.
 4. Commit the content files and `archive/checks.jsonl` with a message like "Add 24 prompts to the pool". The user judges each prompt when they arrange a week in the Studio. Do not deploy: the next deploy from the Studio carries them.

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, answerText, THEMES, type Idea, type IdeaStatus } from './api';
+import { PromptReview } from './PromptReview';
 import { KindBadge, StatusBadge, useToast } from './ui';
 
 type Tab = 'new' | 'keep' | 'nope';
@@ -12,7 +13,27 @@ const mix = (id: string) => {
   return h >>> 0;
 };
 
-export function Review({ onCounts }: { onCounts: () => void }) {
+/** Two queues: rough ideas, and the written prompts that only enter the pool with a yes. */
+export function Review({ onCounts, openPrompt, counts, version }: {
+  onCounts: () => void;
+  openPrompt: (ref: string) => void;
+  counts: { ideas: number; prompts: number };
+  version: number;
+}) {
+  const [mode, setMode] = useState<'ideas' | 'prompts'>(() => (sessionStorage.getItem('studio-review') as 'ideas' | 'prompts') || 'prompts');
+  useEffect(() => { sessionStorage.setItem('studio-review', mode); }, [mode]);
+  const switcher = (
+    <div className="tabs" role="tablist" aria-label="What to review" style={{ marginBottom: 12 }}>
+      <button type="button" role="tab" className="tab" aria-selected={mode === 'prompts'} onClick={() => setMode('prompts')}>Prompts<span className="count">{counts.prompts}</span></button>
+      <button type="button" role="tab" className="tab" aria-selected={mode === 'ideas'} onClick={() => setMode('ideas')}>Ideas<span className="count">{counts.ideas}</span></button>
+    </div>
+  );
+  return mode === 'prompts'
+    ? <PromptReview switcher={switcher} onCounts={onCounts} openPrompt={openPrompt} version={version} />
+    : <IdeasReview switcher={switcher} onCounts={onCounts} />;
+}
+
+function IdeasReview({ onCounts, switcher }: { onCounts: () => void; switcher: ReactNode }) {
   const toast = useToast();
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [tab, setTab] = useState<Tab>('new');
@@ -58,6 +79,7 @@ export function Review({ onCounts }: { onCounts: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      if (document.querySelector('.drawer, .dialog')) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); undoLast(); return; }
       if (e.metaKey || e.ctrlKey || e.altKey || tab !== 'new') return;
       const k = e.key.toLowerCase();
@@ -82,7 +104,7 @@ export function Review({ onCounts }: { onCounts: () => void }) {
     }
   };
 
-  if (!ideas) return <div className="page"><p className="muted">Loading ideas</p></div>;
+  if (!ideas) return <div className="page">{switcher}<p className="muted">Loading ideas</p></div>;
   const total = ideas.length;
   const decided = total - count(['new']);
   const listed = ideas.filter((i) => (tab === 'keep' ? ['keep', 'promoted'].includes(i.status) : i.status === tab) && matches(i));
@@ -91,6 +113,7 @@ export function Review({ onCounts }: { onCounts: () => void }) {
     <div className="page">
       <div className="page-head">
         <div>
+          {switcher}
           <h1>Review ideas</h1>
           <p>Yes keeps an idea for writing up. No passes on it. Nothing here is fact-checked yet.</p>
         </div>

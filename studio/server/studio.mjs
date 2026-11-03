@@ -12,6 +12,7 @@ import { ROOT } from '../../scripts/game.mjs';
 import { addIdeas, readIdeas, stats as ideaStats, updateIdea } from '../../scripts/ideas.mjs';
 import { HORIZON } from '../../scripts/ship.mjs';
 import { checkState, latestChecks } from '../../scripts/verify.mjs';
+import { approvedRefs, readApprovals, reviewState, setApproval } from '../../scripts/approvals.mjs';
 import { validateSurveys } from '../../scripts/validate-surveys.mjs';
 
 const RETIRED_FILE = join(ROOT, 'src/data/retired.json');
@@ -53,7 +54,9 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const byRef = new Map();
     for (const s of m.surveys.SURVEYS) byRef.set(`r${s.id}`, { kind: 'rank', survey: s });
     for (const e of m.estimates.ESTIMATES) byRef.set(`e${e.id}`, { kind: 'estimate', estimate: e });
-    return { m, schedule, retired, days, today, byRef, checks: latestChecks() };
+    const approvals = readApprovals();
+    const ideas = readIdeas();
+    return { m, schedule, retired, days, today, byRef, checks: latestChecks(), approvals, ideas, approved: approvedRefs(approvals, ideas) };
   }
 
   function summary(ctx, ref) {
@@ -66,6 +69,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       answer: spec.kind === 'rank' ? p.items.map((i) => i.name) : `${ctx.m.round.formatNumber(p.answer)} ${p.unit}`,
       ...(ctx.retired[ref] !== undefined && { retired: ctx.retired[ref] || true }),
       check: checkState(ref, p, ctx.checks),
+      review: reviewState(ref, ctx.approvals, ctx.ideas),
       ...(ctx.checks.get(ref) && { checkSummary: ctx.checks.get(ref).summary }),
     };
   }
@@ -93,15 +97,20 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     return { refs: draw.map(refOf), source: liveNow.ok ? 'random draw' : 'unknown' };
   }
 
+  /** Every prompt as the scheduler should see it: played or unapproved ones go in as out of rotation. */
   function candidates(ctx) {
     const played = playedRefs(ctx.days);
-    return ctx.m.daily.candidates().map((c) => (played.has(c.ref) && !c.retired ? { ...c, retired: true } : c));
+    return ctx.m.daily.candidates().map((c) => ((played.has(c.ref) || !ctx.approved.has(c.ref)) && !c.retired ? { ...c, retired: true } : c));
   }
 
+  /** Unplayed prompts still in rotation, approved or not: what Review works through. */
   function unplayed(ctx) {
     const used = new Set([...Object.values(ctx.schedule).flat(), ...playedRefs(ctx.days)]);
     return ctx.m.daily.candidates().filter((c) => !c.retired && !used.has(c.ref));
   }
+
+  /** The pool the week is planned from: unplayed and approved. */
+  const pool = (ctx) => unplayed(ctx).filter((c) => ctx.approved.has(c.ref));
 
   /**
    * Record every day that has started and is not archived yet, so the archive
@@ -120,13 +129,13 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const ctx = await load();
     const liveNow = await liveSchedule();
     const { calendar, scheduler, round } = ctx.m;
-    const pool = new Map(ctx.m.daily.candidates().map((c) => [c.ref, c]));
+    const known = new Map(ctx.m.daily.candidates().map((c) => [c.ref, c]));
     const day = (date, refs, extra) => ({
       date,
       day: calendar.dayNumber(calendar.dateFromKey(date)),
       refs,
       prompts: refs.map((r) => summary(ctx, r)),
-      problems: refs.length === 7 ? scheduler.mixProblems(refs.map((r) => pool.get(r)).filter(Boolean)) : [],
+      problems: refs.length === 7 ? scheduler.mixProblems(refs.map((r) => known.get(r)).filter(Boolean)) : [],
       ...extra,
     });
     const today = todayLineup(ctx, liveNow);
@@ -136,14 +145,16 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       const status = !refs.length ? 'empty' : liveRefs && liveRefs.join(' ') === refs.join(' ') ? 'live' : 'changed';
       return day(date, refs, { status, locked: false });
     });
-    const left = unplayed(ctx);
+    const left = pool(ctx);
     const ranks = left.filter((c) => c.kind === 'rank').length;
+    const pending = unplayed(ctx).filter((c) => reviewState(c.ref, ctx.approvals, ctx.ideas) === 'pending').length;
     return {
       today: ctx.today,
       horizon: HORIZON,
       days: [day(ctx.today, today.refs, { status: 'today', source: today.source, locked: true }), ...ahead],
       live: { ok: liveNow.ok, error: liveNow.error, checkedAt: liveNow.checkedAt },
       pool: { ranks, estimates: left.length - ranks, days: Math.floor(Math.min(ranks / round.RANK_PROMPTS, (left.length - ranks) / round.ESTIMATE_PROMPTS)) },
+      review: { prompts: pending },
       archive: { days: ctx.days.length, prompts: playedRefs(ctx.days).size, recorded: archived.recorded, ...(archived.error && { error: archived.error }) },
       ideas: ideaStats(readIdeas()),
     };
@@ -151,7 +162,34 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
 
   async function poolList() {
     const ctx = await load();
-    return unplayed(ctx).map((c) => summary(ctx, c.ref));
+    return pool(ctx).map((c) => summary(ctx, c.ref));
+  }
+
+  /** Unplayed prompts with what a reviewer needs to judge them, and their yes or no so far. */
+  async function reviewQueue() {
+    const ctx = await load();
+    return unplayed(ctx).map((c) => {
+      const spec = ctx.byRef.get(c.ref);
+      const p = spec.kind === 'rank' ? spec.survey : spec.estimate;
+      return {
+        ...summary(ctx, c.ref),
+        ...(spec.kind === 'rank'
+          ? { five: p.items.map((i) => ({ name: i.name, ...(i.value && { value: i.value }) })), unit: p.unit }
+          : { value: p.answer, unit: p.unit, min: p.min, max: p.max }),
+        source: p.source,
+        asOf: p.asOf,
+        reviewedAt: ctx.approvals[c.ref]?.at,
+      };
+    });
+  }
+
+  function review(ref, verdict) {
+    try {
+      setApproval(ref, verdict ?? null);
+    } catch (error) {
+      throw new StudioError(error.message);
+    }
+    return { ref, review: verdict ?? 'pending' };
   }
 
   async function prompts() {
@@ -327,6 +365,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       if (kinds.filter((k) => k === 'rank').length !== 3) throw new StudioError(`${date} needs three rank prompts and four estimates.`);
       if (refs.some((r) => pool.get(r).retired)) throw new StudioError(`${date} holds a retired prompt.`);
       if (refs.some((r) => played.has(r))) throw new StudioError(`${date} holds a prompt players have already seen.`);
+      const unapproved = refs.filter((r) => !ctx.approved.has(r));
+      if (unapproved.length) throw new StudioError(`${unapproved.join(', ')} ${unapproved.length === 1 ? 'has' : 'have'} not been approved in Review, so ${unapproved.length === 1 ? 'it is' : 'they are'} not in the pool.`);
       next[date] = refs;
     }
     const seen = new Map();
@@ -349,13 +389,16 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     for (let i = 1; i <= HORIZON; i++) {
       const date = ctx.m.calendar.addDays(ctx.today, i);
       if (schedule[date]) continue;
-      const left = unplayed({ ...ctx, schedule });
+      const left = pool({ ...ctx, schedule });
       const ranks = left.filter((c) => c.kind === 'rank').length;
       const horizon = Math.max(1, Math.floor(Math.min(ranks / 3, (left.length - ranks) / 4)));
       try {
         Object.assign(schedule, ctx.m.scheduler.extendSchedule({ schedule, pool: candidates(ctx), days: 1, from: date, horizon }));
       } catch (error) {
-        throw new StudioError(error.message.replace(/^schedule: /, ''), 409);
+        // Keep the days already picked, then say where it stopped.
+        if (picked.length) writeFileSync(SCHEDULE_FILE, formatSchedule(schedule));
+        const reason = error.message.replace(/^schedule: /, '').replace(/ unplayed\)\. Add prompts and run again\./, ' approved and unplayed).');
+        throw new StudioError(`${picked.length ? `Filled ${picked.length} day${picked.length === 1 ? '' : 's'}, then stopped: ` : ''}${reason} Approve more prompts in Review.`, 409);
       }
       picked.push(date);
     }
@@ -373,7 +416,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
   }
 
   return {
-    overview, poolList, prompts, history, prompt, checkDraft, savePrompt, retire, rewrite, saveDays, fill, addNames,
+    overview, poolList, reviewQueue, review, prompts, history, prompt, checkDraft, savePrompt, retire, rewrite, saveDays, fill, addNames,
     refreshLive: () => liveSchedule(true),
     ideas: (status) => readIdeas().filter((i) => !status || i.status === status),
     decide(id, fields) {
