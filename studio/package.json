@@ -1,0 +1,16 @@
+{
+  "name": "probe-studio",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The PROBE desk: review ideas, plan the week, edit prompts and deploy.",
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "install-app": "node electron/install.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "electron": "45.2.1"
+  }
+}

@@ -26,8 +26,8 @@ function createJobs() {
       if (running && !running.done) throw new StudioError('A deploy is already running.', 409);
       const id = randomBytes(6).toString('hex');
       const job = { id, args, lines: [], done: false, ok: null, startedAt: new Date().toISOString() };
-      const child = spawn(process.execPath, ['scripts/ship.mjs', ...args], { cwd: ROOT, env: process.env });
-      const take = (chunk) => job.lines.push(...String(chunk).split('\n').filter((l, i, a) => l || i < a.length - 1));
+      const child = spawn(process.execPath, ['scripts/ship.mjs', ...args], { cwd: ROOT, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
+      const take = (chunk) => job.lines.push(...String(chunk).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l, i, a) => l || i < a.length - 1));
       child.stdout.on('data', take);
       child.stderr.on('data', take);
       child.on('error', (error) => { job.lines.push(`Could not start: ${error.message}`); job.done = true; job.ok = false; });

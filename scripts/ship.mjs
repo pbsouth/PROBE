@@ -42,7 +42,8 @@ function run(command, args, { capture = false } = {}) {
   const result = spawnSync(command, args, { cwd: ROOT, stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', encoding: 'utf8' });
   if (result.error) throw new Error(`${command} could not start: ${result.error.message}`);
   if (capture && result.status !== 0) process.stderr.write(result.stderr ?? '');
-  return { ok: result.status === 0, out: (result.stdout ?? '').trim() };
+  // Only the end is trimmed: `git status --porcelain` lines start with a meaningful space.
+  return { ok: result.status === 0, out: (result.stdout ?? '').trimEnd() };
 }
 
 function must(command, args, what) {
