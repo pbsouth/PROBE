@@ -112,6 +112,8 @@ export interface Idea {
   lens?: string;
   status: IdeaStatus;
   note?: string;
+  /** Why the last write-up of this idea failed. */
+  failed?: string;
   shaky?: boolean;
   source?: string;
   ref?: string;

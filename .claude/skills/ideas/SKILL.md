@@ -22,7 +22,8 @@ node scripts/ideas.mjs list keep            # the kept ideas, as JSON
 | `theme`, `difficulty` | as in the game |
 | `lens` | the angle it came from, e.g. `scale-shock`, `mine` |
 | `status` | `new`, `keep`, `nope`, or `promoted` |
-| `note` | what the user wants changed; it overrides the draft |
+| `note` | legacy: notes are no longer used |
+| `failed` | why the last write-up failed |
 | `reason` | why it was passed on (only on ideas from the old page) |
 | `shaky` | the writer was unsure of the facts |
 | `ref` | set on promotion: the prompt it became, e.g. `r201` |
@@ -46,9 +47,9 @@ Answers in the pile are unverified sketches. Nothing reaches players without bei
 
 ## Write up (in the Studio)
 
-Since 4 November 2026 prompts are made only from kept ideas, and the user does it in PROBE Studio: Review has three stages, **Inbox** (new ideas, Y / N, T for yes with a note), **Approved** (kept ideas: tick some and click Write up) and **Ready** (written prompts, dragged into days on the Week page).
+Since 4 November 2026 prompts are made only from kept ideas, and the user does it in PROBE Studio: Review has three stages, **Inbox** (new ideas: the question only, Y / N), **Approved** (kept ideas: tick some and click Write up) and **Ready** (written prompts, dragged into days on the Week page).
 
-Write up runs `scripts/writeup.mjs <ideaId>...` in the background. For each idea, Claude researches it on the web following `scripts/writeup-brief.md` (the `/add-prompts` content rules), the Studio's own checks catch anything mechanical (one fix-up round), `createFromIdea` in `studio/server/studio.mjs` saves the prompt and marks the idea `promoted`, and the fact check (`runCheck`) runs on it. An idea that cannot be written stays kept, with why added to its note.
+Write up runs `scripts/writeup.mjs <ideaId>...` in the background. For each idea, Claude researches it on the web following `scripts/writeup-brief.md` (the `/add-prompts` content rules), the Studio's own checks catch anything mechanical (one fix-up round), `createFromIdea` in `studio/server/studio.mjs` saves the prompt and marks the idea `promoted`, and the fact check (`runCheck`) runs on it. The writer sees only the idea's question, kind, theme and difficulty: it finds the answer itself, since the pile's draft answers are unchecked sketches. An idea that cannot be written stays kept, with why in its `failed` field, shown in Approved.
 
 When the user asks you to write up keeps in chat, point them at the Write up button rather than doing it by hand. Run `node scripts/writeup.mjs <id>...` yourself only if they ask you to, and never while they have a write-up running in the Studio.
 

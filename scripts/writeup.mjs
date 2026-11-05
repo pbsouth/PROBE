@@ -15,7 +15,7 @@
  *   [<ideaId>] CHECKING <ref>
  *   [<ideaId>] READY <ref> PASS|FAIL <summary>
  *   [<ideaId>] FAILED <why>
- * A failed write-up leaves the idea kept, with why added to its note.
+ * A failed write-up leaves the idea kept, with why in its `failed` field.
  * Exits 1 when any idea failed.
  */
 import { spawn } from 'node:child_process';
@@ -67,9 +67,12 @@ export const SCHEMA = {
   },
 };
 
-/** What the writer sees of an idea: the parts that matter, not its bookkeeping. */
+/**
+ * What the writer sees of an idea: the question and its shape only. The pile's
+ * draft answers are unchecked sketches, so the writer finds the answer itself.
+ */
 export function ideaForBrief(idea) {
-  const keep = ['kind', 'q', 'five', 'answer', 'hook', 'theme', 'difficulty', 'source', 'note', 'shaky'];
+  const keep = ['kind', 'q', 'theme', 'difficulty'];
   const shown = Object.fromEntries(keep.filter((k) => idea[k] !== undefined).map((k) => [k, idea[k]]));
   if (idea.kind === 'raw') shown.kind = 'raw (the editor typed only a line: work out the prompt they mean, rank or estimate)';
   return JSON.stringify(shown, null, 2);
@@ -124,12 +127,11 @@ Problems:
 ${problems.map((p) => `- ${p}`).join('\n')}`;
 
 /** Run one idea from kept to Ready (or back to kept with a reason). Returns true on success. */
-export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, check = runCheck, record = saveCheck, noteIdea = updateIdea }) {
+export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, check = runCheck, record = saveCheck, recordFailure = updateIdea }) {
   const tag = `[${idea.id}]`;
   const fail = (why) => {
     log(`${tag} FAILED ${why}`);
-    const note = [idea.note, `Write-up failed: ${why}`].filter(Boolean).join('\n');
-    try { noteIdea(idea.id, { note }); } catch { /* the idea went away; nothing to note */ }
+    try { recordFailure(idea.id, { failed: why }); } catch { /* the idea went away; nothing to record */ }
     return false;
   };
   log(`${tag} WRITING ${idea.q}`);
@@ -216,7 +218,7 @@ async function main() {
         if (!(await writeUp({ idea, studio, game, lock, log }))) failed += 1;
       }
     }));
-    console.log(failed ? `\n${failed} idea${failed === 1 ? '' : 's'} could not be written up; why is in each note.` : '\nEvery idea is written up and in Ready.');
+    console.log(failed ? `\n${failed} idea${failed === 1 ? '' : 's'} could not be written up; Approved shows why.` : '\nEvery idea is written up and in Ready.');
   } finally {
     await game.close();
   }

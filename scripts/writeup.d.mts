@@ -9,5 +9,5 @@ export function writeUp(input: {
   ask?: (prompt: string, schema?: object, label?: string) => Promise<any>;
   check?: (input: any) => Promise<any>;
   record?: (entry: any) => void;
-  noteIdea?: (id: string, fields: Record<string, unknown>) => unknown;
+  recordFailure?: (id: string, fields: Record<string, unknown>) => unknown;
 }): Promise<boolean>;

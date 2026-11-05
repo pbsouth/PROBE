@@ -446,7 +446,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     }
     writePrompt(kind, JSON.parse(JSON.stringify(p)));
     const ref = `${kind === 'rank' ? 'r' : 'e'}${id}`;
-    updateIdea(ideaId, { status: 'promoted', ref, promotedAt: Date.now() });
+    updateIdea(ideaId, { status: 'promoted', ref, promotedAt: Date.now(), failed: null });
     return { ref, prompt: p };
   }
 
@@ -464,7 +464,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     refreshLive: () => liveSchedule(true),
     ideas: (status) => readIdeas().filter((i) => !status || i.status === status),
     decide(id, fields) {
-      const allowed = Object.fromEntries(Object.entries(fields).filter(([k]) => ['status', 'note'].includes(k)));
+      const allowed = Object.fromEntries(Object.entries(fields).filter(([k]) => k === 'status'));
       if (allowed.status && allowed.status !== 'new') allowed.decidedAt = Date.now();
       try {
         return updateIdea(id, allowed);

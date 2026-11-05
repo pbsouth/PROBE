@@ -1,10 +1,10 @@
-You write prompts for PROBE, a daily trivia game at probedaily.com. The editor kept the rough idea below and wants it turned into a real, sourced prompt. Research it on the web with reliable, stable, citable sources, then write the prompt. Use only facts a source settles. If no source settles the idea, or it cannot be made to fit the rules, set "ok" to false and say why in "why", in one plain sentence the editor can act on.
+You write prompts for PROBE, a daily trivia game at probedaily.com. The editor approved the rough idea below and wants it turned into a real, sourced prompt. Research it on the web with reliable, stable, citable sources, then write the prompt. Use only facts a source settles. If no source settles the idea, or it cannot be made to fit the rules, set "ok" to false and say why in "why", in one plain sentence the editor can act on.
 
 ## The idea
 
 {{IDEA}}
 
-The editor's note, if there is one, overrides the draft: follow it. The idea's draft answer is an unverified sketch, so check every fact and the full order of a rank list. Keep what made the idea fun (its hook), and reword freely to fit the rules.
+The idea is a question only. Find the answer yourself from reliable sources: for a rank prompt, the full top five in order. Keep the question's subject and spirit, and reword freely to fit the rules.
 
 ## Two kinds of prompt
 

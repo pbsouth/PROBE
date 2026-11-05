@@ -4,7 +4,7 @@ import { CheckBadge, KindBadge, useToast } from './ui';
 
 /** The line from idea to schedule: Inbox (unreviewed), Approved (kept, to write up), Ready (sourced prompts to drag into days). */
 type Stage = 'inbox' | 'approved' | 'ready';
-type Undo = { id: string; status: IdeaStatus; note?: string };
+type Undo = { id: string; status: IdeaStatus };
 type Step = { step: 'WRITING' | 'FIXING' | 'CHECKING' | 'READY' | 'FAILED'; text: string };
 
 /** A stable mix, so neighbouring ideas come from different writers rather than one lens in a row. */
@@ -130,44 +130,27 @@ function Filters({ kind, setKind, theme, setTheme }: { kind: string; setKind: (k
   );
 }
 
-function IdeaBody({ idea }: { idea: Idea }) {
-  return (
-    <>
-      {idea.five ? (
-        <ol className="five">{idea.five.map((n, i) => <li key={`${i}-${n}`}><b>{i + 1}</b>{n}</li>)}</ol>
-      ) : idea.answer ? (
-        <div className="big-answer">{idea.answer}</div>
-      ) : null}
-      {idea.hook && <p className="hook">{idea.hook}</p>}
-    </>
-  );
-}
-
 /** 1. Every idea nobody has said yes or no to, one at a time. */
 function Inbox({ ideas, save }: { ideas: Idea[]; save: (id: string, fields: Partial<Idea>) => void }) {
   const [kind, setKind] = useState('');
   const [theme, setTheme] = useState('');
   const [undo, setUndo] = useState<Undo[]>([]);
-  const [noting, setNoting] = useState(false);
-  const [note, setNote] = useState('');
   const queue = useMemo(() => ideas.filter((i) => i.status === 'new' && (!kind || i.kind === kind) && (!theme || i.theme === theme))
     .sort((a, b) => mix(a.id) - mix(b.id)), [ideas, kind, theme]);
   const current = queue[0];
   const decided = ideas.length - ideas.filter((i) => i.status === 'new').length;
 
-  const decide = useCallback((status: IdeaStatus, withNote?: string) => {
+  const decide = useCallback((status: IdeaStatus) => {
     if (!current) return;
-    setUndo((u) => [...u.slice(-49), { id: current.id, status: current.status, ...(current.note && { note: current.note }) }]);
-    save(current.id, { status, ...(withNote?.trim() && { note: withNote.trim() }) });
-    setNoting(false);
-    setNote('');
+    setUndo((u) => [...u.slice(-49), { id: current.id, status: current.status }]);
+    save(current.id, { status });
   }, [current, save]);
 
   const undoLast = useCallback(() => {
     const last = undo.at(-1);
     if (!last) return;
     setUndo((u) => u.slice(0, -1));
-    save(last.id, { status: last.status, note: last.note ?? '' });
+    save(last.id, { status: last.status });
   }, [undo, save]);
 
   useEffect(() => {
@@ -179,7 +162,6 @@ function Inbox({ ideas, save }: { ideas: Idea[]; save: (id: string, fields: Part
       const k = e.key.toLowerCase();
       if (k === 'y' || e.key === 'ArrowRight') decide('keep');
       else if (k === 'n' || e.key === 'ArrowLeft') decide('nope');
-      else if (k === 't') { e.preventDefault(); setNoting(true); }
       else if (k === 'u') undoLast();
     };
     window.addEventListener('keydown', onKey);
@@ -203,38 +185,13 @@ function Inbox({ ideas, save }: { ideas: Idea[]; save: (id: string, fields: Part
               <KindBadge kind={current.kind} />
               {current.theme && <span>{current.theme}</span>}
               {current.difficulty && <span>{current.difficulty}</span>}
-              {current.lens && <span>{current.lens.replace(/-/g, ' ')}</span>}
-              {current.shaky && <span className="badge warn">Unverified facts</span>}
             </div>
             <h2 className="idea-q">{current.q}</h2>
-            <IdeaBody idea={current} />
           </article>
-          {noting ? (
-            <form className="panel" style={{ width: 'min(640px, 100%)', padding: 12, display: 'grid', gap: 8 }} onSubmit={(e) => { e.preventDefault(); decide('keep', note); }}>
-              <textarea
-                className="input"
-                autoFocus
-                style={{ minHeight: 60 }}
-                placeholder="What to change in the write-up, e.g. make it top 5 by revenue"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); decide('keep', note); }
-                  if (e.key === 'Escape') { setNoting(false); setNote(''); }
-                }}
-              />
-              <div className="row" style={{ justifyContent: 'flex-end' }}>
-                <button type="button" className="btn ghost small" onClick={() => { setNoting(false); setNote(''); }}>Cancel</button>
-                <button type="submit" className="btn primary small">Yes, with this note <span className="kbd">Enter</span></button>
-              </div>
-            </form>
-          ) : (
-            <div className="decide">
-              <button type="button" className="btn big no" onClick={() => decide('nope')}>No <span className="kbd">N</span></button>
-              <button type="button" className="btn big" onClick={() => setNoting(true)}>Yes, with a note <span className="kbd">T</span></button>
-              <button type="button" className="btn big primary" onClick={() => decide('keep')}>Yes <span className="kbd">Y</span></button>
-            </div>
-          )}
+          <div className="decide">
+            <button type="button" className="btn big no" onClick={() => decide('nope')}>No <span className="kbd">N</span></button>
+            <button type="button" className="btn big primary" onClick={() => decide('keep')}>Yes <span className="kbd">Y</span></button>
+          </div>
           <button type="button" className="btn ghost small" onClick={undoLast} disabled={!undo.length}>Undo last <span className="kbd">U</span></button>
         </>
       ) : (
@@ -332,20 +289,12 @@ function Approved({ ideas, save, job, writeUp, onAdded }: {
                 <KindBadge kind={i.kind} />
                 {i.theme && <span>{i.theme}</span>}
                 {i.difficulty && <span>{i.difficulty}</span>}
-                {i.shaky && <span className="badge warn">Unverified facts</span>}
                 {step && <span className={`badge ${STEP_LABEL[step.step][0]}`} title={step.text}>{STEP_LABEL[step.step][1]}</span>}
               </div>
               <h3>{i.q}</h3>
-              <div className="muted">{answerText(i)}</div>
-              {step?.step === 'FAILED' && <div className="notice bad" style={{ marginTop: 8 }}>{step.text}</div>}
-              <textarea
-                className="input"
-                style={{ marginTop: 10, width: '100%', minHeight: 44 }}
-                placeholder="Note for the write-up (what to change, why you like it)"
-                defaultValue={i.note ?? ''}
-                disabled={busy}
-                onBlur={(e) => { if ((i.note ?? '') !== e.target.value.trim()) save(i.id, { note: e.target.value.trim() }); }}
-              />
+              {(step?.step === 'FAILED' || (!step && i.failed)) && (
+                <div className="notice bad" style={{ marginTop: 8 }}>Last write-up failed: {step?.step === 'FAILED' ? step.text : i.failed}</div>
+              )}
             </div>
             <div className="actions">
               <button type="button" className="btn small" disabled={busy} onClick={() => save(i.id, { status: 'nope' })} title="Say no after all: it leaves Approved">Remove</button>

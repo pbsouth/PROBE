@@ -75,9 +75,9 @@ describe('an unwritten day', () => {
 
 describe('the days that ran as random draws', () => {
   it('are pinned to what players had', () => {
-    // From archive/days.jsonl, recorded as each day started.
-    expect(DAILY['2026-11-04']).toEqual(['e62', 'r108', 'e183', 'r38', 'e26', 'r176', 'e44']);
-    for (const date of PINNED_DRAWS) expect(DAILY[date]).toHaveLength(ROUND_SIZE);
+    // From archive/days.jsonl, recorded as each day started. 4 November was today at the reset, so the editor could still change it.
+    expect(DAILY['2026-11-03']).toEqual(['r65', 'e43', 'r35', 'e89', 'e218', 'e125', 'r96']);
+    for (const date of PINNED_DRAWS.filter((d) => d < '2026-11-04')) expect(DAILY[date]).toHaveLength(ROUND_SIZE);
   });
 });
 
