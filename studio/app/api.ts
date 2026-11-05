@@ -10,12 +10,25 @@ const token = (() => {
   return sessionStorage.getItem('studio-token') ?? '';
 })();
 
+/** Set once the server says its code changed on disk since it started: it must be restarted. */
+let serverStale = false;
+const staleListeners = new Set<() => void>();
+export function onServerStale(listen: () => void) {
+  if (serverStale) listen();
+  staleListeners.add(listen);
+  return () => { staleListeners.delete(listen); };
+}
+
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
     headers: { 'x-studio-token': token, ...(body !== undefined && { 'content-type': 'application/json' }) },
     ...(body !== undefined && { body: JSON.stringify(body) }),
   });
+  if (res.headers.get('x-studio-stale') === '1' && !serverStale) {
+    serverStale = true;
+    for (const listen of staleListeners) listen();
+  }
   const data = await res.json().catch(() => ({ error: res.statusText }));
   if (!res.ok) throw new Error(data.error ?? res.statusText);
   return data as T;

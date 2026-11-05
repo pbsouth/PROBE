@@ -8,7 +8,9 @@
  *   node studio/server/index.mjs --port 5180 --token dev   a fixed port and token, for the Browser pane
  */
 import { spawn } from 'node:child_process';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { openGame, ROOT } from '../../scripts/game.mjs';
@@ -16,6 +18,25 @@ import { createStudio, StudioError } from './studio.mjs';
 
 const APP_ROOT = fileURLToPath(new URL('../app', import.meta.url));
 const MAX_BODY = 1_000_000;
+
+/**
+ * A fingerprint of the server's own code (studio/server and scripts). The
+ * window reloads its screens from disk, but this process keeps the code it
+ * started with, so after an update the two can disagree. Each response says
+ * when they do, and the app asks to be reopened.
+ */
+export function codeFingerprint(root = ROOT) {
+  const hash = createHash('sha256');
+  for (const dir of ['studio/server', 'scripts']) {
+    for (const name of readdirSync(join(root, dir)).filter((n) => n.endsWith('.mjs')).sort()) {
+      const { mtimeMs, size } = statSync(join(root, dir, name));
+      hash.update(`${dir}/${name}:${mtimeMs}:${size};`);
+    }
+  }
+  return hash.digest('hex').slice(0, 16);
+}
+const STARTED_WITH = codeFingerprint();
+const stale = () => { try { return codeFingerprint() !== STARTED_WITH; } catch { return false; } };
 
 /** Deploys and fact checks, run as child scripts and kept in memory while the app is open. */
 function createJobs() {
@@ -105,7 +126,7 @@ export function createHandler({ studio, jobs, token, port }) {
 
   return async function api(req, res) {
     const send = (status, data) => {
-      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...(stale() && { 'x-studio-stale': '1' }) });
       res.end(JSON.stringify(data));
     };
     if (!hosts().has(req.headers.host)) return send(403, { error: 'Unknown host.' });
@@ -123,7 +144,7 @@ export function createHandler({ studio, jobs, token, port }) {
         return send(status, { error: error.message });
       }
     }
-    return send(404, { error: 'No such endpoint.' });
+    return send(404, { error: stale() ? 'PROBE Studio was updated while it was open. Quit it and open it again.' : 'No such endpoint.' });
   };
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, shortDate, type Overview } from './api';
+import { api, onServerStale, shortDate, type Overview } from './api';
 import { Archive } from './Archive';
 import { Deploy } from './Deploy';
 import { Editor } from './Editor';
@@ -17,6 +17,8 @@ export function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const [stale, setStale] = useState(false);
+  useEffect(() => onServerStale(() => setStale(true)), []);
 
   const reload = useCallback((refreshLive = false) => {
     api<Overview>('GET', `/api/overview${refreshLive ? '?refresh=1' : ''}`).then(setOverview).catch((e) => toast({ text: e.message, tone: 'bad' }));
@@ -79,6 +81,11 @@ export function App() {
         </div>
       </nav>
       <main className="main">
+        {stale && (
+          <div className="notice bad" role="alert" style={{ position: 'fixed', top: 14, left: '50%', transform: 'translateX(-50%)', zIndex: 40, width: 'min(620px, 90vw)', boxShadow: 'var(--shadow-lg)', background: 'linear-gradient(var(--bad-soft), var(--bad-soft)), var(--panel)', border: '1px solid var(--bad)' }}>
+            PROBE Studio was updated while it was open, so its server is running old code and some buttons will fail. Quit PROBE Studio (Cmd Q) and open it again.
+          </div>
+        )}
         {!overview ? <div className="page muted">Loading</div>
           : section === 'review' ? <Review onCounts={() => reload()} openPrompt={setEditing} version={version} />
             : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} />
