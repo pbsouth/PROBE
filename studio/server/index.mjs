@@ -91,7 +91,6 @@ export function createHandler({ studio, jobs, token, port }) {
   const routes = [
     ['GET', /^\/api\/overview$/, (_, q) => studio.overview({ refreshLive: q.get('refresh') === '1' })],
     ['GET', /^\/api\/pool$/, () => studio.poolList()],
-    ['GET', /^\/api\/prompts$/, () => studio.prompts()],
     ['GET', /^\/api\/history$/, () => studio.history()],
     ['GET', /^\/api\/prompts\/([re]\d+)$/, (m) => studio.prompt(m[1])],
     ['POST', /^\/api\/prompts\/([re]\d+)\/check$/, (m, _, b) => studio.checkDraft(m[1], b.prompt ?? {})],

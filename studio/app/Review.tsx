@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, answerText, THEMES, type Idea, type IdeaStatus, type Job, type Summary } from './api';
-import { CheckBadge, KindBadge, StatusBadge, useToast } from './ui';
+import { CheckBadge, KindBadge, useToast } from './ui';
 
 /** The line from idea to schedule: Inbox (unreviewed), Approved (kept, to write up), Ready (sourced prompts to drag into days). */
-type Stage = 'inbox' | 'approved' | 'ready' | 'passed';
+type Stage = 'inbox' | 'approved' | 'ready';
 type Undo = { id: string; status: IdeaStatus; note?: string };
 type Step = { step: 'WRITING' | 'FIXING' | 'CHECKING' | 'READY' | 'FAILED'; text: string };
 
@@ -30,7 +30,10 @@ export function Review({ onCounts, openPrompt, version }: {
   version: number;
 }) {
   const toast = useToast();
-  const [stage, setStage] = useState<Stage>(() => (sessionStorage.getItem('studio-stage') as Stage) || 'inbox');
+  const [stage, setStage] = useState<Stage>(() => {
+    const saved = sessionStorage.getItem('studio-stage');
+    return saved === 'approved' || saved === 'ready' ? saved : 'inbox';
+  });
   useEffect(() => { sessionStorage.setItem('studio-stage', stage); }, [stage]);
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [ready, setReady] = useState<Summary[] | null>(null);
@@ -89,7 +92,6 @@ export function Review({ onCounts, openPrompt, version }: {
     ['inbox', 'Inbox', count('new')],
     ['approved', 'Approved', count('keep')],
     ['ready', 'Ready', ready?.length ?? ''],
-    ['passed', 'Passed', count('nope')],
   ];
 
   return (
@@ -103,15 +105,14 @@ export function Review({ onCounts, openPrompt, version }: {
       <div className="tabs" role="tablist" aria-label="Stage" style={{ marginBottom: 16 }}>
         {stages.map(([id, label, n], i) => (
           <button key={id} type="button" role="tab" className="tab" aria-selected={stage === id} onClick={() => setStage(id)}>
-            {i < 3 ? `${i + 1}. ` : ''}{label}<span className="count">{n}</span>
+            {i + 1}. {label}<span className="count">{n}</span>
           </button>
         ))}
       </div>
       {!ideas ? <p className="muted">Loading</p>
         : stage === 'inbox' ? <Inbox ideas={ideas} save={save} />
           : stage === 'approved' ? <Approved ideas={ideas} save={save} job={job} writeUp={writeUp} onAdded={(idea) => { setIdeas((l) => [...(l ?? []), idea]); onCounts(); }} />
-            : stage === 'ready' ? <Ready ready={ready} openPrompt={openPrompt} />
-              : <Passed ideas={ideas} save={save} />}
+            : <Ready ready={ready} openPrompt={openPrompt} />}
     </div>
   );
 }
@@ -347,7 +348,7 @@ function Approved({ ideas, save, job, writeUp, onAdded }: {
               />
             </div>
             <div className="actions">
-              <button type="button" className="btn small" disabled={busy} onClick={() => save(i.id, { status: 'nope' })}>Pass</button>
+              <button type="button" className="btn small" disabled={busy} onClick={() => save(i.id, { status: 'nope' })} title="Say no after all: it leaves Approved">Remove</button>
               <button type="button" className="btn small ghost" disabled={busy} onClick={() => save(i.id, { status: 'new' })}>Back to inbox</button>
             </div>
           </div>
@@ -415,30 +416,6 @@ function Ready({ ready, openPrompt }: { ready: Summary[] | null; openPrompt: (re
                 ))}
               </div>
             )}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Passed({ ideas, save }: { ideas: Idea[]; save: (id: string, fields: Partial<Idea>) => void }) {
-  const listed = ideas.filter((i) => i.status === 'nope');
-  return (
-    <div className="list">
-      {!listed.length && <div className="panel empty"><h2>Nothing passed</h2><p>Ideas you say no to land here.</p></div>}
-      {listed.map((i) => (
-        <div key={i.id} className="list-row panel">
-          <div>
-            <div className="meta" style={{ marginBottom: 6 }}>
-              <KindBadge kind={i.kind} />{i.theme && <span>{i.theme}</span>}{i.status === 'promoted' && <StatusBadge status="written" />}
-            </div>
-            <h3>{i.q}</h3>
-            <div className="muted">{answerText(i)}</div>
-          </div>
-          <div className="actions">
-            <button type="button" className="btn small" onClick={() => save(i.id, { status: 'keep' })}>Approve</button>
-            <button type="button" className="btn small ghost" onClick={() => save(i.id, { status: 'new' })}>Back to inbox</button>
           </div>
         </div>
       ))}

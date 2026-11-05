@@ -186,20 +186,6 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     return pool(ctx).map((c) => summary(ctx, c.ref));
   }
 
-  async function prompts() {
-    const ctx = await load();
-    const liveNow = await liveSchedule();
-    const use = usage(ctx, todayLineup(ctx, liveNow).refs);
-    return [...ctx.byRef.keys()].map((ref) => {
-      const uses = use.get(ref) ?? [];
-      const status = ctx.retired[ref] !== undefined ? 'retired'
-        : uses.some((u) => u.as === 'today') ? 'today'
-          : uses.some((u) => u.as === 'scheduled') ? 'scheduled'
-            : uses.some((u) => u.as === 'played') ? 'played' : 'unplayed';
-      return { ...summary(ctx, ref), status, uses };
-    });
-  }
-
   function history() {
     return readDays().reverse();
   }
@@ -474,7 +460,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
   }
 
   return {
-    overview, poolList, prompts, checkIdeaDraft, createFromIdea, history, prompt, checkDraft, savePrompt, retire, rewrite, saveDays, fill, addNames,
+    overview, poolList, checkIdeaDraft, createFromIdea, history, prompt, checkDraft, savePrompt, retire, rewrite, saveDays, fill, addNames,
     refreshLive: () => liveSchedule(true),
     ideas: (status) => readIdeas().filter((i) => !status || i.status === status),
     decide(id, fields) {

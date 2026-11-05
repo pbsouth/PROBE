@@ -3,17 +3,19 @@ import { api, onServerStale, shortDate, type Overview } from './api';
 import { Archive } from './Archive';
 import { Deploy } from './Deploy';
 import { Editor } from './Editor';
-import { Prompts } from './Prompts';
 import { Review } from './Review';
 import { useToast } from './ui';
 import { Week } from './Week';
 
-type Section = 'review' | 'week' | 'prompts' | 'archive' | 'deploy';
-const SECTIONS: [Section, string][] = [['review', 'Review'], ['week', 'Week'], ['prompts', 'Prompts'], ['archive', 'Archive'], ['deploy', 'Deploy']];
+type Section = 'review' | 'week' | 'archive' | 'deploy';
+const SECTIONS: [Section, string][] = [['review', 'Review'], ['week', 'Week'], ['archive', 'Archive'], ['deploy', 'Deploy']];
 
 export function App() {
   const toast = useToast();
-  const [section, setSection] = useState<Section>(() => (sessionStorage.getItem('studio-section') as Section) || 'review');
+  const [section, setSection] = useState<Section>(() => {
+    const saved = sessionStorage.getItem('studio-section');
+    return SECTIONS.some(([id]) => id === saved) ? (saved as Section) : 'review';
+  });
   const [overview, setOverview] = useState<Overview | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -50,7 +52,6 @@ export function App() {
   const counts: Record<Section, string> = {
     review: overview ? `${inbox} / ${approved}` : '',
     week: overview ? `${ahead.filter((d) => d.status !== 'empty').length}/${ahead.length}` : '',
-    prompts: overview ? `${overview.pool.ranks + overview.pool.estimates} ready` : '',
     archive: overview?.archive ? `${overview.archive.days} days` : '',
     deploy: notLive ? `${notLive} pending` : '',
   };
@@ -89,7 +90,6 @@ export function App() {
         {!overview ? <div className="page muted">Loading</div>
           : section === 'review' ? <Review onCounts={() => reload()} openPrompt={setEditing} version={version} />
             : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} />
-              : section === 'prompts' ? <Prompts openPrompt={setEditing} version={version} />
                 : section === 'archive' ? <Archive overview={overview} openPrompt={setEditing} />
                   : <Deploy overview={overview} reload={reload} />}
       </main>

@@ -123,11 +123,6 @@ export interface Use {
   as: 'played' | 'today' | 'scheduled';
 }
 
-export interface PromptRow extends Summary {
-  status: 'retired' | 'today' | 'scheduled' | 'played' | 'unplayed';
-  uses: Use[];
-}
-
 export interface Item {
   name: string;
   aliases: string[];
