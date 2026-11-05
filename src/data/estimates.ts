@@ -3385,4 +3385,18 @@ export const ESTIMATES: readonly Estimate[] = [
     source: 'US Bureau of Engraving and Printing, note dimensions (6.14 in long): 6.14 in x 1,000,000 = about 96.9 miles',
     asOf: '2024',
   },
+  {
+    id: 242,
+    question: "What is the record at Nathan's July 4 hot dog eating contest?",
+    qualifier: "Most hot dogs and buns eaten in the 10-minute Nathan's Famous contest: Joey Chestnut, 76 in 2021 (not his 83 at a 2024 Netflix exhibition)",
+    unit: 'hot dogs',
+    answer: 76,
+    decimals: 0,
+    theme: 'records',
+    difficulty: 'medium',
+    min: 5,
+    max: 200,
+    source: "CBS Sports, Nathan's 2021 results; Major League Eating 2026 results",
+    asOf: '2026',
+  },
 ];

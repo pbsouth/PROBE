@@ -19,7 +19,8 @@ export function Week({ overview, setOverview, openPrompt }: {
   const [history, setHistoryState] = useState<Changes[]>(savedHistory);
   const setHistory = (update: (h: Changes[]) => Changes[]) => setHistoryState((h) => (savedHistory = update(h)));
   const [busy, setBusy] = useState(false);
-  const [poolOpen, setPoolOpen] = useState(false);
+  const [poolOpen, setPoolOpen] = useState(true);
+  const [poolVersion, setPoolVersion] = useState(0);
   const days = overview.days;
   const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
   const verify = useJob(async (job) => {
@@ -34,6 +35,7 @@ export function Week({ overview, setOverview, openPrompt }: {
     setBusy(true);
     try {
       setOverview(await api<Overview>('PUT', '/api/days', { changes }));
+      setPoolVersion((v) => v + 1);
       if (record) setHistory((h) => [...h.slice(-49), before]);
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'bad' });
@@ -46,10 +48,6 @@ export function Week({ overview, setOverview, openPrompt }: {
     const last = history.at(-1);
     if (!last) return;
     setHistory((h) => h.slice(0, -1));
-    if (Object.values(last).some((refs) => refs.length !== 7)) {
-      toast({ text: 'That change filled an empty day, which cannot be undone here.', tone: 'bad' });
-      return;
-    }
     apply(last, false);
   };
 
@@ -61,33 +59,50 @@ export function Week({ overview, setOverview, openPrompt }: {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const kindAt = (date: string, index: number) => byDate.get(date)?.prompts[index]?.kind;
-  const sourceKind = (s: Source) => ('pool' in s ? s.pool.kind : kindAt(s.date, s.index));
+  const LIMIT = { rank: 3, estimate: 4 } as const;
+  /** Why a day's refs would break the 3 rank and 4 estimate shape, or null. */
+  const tooMany = (date: string, refs: string[], extraKind?: string, extraRef?: string) => {
+    const kinds = refs.map((r) => (r === extraRef ? extraKind : kindOfRef(r)));
+    for (const k of ['rank', 'estimate'] as const) {
+      if (kinds.filter((x) => x === k).length > LIMIT[k]) return `${shortDate(date)} already has ${LIMIT[k]} ${k === 'rank' ? 'rank prompts' : 'estimates'}.`;
+    }
+    return null;
+  };
+  const kindOfRef = (ref: string) => (ref.startsWith('r') ? 'rank' : 'estimate');
 
-  /** What a drop onto (date, index) would do, or why it cannot happen. */
-  const plan = (s: Source, date: string, index: number): Changes | string => {
+  /** What a drop onto (date, index) would do, or why it cannot happen. Index null is an open slot. */
+  const plan = (s: Source, date: string, index: number | null): Changes | string => {
     const target = byDate.get(date)!;
     if (target.locked) return 'This day has passed and cannot change.';
     if ('pool' in s) {
-      if (s.pool.kind !== kindAt(date, index)) return `Drop ${s.pool.kind === 'rank' ? 'a rank prompt on a rank prompt' : 'an estimate on an estimate'}.`;
-      return { [date]: target.refs.map((r, i) => (i === index ? s.pool.ref : r)) };
+      const refs = index === null ? [...target.refs, s.pool.ref] : target.refs.map((r, i) => (i === index ? s.pool.ref : r));
+      return tooMany(date, refs, s.pool.kind, s.pool.ref) ?? { [date]: refs };
     }
     const from = byDate.get(s.date)!;
+    const moving = from.refs[s.index]!;
     if (s.date === date) {
-      if (s.index === index) return {};
       const refs = [...from.refs];
-      const [moved] = refs.splice(s.index, 1);
-      refs.splice(index, 0, moved!);
-      return { [date]: refs };
+      refs.splice(s.index, 1);
+      refs.splice(index === null ? refs.length : index, 0, moving);
+      return refs.join(' ') === from.refs.join(' ') ? {} : { [date]: refs };
     }
-    if (sourceKind(s) !== kindAt(date, index)) return 'Between days, swap a rank with a rank and an estimate with an estimate, so each day keeps 3 and 4.';
     const a = [...from.refs];
     const b = [...target.refs];
-    [a[s.index], b[index]] = [b[index]!, a[s.index]!];
-    return { [s.date]: a, [date]: b };
+    if (index === null) {
+      a.splice(s.index, 1);
+      b.push(moving);
+    } else {
+      [a[s.index], b[index]] = [b[index]!, a[s.index]!];
+    }
+    return tooMany(s.date, a) ?? tooMany(date, b) ?? { [s.date]: a, [date]: b };
   };
 
-  const drop = (date: string, index: number) => {
+  const remove = (date: string, index: number) => {
+    const day = byDate.get(date)!;
+    apply({ [date]: day.refs.filter((_, i) => i !== index) });
+  };
+
+  const drop = (date: string, index: number | null) => {
     setOver(null);
     if (!drag) return;
     const result = plan(drag, date, index);
@@ -109,7 +124,7 @@ export function Week({ overview, setOverview, openPrompt }: {
     }
   };
 
-  const empty = days.filter((d) => d.status === 'empty').length;
+  const empty = days.filter((d) => d.status === 'empty' && !d.today).length;
   const changed = days.filter((d) => d.status === 'changed').length;
 
   return (
@@ -118,13 +133,13 @@ export function Week({ overview, setOverview, openPrompt }: {
         <div>
           <h1>This week</h1>
           <p>
-            Drag to reorder a day, drag onto another day to swap, or drag from the pool to replace. Changing today restarts anyone partway through it once you deploy.
+            Drag prompts from Ready into a day's open slots, onto a prompt to replace it, or between days. A day goes live once it holds 3 rank prompts and 4 estimates; until then it is a draft and the game shows Closed for maintenance. Changing today restarts anyone partway through it once you deploy.
             {changed > 0 && ` ${changed} day${changed === 1 ? ' is' : 's are'} saved but not deployed.`}
           </p>
         </div>
         <div className="row">
           <button type="button" className="btn ghost" onClick={undo} disabled={!history.length || busy}>Undo <span className="kbd">Cmd Z</span></button>
-          {empty > 0 && <button type="button" className="btn" onClick={fill} disabled={busy}>Fill {empty} empty day{empty === 1 ? '' : 's'}</button>}
+          {empty > 0 && overview.pool.days > 0 && <button type="button" className="btn" onClick={fill} disabled={busy} title="Pick balanced days from Ready">Fill {Math.min(empty, overview.pool.days)} empty day{Math.min(empty, overview.pool.days) === 1 ? '' : 's'}</button>}
           <button
             type="button"
             className="btn"
@@ -134,7 +149,7 @@ export function Week({ overview, setOverview, openPrompt }: {
           >
             {verify.running ? 'Checking' : unchecked ? `Check week (${unchecked})` : 'Week verified'}
           </button>
-          <button type="button" className="btn" onClick={() => setPoolOpen((o) => !o)} aria-pressed={poolOpen}>{poolOpen ? 'Hide pool' : 'Show pool'}</button>
+          <button type="button" className="btn" onClick={() => setPoolOpen((o) => !o)} aria-pressed={poolOpen}>{poolOpen ? 'Hide Ready' : 'Show Ready'}</button>
         </div>
       </div>
 
@@ -148,7 +163,7 @@ export function Week({ overview, setOverview, openPrompt }: {
         {days.map(column)}
       </div>
 
-      {poolOpen && <Pool onDrag={(s) => setDrag(s ? { pool: s } : null)} openPrompt={openPrompt} />}
+      {poolOpen && <Pool key={poolVersion} onDrag={(s) => setDrag(s ? { pool: s } : null)} openPrompt={openPrompt} />}
     </div>
   );
 
@@ -169,7 +184,6 @@ export function Week({ overview, setOverview, openPrompt }: {
             <div className="problems">{day.problems.map((p) => <span key={p}>Mix: {p}</span>)}</div>
           )}
         </div>
-        {day.status === 'empty' && <div className="slot-empty">Not written yet. Players would get a random draw.</div>}
         {day.prompts.map((p, index) => {
           const key = `${day.date}:${index}`;
           const isSource = drag && !('pool' in drag) && drag.date === day.date && drag.index === index;
@@ -179,6 +193,7 @@ export function Week({ overview, setOverview, openPrompt }: {
               key={key}
               prompt={p}
               onOpen={() => openPrompt(p.ref)}
+              {...(!day.locked && { onRemove: () => remove(day.date, index) })}
               className={`${isSource ? 'dragging' : ''} ${over === key ? `over ${typeof verdict === 'string' ? 'no-drop' : ''}` : ''}`}
               dragProps={{
                 draggable: !day.locked,
@@ -192,6 +207,25 @@ export function Week({ overview, setOverview, openPrompt }: {
             />
           );
         })}
+        {!day.locked && day.prompts.length < 7 && (() => {
+          const key = `${day.date}:open`;
+          const verdict = drag && over === key ? plan(drag, day.date, null) : null;
+          const ranks = day.prompts.filter((p) => p.kind === 'rank').length;
+          const need = [3 - ranks > 0 && `${3 - ranks} rank`, 4 - (day.prompts.length - ranks) > 0 && `${4 - (day.prompts.length - ranks)} estimate`].filter(Boolean).join(', ');
+          return (
+            <div
+              className={`slot-open ${over === key ? `over ${typeof verdict === 'string' ? 'no-drop' : ''}` : ''}`}
+              onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(key); } }}
+              onDragLeave={() => setOver((o) => (o === key ? null : o))}
+              onDrop={(e) => { e.preventDefault(); drop(day.date, null); }}
+            >
+              {day.prompts.length === 0 ? 'Closed for maintenance. ' : ''}Drop here: {need} to go
+            </div>
+          );
+        })()}
+        {!day.locked && day.prompts.length > 0 && day.status !== 'live' && day.status !== 'today' && (
+          <button type="button" className="btn ghost small" onClick={() => apply({ [day.date]: [] })} disabled={busy}>Clear day</button>
+        )}
       </section>
     );
   }
@@ -208,10 +242,10 @@ function Pool({ onDrag, openPrompt }: { onDrag: (s: Summary | null) => void; ope
     (!kind || p.kind === kind) && (!theme || p.theme === theme) && (!difficulty || p.difficulty === difficulty)
     && (!q || `${p.question} ${answerText(p)} ${p.ref}`.toLowerCase().includes(q.toLowerCase())));
   return (
-    <aside className="pool" aria-label="Unplayed prompts">
+    <aside className="pool" aria-label="Ready prompts">
       <div className="pool-head">
-        <strong>Pool <span className="muted" style={{ fontWeight: 500 }}>{pool ? `${shown.length} approved and unplayed` : ''}</span></strong>
-        {pool && !pool.length && <span className="muted" style={{ fontSize: 12.5 }}>Empty: say yes to prompts in Review to fill it.</span>}
+        <strong>Ready <span className="muted" style={{ fontWeight: 500 }}>{pool ? `${shown.length} written, not yet on a day` : ''}</span></strong>
+        {pool && !pool.length && <span className="muted" style={{ fontSize: 12.5 }}>Empty: write up ideas in Review to fill it.</span>}
         <input className="input" placeholder="Search questions and answers" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="grid3">
           <select className="input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">

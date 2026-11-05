@@ -1,6 +1,7 @@
 export interface PlayedPrompt { ref: string; kind: 'rank' | 'estimate'; question: string; [key: string]: unknown }
-export interface ArchivedDay { date: string; day: number; source: 'written' | 'random draw'; refs: string[]; prompts: PlayedPrompt[]; recordedAt: string; earlier?: { source: string; refs: string[]; prompts: PlayedPrompt[]; until: string }[] }
-export interface Live { ok: boolean; dates: Record<string, string[]>; error?: string; checkedAt?: string }
+export interface ArchivedDay { date: string; day: number; source: 'written' | 'random draw' | 'closed'; refs: string[]; prompts: PlayedPrompt[]; recordedAt: string; earlier?: { source: string; refs: string[]; prompts: PlayedPrompt[]; until: string }[] }
+export interface Live { ok: boolean; dates: Record<string, string[]>; closes?: boolean; error?: string; checkedAt?: string }
+export const CLOSED_SIGN: string;
 export const DAYS_FILE: string;
 export const DEPLOYS_FILE: string;
 export const SCHEDULE_FILE: string;

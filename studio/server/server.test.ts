@@ -70,12 +70,16 @@ describe('Studio edits', () => {
     await expect(studio.saveDays({ '2026-11-03': [...swapped.slice(0, 6), swapped[0]] })).rejects.toThrow(/same prompt twice/);
   });
 
-  it('refuses a day holding a prompt that was never approved', async () => {
-    const unplayed: { ref: string; kind: string; review: string }[] = await studio.reviewQueue();
-    const pending = (kind: string, n: number) => unplayed.filter((p) => p.kind === kind && p.review === 'pending').slice(0, n).map((p) => p.ref);
-    const [r1, r2, r3] = pending('rank', 3);
-    const [e1, e2, e3, e4] = pending('estimate', 4);
-    await expect(studio.saveDays({ '2026-11-05': [e1, r1, e2, r2, e3, r3, e4] })).rejects.toThrow(/not been approved/);
+  it('refuses a day gaining a prompt that is not in Ready', async () => {
+    // Every prompt written before the reset of 4 November 2026 is retired.
+    const unplayed = Object.keys(daily.RETIRED).find((r) => !Object.values(daily.DAILY).flat().includes(r))!;
+    await expect(studio.saveDays({ '2026-11-05': [unplayed] })).rejects.toThrow(/retired/);
+  });
+
+  it('keeps a day under seven prompts as a draft, but no more than 3 rank or 4 estimate', async () => {
+    await expect(studio.saveDays({ '2026-11-05': ['r1', 'r2', 'r3', 'r4'] })).rejects.toThrow(/three rank prompts/);
+    await expect(studio.saveDays({ '2026-11-05': ['e1', 'e2', 'e3', 'e4', 'e5'] })).rejects.toThrow(/four estimates/);
+    await expect(studio.saveDays({ '2026-11-05': ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8'] })).rejects.toThrow(/at most seven/);
   });
 
   it('refuses a day with the wrong mix of kinds or a played prompt', async () => {
@@ -94,6 +98,23 @@ describe('Studio edits', () => {
     expect(o.archive.days).toBeGreaterThanOrEqual(15);
     expect(o.archive.recorded).toEqual([]);
     expect(o.archive.error).toMatch(/offline/);
+  });
+
+  it('checks a write-up draft without saving it, and lists the categories', async () => {
+    const { problems, categories } = await studio.checkIdeaDraft('estimate', { question: 'How tall is it?', answer: 10, min: 1, max: 2, unit: 'm', theme: 'science', difficulty: 'easy' });
+    expect(problems.join(' ')).toMatch(/source/);
+    expect(problems.join(' ')).toMatch(/Slider/);
+    expect(categories).toContain('country');
+  });
+
+  it('writes up only an idea that is kept', async () => {
+    await expect(studio.createFromIdea('no-such-idea', 'rank', {})).rejects.toThrow(/No idea/);
+  });
+
+  it('shows today as it was pinned, and a later empty day as closed', async () => {
+    const o = await studio.overview();
+    expect(o.days[0]!.refs).toEqual(daily.DAILY['2026-11-03']);
+    expect(o.days.find((d: { date: string }) => d.date === '2026-11-10')?.status).toBe('empty');
   });
 
   it('flags a question over the limit and a broken slider', async () => {

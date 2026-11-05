@@ -39,6 +39,9 @@ export interface Summary {
   missing?: true;
   check?: CheckState;
   checkSummary?: string;
+  checkSources?: string[];
+  source?: string;
+  asOf?: string;
   review?: 'yes' | 'no' | 'pending';
 }
 
@@ -54,7 +57,7 @@ export interface FactCheck {
   sources: string[];
 }
 
-export type DayStatus = 'today' | 'live' | 'changed' | 'empty';
+export type DayStatus = 'today' | 'live' | 'changed' | 'draft' | 'empty';
 
 export interface Day {
   date: string;
@@ -76,11 +79,10 @@ export interface Overview {
   today: string;
   horizon: number;
   days: Day[];
-  live: { ok: boolean; error?: string; checkedAt?: string };
+  live: { ok: boolean; error?: string; checkedAt?: string; closes?: boolean };
   pool: { ranks: number; estimates: number; days: number };
   ideas: IdeaCounts;
   archive: { days: number; prompts: number; recorded: string[]; error?: string };
-  review: { prompts: number };
 }
 
 export type IdeaStatus = 'new' | 'keep' | 'nope' | 'promoted';
@@ -171,7 +173,7 @@ export interface PlayedPrompt {
 export interface ArchivedDay {
   date: string;
   day: number;
-  source: 'written' | 'random draw';
+  source: 'written' | 'random draw' | 'closed';
   refs: string[];
   prompts: PlayedPrompt[];
   recordedAt: string;
@@ -182,7 +184,7 @@ export const playedAnswer = (p: PlayedPrompt) =>
 
 export interface Job {
   id: string;
-  kind: 'deploy' | 'verify';
+  kind: 'deploy' | 'verify' | 'writeup';
   args: string[];
   lines: string[];
   done: boolean;

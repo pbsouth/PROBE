@@ -28,11 +28,12 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
   const start = async (mode: 'dry' | 'preview' | 'live') => {
     if (mode === 'live') {
       const changed = pending.filter((d) => d.status === 'changed').map((d) => fullDate(d.date));
-      const empty = pending.filter((d) => d.status === 'empty').map((d) => fullDate(d.date));
+      const empty = pending.filter((d) => d.status === 'empty' || d.status === 'draft').map((d) => fullDate(d.date));
       const body = [
         todayChanged ? "Today's puzzle changes for everyone. Anyone partway through it will start the new one." : '',
         changed.length ? `Goes live: ${changed.join(', ')}.` : todayChanged ? '' : 'No day has changed since the last deploy.',
-        empty.length ? `Still empty, so a random draw: ${empty.join(', ')}.` : '',
+        empty.length ? `Closed for maintenance (not filled): ${empty.join(', ')}.` : '',
+        todayDay?.status === 'empty' || todayDay?.status === 'draft' ? 'Today is not filled, so the game shows Closed for maintenance today.' : '',
         'Checks run first. If any fails, nothing is deployed.',
       ].filter(Boolean).join('\n\n');
       if (!(await ask({ title: 'Deploy to probedaily.com?', body, confirm: 'Deploy' }))) return;
@@ -54,7 +55,7 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
       <div className="page-head">
         <div>
           <h1>Deploy</h1>
-          <p>Checks the data, runs the tests, builds the site, commits the puzzle files and puts the next {overview.horizon} days live.</p>
+          <p>Checks the data, runs the tests, builds the site, commits the puzzle files and puts every filled day live. A day you have not filled shows Closed for maintenance.</p>
         </div>
         <div className="row">
           <button type="button" className="btn ghost" onClick={() => reload(true)} disabled={running}>Recheck live site</button>
@@ -79,11 +80,13 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
             <strong>{fullDate(d.date)}</strong>
             <StatusBadge status={d.status} />
             <span className="muted">
-              {d.status === 'today' ? `Players are on it now${d.source && d.source !== 'written' ? ` (${d.source})` : ''}.`
+              {d.status === 'draft' ? `Draft: ${d.refs.length} of 7 prompts. Closed for maintenance until it is full.`
+                : d.status === 'empty' ? (d.today ? 'Closed for maintenance today. Fill it on the Week page and deploy to open it now.' : 'Closed for maintenance. Fill it on the Week page to open it.')
+                : d.status === 'today' ? `Players are on it now${d.source && d.source !== 'written' ? ` (${d.source})` : ''}.`
                 : d.today ? 'Today, changed here and not on the site yet. Deploying restarts anyone partway through it.'
                 : d.status === 'live' ? 'On the site.'
                   : d.status === 'changed' ? 'Saved here, not on the site yet.'
-                    : 'Not written. Fill it on the Week page, or players get a random draw.'}
+                    : ''}
             </span>
           </div>
         ))}

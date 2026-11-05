@@ -9,7 +9,9 @@ export function KindBadge({ kind }: { kind: string }) {
 const STATUS: Record<string, [string, string]> = {
   live: ['good', 'Live'],
   changed: ['warn', 'Not deployed'],
-  empty: ['bad', 'Empty'],
+  empty: ['bad', 'Closed'],
+  draft: ['warn', 'Draft'],
+  closed: ['', 'Closed'],
   today: ['accent', 'Today'],
   played: ['', 'Played'],
   scheduled: ['accent', 'Scheduled'],
@@ -56,9 +58,11 @@ export function useJob(onDone?: (job: Job) => void) {
   return { job, start, running: job !== null && !job.done };
 }
 
-export function PromptCard({ prompt, onOpen, dragProps, className = '' }: {
+export function PromptCard({ prompt, onOpen, onRemove, dragProps, className = '' }: {
   prompt: Summary;
   onOpen?: () => void;
+  /** Shown as a small x: take the prompt out of its day, back to Ready. */
+  onRemove?: () => void;
   dragProps?: Record<string, unknown>;
   className?: string;
 }) {
@@ -78,6 +82,9 @@ export function PromptCard({ prompt, onOpen, dragProps, className = '' }: {
         <span>{prompt.difficulty}</span>
         {prompt.retired && <StatusBadge status="retired" />}
         <CheckBadge state={prompt.check} summary={prompt.checkSummary} />
+        {onRemove && (
+          <button type="button" className="card-x" aria-label="Back to Ready" title="Back to Ready" onClick={(e) => { e.stopPropagation(); onRemove(); }}>×</button>
+        )}
       </div>
       <div className="card-q">{prompt.question}</div>
       <div className="card-a" title={answerText(prompt)}>{answerText(prompt)}</div>

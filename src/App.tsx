@@ -25,7 +25,7 @@ import { GuessField } from './components/GuessField';
 import { Header } from './components/Header';
 import { HintLine } from './components/HintLine';
 import { HowToPlay } from './components/HowToPlay';
-import { OpeningDialog, ReadyDock, ReadyGlass } from './components/Opening';
+import { ClosedDialog, ClosedGlass, OpeningDialog, ReadyDock, ReadyGlass } from './components/Opening';
 import { PromptClock } from './components/PromptClock';
 import { QuestionHead } from './components/QuestionHead';
 import { ResultsDock, RoundResults } from './components/RoundResults';
@@ -39,7 +39,7 @@ import { Toast } from './components/Toast';
 import { TipDialog } from './components/TipSupport';
 import { dailyPrompts, dateSeed, lineupKey } from './data/daily';
 import { newRoundId } from './game/random';
-import { formatNumber, roundTotal, secondsFor, ROUND_SIZE } from './game/round';
+import { formatNumber, roundTotal, secondsFor, ROUND_SIZE, type PromptSpec } from './game/round';
 import { dateFromKey, dateKey, dayNumber, isDateKey } from './game/schedule';
 import { shareText } from './game/share';
 import type { Scene } from './motion/scene';
@@ -55,9 +55,8 @@ function previewDate(): string | null {
 }
 
 /** Today's round: the date's seven prompts, resumed from today's save when there is one. */
-function boot(date: string): AppState {
+function boot({ date, prompts }: { date: string; prompts: PromptSpec[] }): AppState {
   const now = new Date();
-  const prompts = dailyPrompts(date);
   // A save made for different prompts (the day's lineup changed since) starts over as a new round.
   const found = loadDay(date);
   const saved = found?.lineup === lineupKey(prompts) ? found : null;
@@ -78,7 +77,12 @@ export function App() {
   // One page, one day: at midnight the page reloads into the next round.
   const [preview] = useState(previewDate);
   const [today] = useState(() => preview ?? dateKey(new Date()));
-  const [state, dispatch] = useReducer(reducer, today, boot);
+  const [prompts] = useState(() => dailyPrompts(today));
+  return prompts ? <Round today={today} prompts={prompts} preview={preview} /> : <Closed today={today} preview={preview} />;
+}
+
+function Round({ today, prompts, preview }: { today: string; prompts: PromptSpec[]; preview: string | null }) {
+  const [state, dispatch] = useReducer(reducer, { date: today, prompts }, boot);
   const appRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const padRef = useRef<HTMLElement>(null);
@@ -266,6 +270,44 @@ export function App() {
       {state.dialog === 'howto' && <HowToPlay onClose={closeDialog} />}
       {state.dialog === 'stats' && <StatsPanel scores={shared.scores} mine={shared.mine} onClose={closeDialog} onRetry={shared.retry} />}
       {state.dialog === 'tip' && <TipDialog onClose={closeDialog} />}
+    </>
+  );
+}
+
+/**
+ * A date with nothing scheduled: the pad says the probe is closed for
+ * maintenance, and the page reloads at midnight in case the next day is open.
+ */
+function Closed({ today, preview }: { today: string; preview: string | null }) {
+  const [notice, setNotice] = useState(true);
+  const [dialog, setDialog] = useState<'howto' | 'tip' | null>(null);
+  const appRef = useRef<HTMLDivElement>(null);
+  const padRef = useRef<HTMLElement>(null);
+  const sceneRef = useRef<Scene | null>(null);
+  const day = dayNumber(dateFromKey(today));
+  const rolled = useDayRollover(today) && !preview;
+  useEffect(() => {
+    if (rolled) window.location.reload();
+  }, [rolled]);
+  const blocked = notice || dialog !== null;
+  useLayoutEffect(() => {
+    if (appRef.current) appRef.current.inert = blocked;
+  }, [blocked]);
+  return (
+    <>
+      <div ref={appRef} className={styles.app} data-closed>
+        <SceneLayer seed={day} sceneRef={sceneRef} padRef={padRef} />
+        <div className={styles.column}>
+          <Header day={day} onHowTo={() => setDialog('howto')} onTip={() => setDialog('tip')} />
+          <main className={styles.main}>
+            <Datapad ref={padRef} live={false} screenKey="closed" glass={<ClosedGlass />} dock={null} />
+          </main>
+          <footer className={styles.footer} />
+        </div>
+      </div>
+      {notice && <ClosedDialog onOk={() => setNotice(false)} />}
+      {dialog === 'howto' && <HowToPlay onClose={() => setDialog(null)} />}
+      {dialog === 'tip' && <TipDialog onClose={() => setDialog(null)} />}
     </>
   );
 }

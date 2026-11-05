@@ -78,6 +78,7 @@ export function Archive({ overview, openPrompt }: { overview: Overview; openProm
                 <strong>{fullDate(d.date)} <span className="muted" style={{ fontWeight: 500 }}>Day {d.day}</span></strong>
                 <StatusBadge status={d.source} />
               </div>
+              {d.source === 'closed' && <p className="muted" style={{ margin: 0 }}>Closed for maintenance: nothing was scheduled.</p>}
               <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 3 }}>
                 {d.prompts.map((p) => (
                   <li key={p.ref} style={{ opacity: q || kind || theme ? (match(p) ? 1 : 0.4) : 1 }}>

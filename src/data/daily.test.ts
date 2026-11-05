@@ -1,17 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { buildRound, ESTIMATE_PROMPTS, RANK_PROMPTS, ROUND_SIZE, type PromptSpec } from '../game/round';
+import { ESTIMATE_PROMPTS, RANK_PROMPTS, ROUND_SIZE, type PromptSpec } from '../game/round';
 import { dateKey, isDateKey, LAUNCH } from '../game/schedule';
 import { candidates, DAILY, dailyPrompts, dateSeed, lineupKey, resolvePrompt, RETIRED } from './daily';
-import { ESTIMATES } from './estimates';
-import { SURVEYS } from './surveys';
 
+const PINNED_DRAWS = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04'];
 const idOf = (p: PromptSpec) => (p.kind === 'rank' ? `rank:${p.survey.id}` : `estimate:${p.estimate.id}`);
 
 describe('the written days', () => {
   const days = Object.entries(DAILY);
 
   it('start on launch day, in date order', () => {
-    // A day the afternoon pick missed is simply unwritten: it draws at random.
+    // A day nobody scheduled is simply unwritten: the game is closed that day.
     const launch = dateKey(new Date(LAUNCH.year, LAUNCH.month - 1, LAUNCH.day, 12));
     const dates = days.map(([date]) => date);
     expect(dates[0]).toBe(launch);
@@ -20,7 +19,7 @@ describe('the written days', () => {
   });
 
   it.each(days)('%s is three rank prompts and four estimates, all different', (date) => {
-    const prompts = dailyPrompts(date);
+    const prompts = dailyPrompts(date)!;
     expect(prompts).toHaveLength(ROUND_SIZE);
     expect(prompts.filter((p) => p.kind === 'rank')).toHaveLength(RANK_PROMPTS);
     expect(prompts.filter((p) => p.kind === 'estimate')).toHaveLength(ESTIMATE_PROMPTS);
@@ -28,7 +27,8 @@ describe('the written days', () => {
   });
 
   it('never repeat a prompt from another written day', () => {
-    const all = days.flatMap(([date]) => dailyPrompts(date).map(idOf));
+    // 1-4 November ran as random draws, which could repeat; they are pinned as played.
+    const all = days.filter(([date]) => !PINNED_DRAWS.includes(date)).flatMap(([date]) => dailyPrompts(date)!.map(idOf));
     expect(new Set(all).size).toBe(all.length);
   });
 
@@ -38,7 +38,7 @@ describe('the written days', () => {
       'r86', 'r93', 'r110', 'r112', 'r122', 'r73', 'r71', 'r48', 'r100',
       'e20', 'e22', 'e29', 'e30', 'e32', 'e36', 'e37', 'e45', 'e46', 'e51', 'e52', 'e90',
     ];
-    expect(curatedDates.flatMap((date) => lineupKey(dailyPrompts(date)).split(' ')).sort()).toEqual(approved.sort());
+    expect(curatedDates.flatMap((date) => lineupKey(dailyPrompts(date)!).split(' ')).sort()).toEqual(approved.sort());
   });
 
   it('keep October 21-23 mixed: geography is 8 of the 21, at most three a day, and nothing else clusters', () => {
@@ -59,22 +59,11 @@ describe('the written days', () => {
 });
 
 describe('an unwritten day', () => {
-  it('draws a random round from the prompts still in rotation', () => {
-    const surveys = SURVEYS.filter((s) => !(`r${s.id}` in RETIRED));
-    const estimates = ESTIMATES.filter((e) => !(`e${e.id}` in RETIRED));
-    for (const date of ['2030-10-24', '2030-10-25', '2030-10-31', '2030-11-28']) {
+  it('is closed: no round at all', () => {
+    for (const date of ['2030-10-24', '2030-10-25', '2031-02-14']) {
       expect(DAILY[date]).toBeUndefined();
-      expect(dailyPrompts(date)).toEqual(buildRound(dateSeed(date), surveys, estimates));
+      expect(dailyPrompts(date)).toBeNull();
     }
-    expect(lineupKey(dailyPrompts('2030-10-24'))).not.toBe(lineupKey(dailyPrompts('2030-10-25')));
-  });
-
-  it('draws the same valid round for everyone on that date', () => {
-    const a = dailyPrompts('2031-02-14');
-    expect(a).toHaveLength(ROUND_SIZE);
-    expect(a.filter((p) => p.kind === 'rank')).toHaveLength(RANK_PROMPTS);
-    expect(dailyPrompts('2031-02-14')).toEqual(a);
-    expect(dailyPrompts('2031-02-15').map(idOf)).not.toEqual(a.map(idOf));
   });
 
   it('seeds from the date alone', () => {
@@ -84,10 +73,17 @@ describe('an unwritten day', () => {
   });
 });
 
+describe('the days that ran as random draws', () => {
+  it('are pinned to what players had', () => {
+    // From archive/days.jsonl, recorded as each day started.
+    expect(DAILY['2026-11-04']).toEqual(['e62', 'r108', 'e183', 'r38', 'e26', 'r176', 'e44']);
+    for (const date of PINNED_DRAWS) expect(DAILY[date]).toHaveLength(ROUND_SIZE);
+  });
+});
+
 describe('lineupKey', () => {
-  it('names a written day by its refs, and tells days apart', () => {
-    for (const [date, refs] of Object.entries(DAILY)) expect(lineupKey(dailyPrompts(date))).toBe(refs.join(' '));
-    expect(lineupKey(dailyPrompts('2031-02-14'))).not.toBe(lineupKey(dailyPrompts('2031-02-15')));
+  it('names a written day by its refs', () => {
+    for (const [date, refs] of Object.entries(DAILY)) expect(lineupKey(dailyPrompts(date)!)).toBe(refs.join(' '));
   });
 });
 

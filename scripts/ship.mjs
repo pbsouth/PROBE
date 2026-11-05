@@ -90,7 +90,7 @@ async function main() {
     const schedule = sync.schedule ?? JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8'));
     future = Array.from({ length: HORIZON }, (_, i) => loaded.calendar.addDays(today, i + 1));
     const missing = future.filter((d) => !schedule[d]);
-    console.log(missing.length ? `Warning: ${missing.length} of the next ${HORIZON} days are not written (${missing.join(', ')}). They would run a random draw.` : `All ${HORIZON} days ahead are written.`);
+    console.log(missing.length ? `Warning: ${missing.length} of the next ${HORIZON} days are not written (${missing.join(', ')}). They will show Closed for maintenance.` : `All ${HORIZON} days ahead are written.`);
     future = future.filter((d) => schedule[d]).map((d) => ({ date: d, refs: schedule[d] }));
     // An edit to today goes out with the rest. Only the prompts it adds face the checks below:
     // the others are what players already have.

@@ -37,7 +37,7 @@ const DIALOGS: Array<[ScreenDialog, string]> = [
 ];
 
 // Example rounds remain in memory: this page never loads or saves a played round.
-const PROMPTS = dailyPrompts('2026-10-20');
+const PROMPTS = dailyPrompts('2026-10-20')!;
 const isRank = (p: PromptSpec): p is Extract<PromptSpec, { kind: 'rank' }> => p.kind === 'rank';
 const isEstimate = (p: PromptSpec): p is Extract<PromptSpec, { kind: 'estimate' }> => p.kind === 'estimate';
 const SURVEY = PROMPTS.find(isRank)?.survey as Survey;

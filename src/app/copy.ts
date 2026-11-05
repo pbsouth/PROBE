@@ -82,6 +82,15 @@ export const OPENING = {
   resume: 'Resume',
 } as const;
 
+/** A date with nothing scheduled. The live-site check in scripts/archive.mjs looks for this title in the bundle. */
+export const CLOSED = {
+  title: 'Closed for maintenance',
+  body: 'The probe is being serviced. Check back tomorrow',
+  ok: 'OK',
+  padTitle: 'Closed for maintenance',
+  padBody: 'No survey today',
+} as const;
+
 /** The results dock: the wait for tomorrow, and the share key. */
 export const NEXT_DAY = {
   waiting: 'Next probe',

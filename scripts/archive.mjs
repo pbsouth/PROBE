@@ -11,7 +11,8 @@
  *                                           past days that never went live
  *
  * The live site is the source of truth: the schedule baked into its bundle says
- * which days were written, and a day missing from it ran the seeded random draw.
+ * which days were written. A day missing from it ran the seeded random draw on
+ * builds before 5 November 2026, and is closed on later ones (`closes`).
  * Snapshots keep each prompt as it was played, so later edits and retirements
  * never rewrite history.
  */
@@ -76,6 +77,12 @@ export function snapshot(spec) {
   };
 }
 
+/**
+ * The title a build shows on a date with nothing scheduled (src/app/copy.ts).
+ * A live bundle holding it closes unwritten days; an older one drew them at random.
+ */
+export const CLOSED_SIGN = 'Closed for maintenance';
+
 /** Lineups baked into a built bundle's schedule: date to refs. */
 export function parseBundleSchedule(js) {
   const dates = {};
@@ -92,12 +99,14 @@ export async function fetchLive(site = SITE) {
     if (!page.ok) throw new Error(`${site} answered ${page.status}`);
     const assets = [...new Set((await page.text()).match(/\/assets\/[^"']+\.js/g) ?? [])];
     const dates = {};
+    let closes = false;
     for (const asset of assets) {
-      const js = await fetch(`${site}${asset}`, { signal: AbortSignal.timeout(20_000) });
-      Object.assign(dates, parseBundleSchedule(await js.text()));
+      const js = await (await fetch(`${site}${asset}`, { signal: AbortSignal.timeout(20_000) })).text();
+      Object.assign(dates, parseBundleSchedule(js));
+      closes ||= js.includes(CLOSED_SIGN);
     }
     if (!Object.keys(dates).length) throw new Error('no schedule found in the live bundle');
-    return { ok: true, dates, assets, checkedAt: new Date().toISOString() };
+    return { ok: true, dates, closes, assets, checkedAt: new Date().toISOString() };
   } catch (error) {
     return { ok: false, error: error.message, dates: {}, checkedAt: new Date().toISOString() };
   }
@@ -119,11 +128,15 @@ export function syncArchive({ game, live, today, schedule, days = readDays(), dr
   const launch = calendar.dateKey(new Date(calendar.LAUNCH.year, calendar.LAUNCH.month - 1, calendar.LAUNCH.day, 12));
   const have = new Set(days.map((d) => d.date));
   const retired = new Set(Object.keys(daily.RETIRED));
-  const draw = (date) => round.buildRound(
-    daily.dateSeed(date),
-    surveys.SURVEYS.filter((s) => !retired.has(`r${s.id}`)),
-    estimates.ESTIMATES.filter((e) => !retired.has(`e${e.id}`)),
-  );
+  const draw = (date) => {
+    const specs = round.buildRound(
+      daily.dateSeed(date),
+      surveys.SURVEYS.filter((s) => !retired.has(`r${s.id}`)),
+      estimates.ESTIMATES.filter((e) => !retired.has(`e${e.id}`)),
+    );
+    if (specs.length !== round.ROUND_SIZE) throw new Error('too few prompts in rotation for a draw');
+    return specs;
+  };
 
   const recorded = [];
   const corrected = [];
@@ -145,17 +158,26 @@ export function syncArchive({ game, live, today, schedule, days = readDays(), dr
       });
       continue;
     }
-    if (date < today && schedule[date] && !sameRefs(schedule[date], liveRefs)) {
+    // A random draw pinned in schedule.json, as players had it, is not a correction.
+    const pinned = archived && archived.source === 'random draw' && sameRefs(schedule[date], archived.refs);
+    if (date < today && schedule[date] && !sameRefs(schedule[date], liveRefs) && !pinned) {
       if (liveRefs) nextSchedule[date] = liveRefs;
       else delete nextSchedule[date];
       corrected.push({ date, was: schedule[date], now: liveRefs ?? null });
     }
     if (have.has(date)) continue;
-    const specs = liveRefs ? liveRefs.map(daily.resolvePrompt) : draw(date);
+    const closed = !liveRefs && live.closes;
+    let specs;
+    try {
+      specs = liveRefs ? liveRefs.map(daily.resolvePrompt) : closed ? [] : draw(date);
+    } catch {
+      // An older live build drew from prompts this checkout has retired since: leave the day unrecorded rather than guess.
+      continue;
+    }
     recorded.push({
       date,
       day: calendar.dayNumber(calendar.dateFromKey(date)),
-      source: liveRefs ? 'written' : 'random draw',
+      source: liveRefs ? 'written' : closed ? 'closed' : 'random draw',
       refs: specs.map(refOf),
       prompts: specs.map(snapshot),
       recordedAt: now.toISOString(),

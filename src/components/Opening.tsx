@@ -1,4 +1,4 @@
-import { OPENING } from '../app/copy';
+import { CLOSED, OPENING } from '../app/copy';
 import { ESTIMATE_PROMPTS, RANK_PROMPTS } from '../game/round';
 import { Button } from '../ui/Button';
 import { Lamp } from '../ui/Lamp';
@@ -60,6 +60,35 @@ export function ReadyDock({ enabled, resuming = false, onBegin }: { enabled: boo
       <Button tone="phos" disabled={!enabled} onClick={onBegin} data-begin>
         {resuming ? OPENING.resume : OPENING.begin}
       </Button>
+    </div>
+  );
+}
+
+/** In place of the opening popup on a closed day. */
+export function ClosedDialog({ onOk }: { onOk: () => void }) {
+  return (
+    <Modal
+      title={CLOSED.title}
+      titleClassName={styles.stamped}
+      onClose={onOk}
+      withPage
+      actions={
+        <Button tone="phos" onClick={onOk} data-autofocus>
+          {CLOSED.ok}
+        </Button>
+      }
+    >
+      <p className={styles.incoming}>{CLOSED.body}</p>
+    </Modal>
+  );
+}
+
+/** The pad on a closed day: no round, no clock. */
+export function ClosedGlass() {
+  return (
+    <div className={readyStyles.ready} data-closed-pad>
+      <QuestionHead question={CLOSED.padTitle} />
+      <p className={readyStyles.closedNote}>{CLOSED.padBody}</p>
     </div>
   );
 }

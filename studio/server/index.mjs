@@ -21,10 +21,11 @@ const MAX_BODY = 1_000_000;
 function createJobs() {
   const jobs = new Map();
   const running = new Map();
-  const scripts = { deploy: 'scripts/ship.mjs', verify: 'scripts/verify.mjs' };
+  const scripts = { deploy: 'scripts/ship.mjs', verify: 'scripts/verify.mjs', writeup: 'scripts/writeup.mjs' };
+  const busy = { deploy: 'A deploy is already running.', verify: 'A fact check is already running.', writeup: 'A write-up is already running. Wait for it to finish.' };
   return {
     start(kind, args) {
-      if (running.get(kind) && !running.get(kind).done) throw new StudioError(kind === 'deploy' ? 'A deploy is already running.' : 'A fact check is already running.', 409);
+      if (running.get(kind) && !running.get(kind).done) throw new StudioError(busy[kind], 409);
       const id = randomBytes(6).toString('hex');
       const job = { id, kind, args, lines: [], done: false, ok: null, startedAt: new Date().toISOString() };
       const child = spawn(process.execPath, [scripts[kind], ...args], { cwd: ROOT, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' } });
@@ -38,6 +39,7 @@ function createJobs() {
       return job;
     },
     get: (id) => jobs.get(id),
+    latest: (kind) => running.get(kind) ?? null,
   };
 }
 
@@ -78,8 +80,6 @@ export function createHandler({ studio, jobs, token, port }) {
     ['PUT', /^\/api\/days$/, (_, __, b) => studio.saveDays(b.changes)],
     ['POST', /^\/api\/fill$/, () => studio.fill()],
     ['POST', /^\/api\/lexicon$/, (_, __, b) => studio.addNames(b.category, b.names ?? [])],
-    ['GET', /^\/api\/review\/prompts$/, () => studio.reviewQueue()],
-    ['PATCH', /^\/api\/review\/prompts\/([re]\d+)$/, (m, _, b) => studio.review(m[1], b.verdict)],
     ['GET', /^\/api\/ideas$/, (_, q) => studio.ideas(q.get('status'))],
     ['POST', /^\/api\/ideas$/, (_, __, b) => studio.addIdea(b.q)],
     ['PATCH', /^\/api\/ideas\/([\w.~:@+-]+)$/, (m, _, b) => studio.decide(m[1], b)],
@@ -94,6 +94,12 @@ export function createHandler({ studio, jobs, token, port }) {
       if (!refs.length && !b.week) throw new StudioError('Name prompts to check, or the week.');
       return jobs.start('verify', args);
     }],
+    ['POST', /^\/api\/writeup$/, (_, __, b) => {
+      const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter((id) => /^[\w.~:@+-]+$/.test(id));
+      if (!ids.length) throw new StudioError('Pick kept ideas to write up.');
+      return jobs.start('writeup', [...ids, '--parallel', '3']);
+    }],
+    ['GET', /^\/api\/jobs\/latest\/(deploy|verify|writeup)$/, (m) => ({ job: jobs.latest(m[1]) })],
     ['GET', /^\/api\/jobs\/(\w+)$/, (m) => jobs.get(m[1]) ?? Promise.reject(new StudioError('No such job.', 404))],
   ];
 

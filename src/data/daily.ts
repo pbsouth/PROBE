@@ -6,12 +6,13 @@
  * Lineups live in schedule.json. 20-23 October 2026 were hand-mixed; after
  * that, days are picked, arranged and deployed a week ahead in PROBE Studio
  * (studio/), which draws on the unplayed prompts. Refs are "r" + a survey
- * id or "e" + an estimate id. A date without a written lineup draws its seven
- * from every prompt still in rotation, seeded by the date, so it stays the
- * same for everyone that day. Retired prompts (retired.json, ref -> why) are
- * never picked or drawn again; days already written keep them.
+ * id or "e" + an estimate id. A date without a written lineup is closed: the
+ * game says so and offers no round. (Before 5 November 2026 such a date drew a
+ * seeded random round; those days are pinned in schedule.json.) Retired
+ * prompts (retired.json, ref -> why) are never picked again; days already
+ * written keep them.
  */
-import { buildRound, type PromptSpec } from '../game/round';
+import type { PromptSpec } from '../game/round';
 import { stringSeed } from '../game/random';
 import type { Candidate, Schedule } from '../game/scheduler';
 import { ESTIMATES } from './estimates';
@@ -56,13 +57,8 @@ export function lineupKey(prompts: readonly PromptSpec[]): string {
   return prompts.map((p) => (p.kind === 'rank' ? `r${p.survey.id}` : `e${p.estimate.id}`)).join(' ');
 }
 
-/** The seven prompts for a local date ("YYYY-MM-DD"). */
-export function dailyPrompts(date: string): PromptSpec[] {
+/** The seven prompts for a local date ("YYYY-MM-DD"), or null when nothing is scheduled and the game is closed. */
+export function dailyPrompts(date: string): PromptSpec[] | null {
   const written = DAILY[date];
-  if (written) return written.map(resolvePrompt);
-  return buildRound(
-    dateSeed(date),
-    SURVEYS.filter((s) => !retired(`r${s.id}`)),
-    ESTIMATES.filter((e) => !retired(`e${e.id}`)),
-  );
+  return written ? written.map(resolvePrompt) : null;
 }

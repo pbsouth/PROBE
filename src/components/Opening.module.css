@@ -40,3 +40,10 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* A closed day: one dim line under the title, where the round's protocols would be. */
+.closedNote {
+  composes: labelBright from '../ui/type.module.css';
+  font-weight: 400;
+  margin: 0;
+}

@@ -7,6 +7,8 @@ import * as calendar from '../src/game/schedule';
 import { parseBundleSchedule, playedRefs, syncArchive } from './archive.mjs';
 
 const game = { daily, calendar, round, surveys, estimates };
+// Before the reset of 4 November 2026 every prompt was in rotation, and an unwritten day drew from them.
+const before = { ...game, daily: { ...daily, RETIRED: {} } };
 const written = (date: string) => [...daily.DAILY[date]!];
 
 describe('the live schedule', () => {
@@ -20,7 +22,7 @@ describe('syncArchive', () => {
   const live = { ok: true, dates: { '2026-10-20': written('2026-10-20'), '2026-10-21': written('2026-10-21') } };
 
   it('records written days from the live site and random draws for the rest', () => {
-    const { recorded } = syncArchive({ game, live, today: '2026-10-22', schedule: {}, days: [], dry: true });
+    const { recorded } = syncArchive({ game: before, live, today: '2026-10-22', schedule: {}, days: [], dry: true });
     expect(recorded.map((d) => [d.date, d.day, d.source])).toEqual([
       ['2026-10-20', 1, 'written'],
       ['2026-10-21', 2, 'written'],
@@ -32,8 +34,8 @@ describe('syncArchive', () => {
   });
 
   it('skips days already archived', () => {
-    const first = syncArchive({ game, live, today: '2026-10-21', schedule: {}, days: [], dry: true });
-    const again = syncArchive({ game, live, today: '2026-10-22', schedule: {}, days: first.recorded, dry: true });
+    const first = syncArchive({ game: before, live, today: '2026-10-21', schedule: {}, days: [], dry: true });
+    const again = syncArchive({ game: before, live, today: '2026-10-22', schedule: {}, days: first.recorded, dry: true });
     expect(again.recorded.map((d) => d.date)).toEqual(['2026-10-22']);
     expect(playedRefs(first.recorded).size).toBe(14);
   });
@@ -47,13 +49,30 @@ describe('syncArchive', () => {
   });
 
   it('keeps the earlier lineup when today changes mid-day', () => {
-    const first = syncArchive({ game, live: { ok: true, dates: {} }, today: '2026-10-22', schedule: {}, days: [], dry: true });
+    const first = syncArchive({ game: before, live: { ok: true, dates: {} }, today: '2026-10-22', schedule: {}, days: [], dry: true });
     const morning = first.recorded.at(-1)!;
     const changed = { ok: true, dates: { '2026-10-22': written('2026-10-22') } };
-    const { revised } = syncArchive({ game, live: changed, today: '2026-10-22', schedule: {}, days: first.recorded, dry: true });
+    const { revised } = syncArchive({ game: before, live: changed, today: '2026-10-22', schedule: {}, days: first.recorded, dry: true });
     expect(revised![0]!.refs).toEqual(written('2026-10-22'));
     expect(revised![0]!.earlier![0]!.refs).toEqual(morning.refs);
     expect(playedRefs(revised).size).toBe(new Set([...morning.refs, ...written('2026-10-22')]).size);
+  });
+
+  it('records an unwritten day as closed once the live build closes them', () => {
+    const { recorded } = syncArchive({ game, live: { ...live, closes: true }, today: '2026-10-22', schedule: {}, days: [], dry: true });
+    expect(recorded.at(-1)).toMatchObject({ date: '2026-10-22', source: 'closed', refs: [], prompts: [] });
+  });
+
+  it('leaves a day unrecorded rather than guess a draw from prompts retired since', () => {
+    const { recorded } = syncArchive({ game, live, today: '2026-10-22', schedule: {}, days: [], dry: true });
+    expect(recorded.map((d) => d.date)).toEqual(['2026-10-20', '2026-10-21']);
+  });
+
+  it('keeps a random draw pinned in schedule.json as players had it', () => {
+    const drawn = syncArchive({ game: before, live, today: '2026-10-22', schedule: {}, days: [], dry: true }).recorded;
+    const day = drawn.at(-1)!;
+    const { corrected } = syncArchive({ game, live, today: '2026-10-23', schedule: { [day.date]: day.refs }, days: drawn, dry: true });
+    expect(corrected).toEqual([]);
   });
 
   it('records nothing when the live site cannot be read', () => {

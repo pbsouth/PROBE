@@ -16,7 +16,7 @@ import { Button } from '../ui/Button';
 import styles from '../App.module.css';
 
 // Example results remain in memory: this page never loads or saves a played round.
-const rows: ResultsRow[] = dailyPrompts('2026-10-20').map((prompt, index) => {
+const rows: ResultsRow[] = dailyPrompts('2026-10-20')!.map((prompt, index) => {
   if (prompt.kind === 'rank') {
     return {
       index, kind: 'Rank', question: prompt.survey.question, points: 600,
