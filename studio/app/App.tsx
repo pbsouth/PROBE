@@ -42,18 +42,21 @@ export function App() {
 
   const changed = useCallback(() => { reload(); setVersion((v) => v + 1); }, [reload]);
   const closeEditor = useCallback(() => setEditing(null), []);
+  const onCounts = useCallback(() => reload(), [reload]);
 
   const ahead = overview?.days.filter((d) => !d.today) ?? [];
   const live = ahead.filter((d) => d.status === 'live').length;
-  const notLive = ahead.length - live;
+  // Days a deploy would change: saved here and different from the site. Empty and draft days are simply closed.
+  const pending = overview?.days.filter((d) => d.status === 'changed' || d.status === 'closing' || (d.today && d.status === 'draft')).length ?? 0;
+  const open = ahead.filter((d) => d.status === 'live' || d.status === 'changed').length;
   const sum = (status: string) => (overview ? Object.values(overview.ideas[status] ?? {}).reduce((a, b) => a + b, 0) : 0);
   const inbox = sum('new');
   const approved = sum('keep');
   const counts: Record<Section, string> = {
     review: overview ? `${inbox} / ${approved}` : '',
-    week: overview ? `${ahead.filter((d) => d.status !== 'empty').length}/${ahead.length}` : '',
+    week: overview ? `${open}/${ahead.length}` : '',
     archive: overview?.archive ? `${overview.archive.days} days` : '',
-    deploy: notLive ? `${notLive} pending` : '',
+    deploy: pending ? `${pending} to deploy` : '',
   };
   const lastLive = [...ahead].reverse().find((d) => d.status === 'live');
 
@@ -73,7 +76,7 @@ export function App() {
         <div className="side-foot">
           {overview ? (
             <>
-              <span>{notLive === 0 ? `All ${ahead.length} days ahead are live.` : `${live} of ${ahead.length} days ahead are live. The rest are closed.`}</span>
+              <span>{live === ahead.length ? `All ${ahead.length} days ahead are live.` : `${live} of ${ahead.length} days ahead are live${pending ? `, ${pending} change${pending === 1 ? '' : 's'} waiting to deploy` : ''}. Days without 7 prompts are closed.`}</span>
               <span>{lastLive ? `Live through ${shortDate(lastLive.date)}.` : 'No future day is live yet.'}</span>
               <span>{overview.pool.days > 0 ? `Ready holds about ${overview.pool.days} days of prompts.` : 'Ready is short of a full day: write up ideas in Review.'}</span>
               {!overview.live.ok && <span style={{ color: 'var(--bad)' }}>Live site unreadable.</span>}
@@ -88,8 +91,8 @@ export function App() {
           </div>
         )}
         {!overview ? <div className="page muted">Loading</div>
-          : section === 'review' ? <Review onCounts={() => reload()} openPrompt={setEditing} version={version} />
-            : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} />
+          : section === 'review' ? <Review onCounts={onCounts} openPrompt={setEditing} version={version} />
+            : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} version={version} />
                 : section === 'archive' ? <Archive overview={overview} openPrompt={setEditing} />
                   : <Deploy overview={overview} reload={reload} />}
       </main>

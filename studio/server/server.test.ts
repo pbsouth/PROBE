@@ -117,6 +117,26 @@ describe('Studio edits', () => {
     expect(o.days.find((d: { date: string }) => d.date === '2026-11-10')?.status).toBe('empty');
   });
 
+  it('refuses a day further ahead than the week', async () => {
+    await expect(studio.saveDays({ '2026-11-30': [] })).rejects.toThrow(/days ahead/);
+  });
+
+  it('holds a write-up to the rules the tests use: unit, plain text, length under 72', async () => {
+    const draft = { question: 'x'.repeat(72), qualifier: 'by mass \u2192 tonnes', answer: 30, decimals: 0, min: 2, max: 400, theme: 'science', difficulty: 'easy', source: 'S', asOf: '2024' };
+    const { problems } = await studio.checkIdeaDraft('estimate', draft);
+    const all = problems.join(' ');
+    expect(all).toMatch(/under 72/);
+    expect(all).toMatch(/Add a unit/);
+    expect(all).toMatch(/plain text/);
+  });
+
+  it('will not move or reopen an idea that is already written up', async () => {
+    const { readIdeas } = await import('../../scripts/ideas.mjs');
+    const promoted = readIdeas().find((i: { status: string }) => i.status === 'promoted');
+    if (promoted) expect(() => studio.decide(promoted.id, { status: 'new' })).toThrow(/already written up/);
+    expect(() => studio.decide('anything', { status: 'promoted' })).toThrow(/writing it up/);
+  });
+
   it('flags a question over the limit and a broken slider', async () => {
     const ref = 'e1';
     const { problems } = await studio.checkDraft(ref, { ...estimates.ESTIMATES[0], question: 'x'.repeat(80), min: 200, max: 100 });

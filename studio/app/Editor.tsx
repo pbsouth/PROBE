@@ -46,7 +46,7 @@ export function Editor({ promptRef, onClose, onChanged, onOpen }: {
     setDetail(await api<PromptDetail>('GET', `/api/prompts/${promptRef}`));
     onChanged();
     if (!job.ok) toast({ text: job.lines.filter((l) => l.trim()).at(-1) ?? 'Check finished with a problem.', tone: 'bad' });
-  });
+  }, 'verify', (job) => job.args.includes(promptRef));
 
   useEffect(() => {
     setDetail(null);
@@ -69,7 +69,8 @@ export function Editor({ promptRef, onClose, onChanged, onOpen }: {
   }, [form, items, dirty, detail, promptRef]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    // A dialog over the drawer handles its own Escape.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.dialog')) close(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });

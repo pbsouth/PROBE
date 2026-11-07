@@ -23,14 +23,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readIdeas, updateIdea } from './ideas.mjs';
-import { promptHash, runCheck, saveCheck } from './verify.mjs';
+import { promptHash, RESEARCH_FLAGS, researchDir, runCheck, saveCheck } from './verify.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BRIEF_FILE = join(ROOT, 'scripts/writeup-brief.md');
 const TIMEOUT_MS = 10 * 60_000;
 const THEMES = ['geography', 'space', 'science', 'nature', 'body', 'history', 'culture', 'sports', 'everyday', 'records'];
 /** Retirements that are not the editor judging a prompt, so writers need not learn from them. */
-export const RESET_REASON = 'reset 2026-11-04: starting fresh from the idea pile';
+export { RESET_REASON } from './archive.mjs';
+import { RESET_REASON } from './archive.mjs';
 
 const str = { type: 'string' };
 const num = { type: 'number' };
@@ -56,7 +57,11 @@ export const SCHEMA = {
           type: 'array',
           items: {
             type: 'object', additionalProperties: false, required: ['name', 'aliases'],
-            properties: { name: str, aliases: { type: 'array', items: str }, value: str },
+            properties: {
+              name: str, aliases: { type: 'array', items: str }, value: str,
+              // Close spellings that are both right answers (NES and SNES), and words a player might add that mean nothing.
+              alike: { type: 'array', items: str }, noise: { type: 'array', items: str },
+            },
           },
         },
         answer: num, decimals: num, min: num, max: num,
@@ -80,11 +85,12 @@ export function ideaForBrief(idea) {
 
 export function writeBrief({ idea, categories, existing, retired }) {
   const reasons = Object.values(retired).filter((why) => why && why !== RESET_REASON && why !== 'rewritten');
+  // Replacements as functions, so a $ in a question is never read as a pattern.
   return readFileSync(BRIEF_FILE, 'utf8')
-    .replace('{{IDEA}}', ideaForBrief(idea))
-    .replace('{{CATEGORIES}}', categories.join(', '))
-    .replace('{{EXISTING}}', existing.map((q) => `- ${q}`).join('\n') || '(none)')
-    .replace('{{RETIRED}}', [...new Set(reasons)].map((r) => `- ${r}`).join('\n') || '(none)');
+    .replace('{{IDEA}}', () => ideaForBrief(idea))
+    .replace('{{CATEGORIES}}', () => categories.join(', '))
+    .replace('{{EXISTING}}', () => existing.map((q) => `- ${q}`).join('\n') || '(none)')
+    .replace('{{RETIRED}}', () => [...new Set(reasons)].map((r) => `- ${r}`).join('\n') || '(none)');
 }
 
 /** One structured answer from Claude Code, with web research only. */
@@ -94,12 +100,9 @@ export function askClaude(prompt, schema = SCHEMA, label = 'write-up') {
       '-p', prompt,
       '--output-format', 'json',
       '--json-schema', JSON.stringify(schema),
-      '--allowedTools', 'WebSearch', 'WebFetch',
-      '--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit',
-      '--strict-mcp-config',
-      '--no-session-persistence',
+      ...RESEARCH_FLAGS,
     ];
-    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: researchDir(), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new Error(`no answer within ${TIMEOUT_MS / 60_000} minutes`)); }, TIMEOUT_MS);
@@ -129,7 +132,9 @@ ${problems.map((p) => `- ${p}`).join('\n')}`;
 /** Run one idea from kept to Ready (or back to kept with a reason). Returns true on success. */
 export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, check = runCheck, record = saveCheck, recordFailure = updateIdea }) {
   const tag = `[${idea.id}]`;
-  const fail = (why) => {
+  const fail = (reason) => {
+    // One line, so the Studio reads all of it.
+    const why = String(reason).replace(/\s+/g, ' ').trim();
     log(`${tag} FAILED ${why}`);
     try { recordFailure(idea.id, { failed: why }); } catch { /* the idea went away; nothing to record */ }
     return false;
@@ -153,8 +158,10 @@ export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, 
       const { problems } = await studio.checkIdeaDraft(draft.kind, draft.prompt);
       if (problems.length) return { problems };
       return studio.createFromIdea(idea.id, draft.kind, draft.prompt, { nearMisses: draft.nearMisses });
-    }).catch((error) => ({ problems: error.problems ?? [error.message] }));
+    }).catch((error) => (error.problems ? { problems: error.problems } : { error }));
     if (result.ref) { saved = result; break; }
+    // Only the draft's own problems are worth a fix-up; anything else will not change on a second try.
+    if (result.error) return fail(result.error.message);
     if (attempt === 1) return fail(result.problems.join(' '));
     log(`${tag} FIXING ${result.problems.join(' ')}`);
     try {
@@ -174,12 +181,13 @@ export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, 
     const mechanical = kind === 'estimate' ? m.round.scaleProblems(prompt) : [];
     const report = await check({ ref, kind, prompt, mechanical });
     record({ ref, hash: promptHash(prompt), at: new Date().toISOString(), question: prompt.question, ...report, sources: [...new Set([...(report.sources ?? []), ...(draft.sources ?? [])])] });
-    log(`${tag} READY ${ref} ${report.verdict.toUpperCase()} ${report.summary}`);
+    log(`${tag} READY ${ref} ${report.verdict.toUpperCase()} ${String(report.summary).replace(/\s+/g, ' ')}`);
+    return report.verdict === 'pass' ? true : 'unverified';
   } catch (error) {
-    // The prompt is written and in Ready; only its check is missing, and Check week can run it again.
-    log(`${tag} READY ${ref} UNCHECKED ${error.message}`);
+    // The prompt is written and in Ready; only its check is missing, and the Editor's Check again can run it.
+    log(`${tag} READY ${ref} UNCHECKED ${String(error.message).replace(/\s+/g, ' ')}`);
+    return 'unverified';
   }
-  return true;
 }
 
 /** A queue that runs one task at a time. */
@@ -207,6 +215,7 @@ async function main() {
   const lock = createLock();
   const log = (line) => console.log(line);
   let failed = 0;
+  let unverified = 0;
   try {
     console.log(`Writing up ${chosen.length} idea${chosen.length === 1 ? '' : 's'}, ${Math.min(parallel, chosen.length)} at a time.`);
     const queue = [...chosen];
@@ -215,14 +224,20 @@ async function main() {
         const idea = queue.shift();
         if (idea.missing) { log(`[${idea.id}] FAILED no such idea`); failed += 1; continue; }
         if (idea.status !== 'keep') { log(`[${idea.id}] FAILED it is ${idea.status}, not kept`); failed += 1; continue; }
-        if (!(await writeUp({ idea, studio, game, lock, log }))) failed += 1;
+        const result = await writeUp({ idea, studio, game, lock, log });
+        if (!result) failed += 1;
+        else if (result === 'unverified') unverified += 1;
       }
     }));
-    console.log(failed ? `\n${failed} idea${failed === 1 ? '' : 's'} could not be written up; Approved shows why.` : '\nEvery idea is written up and in Ready.');
+    const lines = [
+      failed && `${failed} idea${failed === 1 ? '' : 's'} could not be written up; Approved shows why.`,
+      unverified && `${unverified} written up but not passing the fact check: open ${unverified === 1 ? 'it' : 'them'} in Ready to fix.`,
+    ].filter(Boolean);
+    console.log(`\n${lines.length ? lines.join(' ') : 'Every idea is written up, fact-checked and in Ready.'}`);
   } finally {
     await game.close();
   }
-  if (failed) process.exitCode = 1;
+  if (failed || unverified) process.exitCode = 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

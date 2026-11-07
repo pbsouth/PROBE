@@ -84,7 +84,7 @@ async function main() {
     const sync = syncArchive({ game: loaded, live, today, schedule: JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8')), dry });
     if (sync.error) console.log(`Skipped: ${sync.error}`);
     for (const d of sync.recorded) console.log(`${dry ? 'Would record' : 'Recorded'} ${d.date}, day ${d.day} (${d.source})`);
-    for (const c of sync.corrected) console.log(`${dry ? 'Would correct' : 'Corrected'} ${c.date}: it ${c.now ? 'went live with a different lineup' : 'never went live, so it ran a random draw'}`);
+    for (const c of sync.corrected) console.log(`${dry ? 'Would correct' : 'Corrected'} ${c.date}: it ${c.now ? 'went live with a different lineup' : 'never went live'}`);
     for (const r of sync.revised ?? []) console.log(`${dry ? 'Would record' : 'Recorded'} today's new lineup, keeping the earlier one`);
     if (!sync.error && !sync.recorded.length && !sync.corrected.length && !sync.revised?.length) console.log('Archive already up to date.');
     const schedule = sync.schedule ?? JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8'));
@@ -96,6 +96,12 @@ async function main() {
     // the others are what players already have.
     const playing = [...readDays(), ...sync.recorded].find((d) => d.date === today)?.refs ?? live.dates[today] ?? [];
     const todayChanged = schedule[today] && schedule[today].join(' ') !== (live.dates[today] ?? playing).join(' ');
+    if (!schedule[today] && playing.length) {
+      // This build closes a date with no written lineup, so players on today would lose it mid-day.
+      const why = `Today (${today}) has no full lineup in schedule.json, so this deploy would close it for players already on it. Put today's puzzle back on the Week page, or fill it, then deploy again.`;
+      if (!dry && !preview) throw new Error(why);
+      console.log(`Warning: ${why}`);
+    }
     if (todayChanged) {
       console.log(`Today's puzzle changes with this deploy. Anyone partway through it will start the new one.`);
       future = [{ date: today, refs: schedule[today] }, ...future];
@@ -103,14 +109,20 @@ async function main() {
     const gated = [...new Set(future.flatMap((d) => (d.date === today ? d.refs.filter((r) => !playing.includes(r)) : d.refs)))];
 
     step('Checking approvals');
+    const retiredOut = gated.filter((r) => Object.hasOwn(loaded.daily.RETIRED, r));
+    if (retiredOut.length) {
+      const why = `${retiredOut.join(', ')} ${retiredOut.length === 1 ? 'is' : 'are'} retired but still on a day ahead. Take ${retiredOut.length === 1 ? 'it' : 'them'} off on the Week page, then deploy again.`;
+      if (!dry && !preview) throw new Error(why);
+      console.log(`Warning: ${why}`);
+    }
     const approved = approvedRefs(readApprovals(), readIdeas());
     const unapproved = gated.filter((r) => !approved.has(r));
     if (unapproved.length) {
       const list = unapproved.map((r) => `  ${r}: ${future.filter((d) => d.refs.includes(r)).map((d) => d.date).join(', ')}`).join('\n');
-      if (!dry && !preview) throw new Error(`${unapproved.length} prompt${unapproved.length === 1 ? ' in the days ahead was' : 's in the days ahead were'} never approved in Review:\n${list}\nSay yes to them in Review, or swap them out on the Week page, then deploy again.`);
+      if (!dry && !preview) throw new Error(`${unapproved.length} prompt${unapproved.length === 1 ? ' in the days ahead was' : 's in the days ahead were'} not written up from an approved idea, so they are not in Ready:\n${list}\nSwap them out on the Week page, then deploy again.`);
       console.log(`Warning: ${unapproved.length} prompt${unapproved.length === 1 ? '' : 's'} not approved. A live deploy would stop here:\n${list}`);
     } else {
-      console.log('Every prompt in the days ahead was approved in Review.');
+      console.log('Every prompt in the days ahead is in Ready or already on its day.');
     }
 
     step('Checking the fact checks');

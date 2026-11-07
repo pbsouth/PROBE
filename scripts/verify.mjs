@@ -16,6 +16,8 @@
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readDays, readJsonl, SCHEDULE_FILE, writeJsonl } from './archive.mjs';
@@ -100,6 +102,19 @@ Check three things:
 Rules: pass the answer when it matches a reliable source within normal rounding or between equally reputable sources. Fail it for a wrong figure, a wrong or contested order, an outdated fact, or a question players could read two ways. Set verdict to "fail" if any of the three is not ok. Keep each note to one or two plain sentences. List the URLs you relied on in "sources". "summary" is one sentence for the editor.`;
 }
 
+/**
+ * How a researcher Claude runs: web tools only, nothing that can read or change
+ * this repo, from an empty folder so the project's own settings, skills and
+ * earlier verdicts are out of reach.
+ */
+export const RESEARCH_FLAGS = [
+  '--allowedTools', 'WebSearch', 'WebFetch',
+  '--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'Read', 'Glob', 'Grep', 'Skill', 'Task', 'Agent',
+  '--strict-mcp-config',
+  '--no-session-persistence',
+];
+export const researchDir = () => mkdtempSync(join(tmpdir(), 'probe-research-'));
+
 /** Run one check through Claude Code and return its structured report. */
 export function runCheck({ ref, kind, prompt, mechanical = [] }) {
   return new Promise((resolve, reject) => {
@@ -107,12 +122,9 @@ export function runCheck({ ref, kind, prompt, mechanical = [] }) {
       '-p', brief(kind, prompt, mechanical),
       '--output-format', 'json',
       '--json-schema', JSON.stringify(SCHEMA),
-      '--allowedTools', 'WebSearch', 'WebFetch',
-      '--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit',
-      '--strict-mcp-config',
-      '--no-session-persistence',
+      ...RESEARCH_FLAGS,
     ];
-    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: researchDir(), stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new Error(`${ref}: no answer within ${TIMEOUT_MS / 60_000} minutes`)); }, TIMEOUT_MS);
@@ -168,7 +180,9 @@ async function main() {
       const { existsSync } = await import('node:fs');
       const drafts = existsSync(draftsFile) ? JSON.parse(readFileSync(draftsFile, 'utf8')) : {};
       const dayOf = (date) => schedule[date] ?? drafts[date] ?? [];
-      refs.push(...dayOf(today), ...Array.from({ length: 7 }, (_, i) => dayOf(m.calendar.addDays(today, i + 1))).flat());
+      // Prompts players have already had (today's live lineup among them) went out before checks existed or already passed.
+      const had = new Set(readDays().flatMap((d) => [...d.refs, ...(d.earlier ?? []).flatMap((e) => e.refs)]));
+      refs.push(...[...dayOf(today), ...Array.from({ length: 7 }, (_, i) => dayOf(m.calendar.addDays(today, i + 1))).flat()].filter((r) => !had.has(r)));
     }
     if (argv.includes('--unchecked')) {
       const used = new Set([...Object.values(schedule).flat(), ...readDays().flatMap((d) => d.refs)]);

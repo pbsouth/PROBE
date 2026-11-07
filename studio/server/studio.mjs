@@ -6,14 +6,15 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchLive, formatSchedule, playedRefs, readDays, SCHEDULE_FILE, syncArchive } from '../../scripts/archive.mjs';
+import { fetchLive, formatSchedule, legacyDraw, playedRefs, readDays, SCHEDULE_FILE, syncArchive } from '../../scripts/archive.mjs';
 import { addLexiconNames, writePrompt } from '../../scripts/catalog.mjs';
 import { ROOT } from '../../scripts/game.mjs';
 import { addIdeas, readIdeas, stats as ideaStats, updateIdea } from '../../scripts/ideas.mjs';
 import { HORIZON } from '../../scripts/ship.mjs';
 import { checkState, latestChecks } from '../../scripts/verify.mjs';
-import { approvedRefs, readApprovals, reviewState } from '../../scripts/approvals.mjs';
+import { approvedRefs, readApprovals, setApproval } from '../../scripts/approvals.mjs';
 import { validateSurveys } from '../../scripts/validate-surveys.mjs';
+import { findViolations } from '../../scripts/check-emoji.mjs';
 
 const RETIRED_FILE = join(ROOT, 'src/data/retired.json');
 /** Days being put together in the Studio: fewer than seven prompts, so not in schedule.json and never shipped. */
@@ -24,6 +25,8 @@ const LIVE_TTL_MS = 60_000;
 const RANK_MAX = 44;
 const ESTIMATE_MAX = 72;
 const ASCII = /^[\x20-\x7e]*$/;
+/** Units that only come whole (src/data/estimates.test.ts). */
+const WHOLE_UNITS = /^(hearts|keys|bones|countries|elements|years|seconds|tonnes|Earths|Earth days|Earth years|teeth|legs|states|symphonies|time zones)$/;
 
 export class StudioError extends Error {
   constructor(message, status = 400) {
@@ -61,7 +64,9 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const approvals = readApprovals();
     const ideas = readIdeas();
     const drafts = Object.fromEntries(Object.entries(readDrafts()).filter(([date]) => date >= today));
-    return { m, schedule, drafts, retired, days, today, byRef, checks: latestChecks(), approvals, ideas, approved: approvedRefs(approvals, ideas) };
+    // Everything players have had, today's lineup included (the archive records each day as it starts).
+    const seen = playedRefs(days);
+    return { m, schedule, drafts, retired, days, today, byRef, seen, checks: latestChecks(), approvals, ideas, approved: approvedRefs(approvals, ideas) };
   }
 
   function summary(ctx, ref) {
@@ -74,7 +79,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       answer: spec.kind === 'rank' ? p.items.map((i) => i.name) : `${ctx.m.round.formatNumber(p.answer)} ${p.unit}`,
       ...(ctx.retired[ref] !== undefined && { retired: ctx.retired[ref] || true }),
       check: checkState(ref, p, ctx.checks),
-      review: reviewState(ref, ctx.approvals, ctx.ideas),
+      ...(ctx.seen.has(ref) && { seen: true }),
       ...(ctx.checks.get(ref) && { checkSummary: ctx.checks.get(ref).summary, checkSources: ctx.checks.get(ref).sources ?? [] }),
       ...(p.source && { source: p.source }),
       ...(p.asOf && { asOf: p.asOf }),
@@ -88,40 +93,50 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     for (const d of ctx.days) if (d.date < ctx.today) for (const r of d.refs) add(r, { date: d.date, as: 'played' });
     for (const r of todayRefs) add(r, { date: ctx.today, as: 'today' });
     for (const [date, refs] of Object.entries(ctx.schedule)) if (date > ctx.today) for (const r of refs) add(r, { date, as: 'scheduled' });
-    for (const [date, refs] of Object.entries(ctx.drafts)) if (!ctx.schedule[date]) for (const r of refs) add(r, { date, as: 'scheduled' });
+    for (const [date, refs] of Object.entries(ctx.drafts)) if (date > ctx.today && !ctx.schedule[date]) for (const r of refs) add(r, { date, as: 'scheduled' });
     return use;
   }
 
-  /** What players are getting today: the live lineup, or the seeded random draw when none is live. */
+  /**
+   * What players are getting today: the live lineup, what the archive recorded,
+   * nothing when the live build closes unwritten days, or the old build's
+   * random draw. Refs are empty when it cannot be told.
+   */
   function liveToday(ctx, liveNow) {
     if (liveNow.dates[ctx.today]) return { refs: liveNow.dates[ctx.today], source: 'written' };
     const archived = ctx.days.find((d) => d.date === ctx.today);
     if (archived) return { refs: archived.refs, source: archived.source };
     if (liveNow.closes) return { refs: [], source: 'closed' };
-    const retiredSet = new Set(Object.keys(ctx.retired));
-    const draw = ctx.m.round.buildRound(
-      ctx.m.daily.dateSeed(ctx.today),
-      ctx.m.surveys.SURVEYS.filter((s) => !retiredSet.has(`r${s.id}`)),
-      ctx.m.estimates.ESTIMATES.filter((e) => !retiredSet.has(`e${e.id}`)),
-    );
-    if (draw.length !== 7) return { refs: [], source: 'closed' };
-    return { refs: draw.map(refOf), source: liveNow.ok ? 'random draw' : 'unknown' };
+    if (!liveNow.ok) return { refs: [], source: 'unknown' };
+    const draw = legacyDraw(ctx.m, ctx.today);
+    return draw ? { refs: draw.map(refOf), source: 'random draw' } : { refs: [], source: 'unknown' };
   }
 
-  /** Today as the Studio holds it: an edit saved here wins over what is live. */
+  /**
+   * Today as the next deploy would ship it, beside what players have now.
+   * Every build since the reset closes a date without a full written lineup,
+   * so a today with no seven-prompt entry closes on deploy.
+   */
   function todayLineup(ctx, liveNow) {
     const live = liveToday(ctx, liveNow);
-    const draft = !ctx.schedule[ctx.today] && ctx.drafts[ctx.today];
-    if (draft) return { refs: draft, source: live.source, changed: true, draft: true, live: live.refs };
-    const saved = ctx.schedule[ctx.today];
-    if (!saved || saved.join(' ') === live.refs.join(' ')) return { ...live, changed: false };
-    return { refs: saved, source: 'written', changed: true, live: live.refs };
+    const written = ctx.schedule[ctx.today];
+    const draft = written ? undefined : ctx.drafts[ctx.today];
+    const refs = written ?? draft ?? [];
+    let status;
+    if (refs.join(' ') === live.refs.join(' ')) status = refs.length ? 'today' : 'empty';
+    else if (written) status = 'changed';
+    else if (draft) status = 'draft';
+    else status = live.refs.length ? 'closing' : 'empty';
+    return { refs, live: live.refs, source: live.source, status };
   }
 
   /** Every prompt as the scheduler should see it: played or unapproved ones go in as out of rotation. */
   function candidates(ctx) {
-    const played = playedRefs(ctx.days);
-    return ctx.m.daily.candidates().map((c) => ((played.has(c.ref) || !ctx.approved.has(c.ref)) && !c.retired ? { ...c, retired: true } : c));
+    // Prompts on a draft day are taken too, though the scheduler only sees full days.
+    const taken = new Set([...ctx.seen, ...Object.values(ctx.drafts).flat()]);
+    // Fill only picks prompts a deploy will take: approved and passing their fact check.
+    const passing = (ref) => checkState(ref, ctx.byRef.get(ref)?.kind === 'rank' ? ctx.byRef.get(ref).survey : ctx.byRef.get(ref)?.estimate, ctx.checks) === 'pass';
+    return ctx.m.daily.candidates().map((c) => ((taken.has(c.ref) || !ctx.approved.has(c.ref) || !passing(c.ref)) && !c.retired ? { ...c, retired: true } : c));
   }
 
   /** Unplayed prompts still in rotation, approved or not. */
@@ -160,7 +175,6 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       ...extra,
     });
     const today = todayLineup(ctx, liveNow);
-    const todayStatus = today.draft ? 'draft' : today.changed ? 'changed' : today.refs.length ? 'today' : 'empty';
     const ahead = Array.from({ length: HORIZON }, (_, i) => calendar.addDays(ctx.today, i + 1)).map((date) => {
       const written = ctx.schedule[date];
       const refs = written ?? ctx.drafts[date] ?? [];
@@ -173,7 +187,10 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     return {
       today: ctx.today,
       horizon: HORIZON,
-      days: [day(ctx.today, today.refs, { status: todayStatus, source: today.source, today: true, locked: false }), ...ahead],
+      days: [day(ctx.today, today.refs, {
+        status: today.status, source: today.source, today: true, locked: false,
+        ...(today.live.join(' ') !== today.refs.join(' ') && today.live.length && { live: today.live }),
+      }), ...ahead],
       live: { ok: liveNow.ok, error: liveNow.error, checkedAt: liveNow.checkedAt, closes: liveNow.closes === true },
       pool: { ranks, estimates: left.length - ranks, days: Math.floor(Math.min(ranks / round.RANK_PROMPTS, (left.length - ranks) / round.ESTIMATE_PROMPTS)) },
       archive: { days: ctx.days.length, prompts: playedRefs(ctx.days).size, recorded: archived.recorded, ...(archived.error && { error: archived.error }) },
@@ -196,7 +213,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const max = kind === 'rank' ? RANK_MAX : ESTIMATE_MAX;
     if (!p.question?.trim()) problems.push('The question is empty.');
     else {
-      if (p.question.length > max) problems.push(`The question is ${p.question.length} characters; the limit is ${max}.`);
+      // Rank questions may be 44 long; estimates must stay under 72 (src/data/*.test.ts).
+      if (kind === 'rank' ? p.question.length > max : p.question.length >= max) problems.push(`The question is ${p.question.length} characters; the limit is ${kind === 'rank' ? max : `under ${max}`}.`);
       if (!ASCII.test(p.question)) problems.push('The question must be plain ASCII: no curly quotes, dashes or accents.');
     }
     if (!p.source?.trim()) problems.push('Add a source a reviewer can check.');
@@ -215,8 +233,23 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
         if (!before.has(msg)) problems.push(msg.replace(/^survey \d+ \([^)]*\): /, ''));
       }
     } else {
-      if (!(p.answer > 0)) problems.push('The answer must be a number above 0.');
-      else problems.push(...ctx.m.round.scaleProblems(p).map((m) => `Slider: ${m}.`));
+      // The same rules src/data/estimates.test.ts holds every estimate to, so a deploy's tests never stop on them.
+      const { round } = ctx.m;
+      if (!p.unit?.trim()) problems.push('Add a unit, such as "meters" or "people".');
+      const bad = findViolations(`${p.question ?? ''} ${p.qualifier ?? ''} ${p.unit ?? ''}`);
+      if (bad.length) problems.push(`Remove ${bad.map((v) => v.char ?? v).join(' ')}: plain text only.`);
+      if (!Number.isInteger(p.decimals) || p.decimals < 0 || p.decimals > 3) problems.push('Decimals must be a whole number from 0 to 3.');
+      if (WHOLE_UNITS.test(p.unit ?? '') && p.decimals !== 0) problems.push(`${p.unit} only come whole, so decimals must be 0.`);
+      if (!(p.answer > 0) || !Number.isFinite(p.answer)) problems.push('The answer must be a number above 0.');
+      else if (!(p.min > 0) || !(p.max > p.min)) problems.push('Slider: the low end must be above 0 and the high end above it.');
+      else {
+        problems.push(...round.scaleProblems(p).map((m) => `Slider: ${m}.`));
+        if (p.min < 10 ** -p.decimals) problems.push(`Slider: the low end must be at least ${10 ** -p.decimals} with ${p.decimals} decimals.`);
+        for (let i = 0; i <= round.SLIDER_STEPS; i += 5) {
+          const v = round.niceNumber(round.sliderValue(i / round.SLIDER_STEPS, p.min, p.max), p.decimals);
+          if (!(v > 0) || Math.round(v * 10 ** p.decimals) / 10 ** p.decimals !== v) { problems.push('Slider: some positions give numbers a guess cannot have with these decimals.'); break; }
+        }
+      }
     }
     return { problems: [...new Set(problems)], missingNames };
   }
@@ -245,8 +278,9 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     };
   }
 
+  /** Why a prompt cannot be edited: players have had it, or have it today. */
   function lockedReason(ctx, ref, todayRefs) {
-    if (ctx.days.some((d) => d.date < ctx.today && d.refs.includes(ref))) return 'Players have already seen this prompt, so it cannot change. Retire it and rewrite it as a new prompt instead.';
+    if (ctx.seen.has(ref) || todayRefs.includes(ref)) return 'Players have already seen this prompt, so it cannot change. Retire it and rewrite it as a new prompt instead.';
     return null;
   }
 
@@ -256,7 +290,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     if (!spec) throw new StudioError(`No prompt ${ref}.`, 404);
     const p = spec.kind === 'rank' ? spec.survey : spec.estimate;
     const liveNow = await liveSchedule();
-    const todayRefs = todayLineup(ctx, liveNow).refs;
+    const todayRefs = todayLineup(ctx, liveNow).live;
     return {
       ref, kind: spec.kind, prompt: p,
       retired: ctx.retired[ref],
@@ -280,7 +314,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const spec = ctx.byRef.get(ref);
     if (!spec) throw new StudioError(`No prompt ${ref}.`, 404);
     const liveNow = await liveSchedule();
-    const locked = lockedReason(ctx, ref, todayLineup(ctx, liveNow).refs);
+    const locked = lockedReason(ctx, ref, todayLineup(ctx, liveNow).live);
     if (locked) throw new StudioError(locked, 409);
     const p = clean(spec.kind, idOf(ref), input);
     const { problems, missingNames } = check(ctx, spec.kind, p);
@@ -302,17 +336,27 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const ctx = await load();
     if (!ctx.byRef.has(ref)) throw new StudioError(`No prompt ${ref}.`, 404);
     if (!why?.trim()) throw new StudioError('Say why, so new prompts avoid the same problem.');
-    ctx.retired[ref] = why.trim();
-    writeRetired(ctx.retired);
+    // Work everything out first, so a swap that cannot be made changes nothing.
     const pool = candidates(ctx).map((c) => (c.ref === ref ? { ...c, retired: true } : c));
     const swapped = [];
     const schedule = { ...ctx.schedule };
-    for (const date of Object.keys(schedule).filter((d) => d >= ctx.today && schedule[d].includes(ref))) {
-      const { refs } = ctx.m.scheduler.swapPrompt({ schedule, pool, date, out: ref });
-      schedule[date] = refs;
-      swapped.push({ date, in: refs.find((r) => !ctx.schedule[date].includes(r)) });
+    for (const date of Object.keys(schedule).filter((d) => d > ctx.today && schedule[d].includes(ref))) {
+      try {
+        const { refs } = ctx.m.scheduler.swapPrompt({ schedule, pool, date, out: ref });
+        schedule[date] = refs;
+        swapped.push({ date, in: refs.find((r) => !ctx.schedule[date].includes(r)) });
+      } catch {
+        // Nothing in Ready can take its place: the day drops to a draft without it.
+        delete schedule[date];
+        ctx.drafts[date] = ctx.schedule[date].filter((r) => r !== ref);
+        swapped.push({ date, in: null });
+      }
     }
-    if (swapped.length) writeFileSync(SCHEDULE_FILE, formatSchedule(schedule));
+    const drafts = Object.fromEntries(Object.entries(ctx.drafts).map(([d, refs]) => [d, refs.filter((r) => r !== ref)]).filter(([, refs]) => refs.length));
+    ctx.retired[ref] = why.trim();
+    writeRetired(ctx.retired);
+    writeFileSync(SCHEDULE_FILE, formatSchedule(schedule));
+    writeDrafts(drafts);
     return { retired: ref, swapped };
   }
 
@@ -324,9 +368,12 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const list = spec.kind === 'rank' ? ctx.m.surveys.SURVEYS : ctx.m.estimates.ESTIMATES;
     const id = Math.max(...list.map((p) => p.id)) + 1;
     const copy = JSON.parse(JSON.stringify({ ...(spec.kind === 'rank' ? spec.survey : spec.estimate), id }));
-    writePrompt(spec.kind, copy);
+    writePrompt(spec.kind, copy, undefined, { create: true });
+    const copyRef = `${spec.kind === 'rank' ? 'r' : 'e'}${id}`;
+    // The editor chose to make it, so the copy is approved and lands in Ready once it passes its fact check.
+    setApproval(copyRef, 'yes');
     await retire(ref, why || 'rewritten');
-    return { ref: `${spec.kind === 'rank' ? 'r' : 'e'}${id}` };
+    return { ref: copyRef };
   }
 
   /**
@@ -339,22 +386,25 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const ctx = await load();
     const liveNow = await liveSchedule();
     const pool = new Map(ctx.m.daily.candidates().map((c) => [c.ref, c]));
-    const played = playedRefs(ctx.days);
     const next = { ...ctx.schedule };
     const drafts = { ...ctx.drafts };
     const { RANK_PROMPTS, ESTIMATE_PROMPTS, ROUND_SIZE } = ctx.m.round;
+    const lastDay = ctx.m.calendar.addDays(ctx.today, HORIZON);
+    const today = todayLineup(ctx, liveNow);
     for (const [date, refs] of Object.entries(changes ?? {})) {
       if (!ctx.m.calendar.isDateKey(date)) throw new StudioError(`${date} is not a date.`);
       if (date < ctx.today) throw new StudioError(`${date} has passed, so it cannot change.`, 409);
+      if (date > lastDay) throw new StudioError(`${date} is more than ${HORIZON} days ahead.`);
       if (!Array.isArray(refs) || refs.length > ROUND_SIZE) throw new StudioError(`${date} holds at most seven prompts.`);
       const kinds = refs.map((r) => pool.get(r)?.kind);
       if (kinds.includes(undefined)) throw new StudioError(`${date} names a prompt that does not exist.`);
       if (kinds.filter((k) => k === 'rank').length > RANK_PROMPTS) throw new StudioError(`A day holds three rank prompts, and ${date} would have more.`);
       if (kinds.filter((k) => k === 'estimate').length > ESTIMATE_PROMPTS) throw new StudioError(`A day holds four estimates, and ${date} would have more.`);
       if (new Set(refs).size !== refs.length) throw new StudioError(`${date} holds the same prompt twice.`);
-      const current = date === ctx.today ? todayLineup(ctx, liveNow).refs : (ctx.schedule[date] ?? ctx.drafts[date] ?? []);
+      // Today may always get back what players have now, though those prompts count as played (and may be retired).
+      const current = date === ctx.today ? [...today.refs, ...today.live] : (ctx.schedule[date] ?? ctx.drafts[date] ?? []);
       const added = refs.filter((r) => !current.includes(r));
-      const seen = added.filter((r) => played.has(r));
+      const seen = added.filter((r) => ctx.seen.has(r));
       if (seen.length) throw new StudioError(`${seen.join(', ')} ${seen.length === 1 ? 'has' : 'have'} already been played, so ${seen.length === 1 ? 'it' : 'they'} cannot go on ${date}.`);
       if (added.some((r) => pool.get(r).retired)) throw new StudioError(`${date} would gain a retired prompt.`);
       const unapproved = added.filter((r) => !ctx.approved.has(r));
@@ -395,7 +445,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
         // Ready ran out: keep the days already picked. Other days stay closed until more is written up.
         if (picked.length) break;
         const reason = error.message.replace(/^schedule: /, '').replace(/ unplayed\)\. Add prompts and run again\./, ' approved and unplayed).');
-        throw new StudioError(`${picked.length ? `Filled ${picked.length} day${picked.length === 1 ? '' : 's'}, then stopped: ` : ''}${reason} Write up more ideas in Review.`, 409);
+        throw new StudioError(`${reason} Write up more ideas in Review.`, 409);
       }
       picked.push(date);
     }
@@ -411,7 +461,10 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const ctx = await load();
     const list = kind === 'rank' ? ctx.m.surveys.SURVEYS : ctx.m.estimates.ESTIMATES;
     const p = clean(kind, Math.max(0, ...list.map((x) => x.id)) + 1, draft);
-    return { ...check(ctx, kind, p), categories: Object.keys(ctx.m.lexicon.LEXICON).sort() };
+    const result = check(ctx, kind, p);
+    // clean() keeps the first five items, so count them before it does.
+    if (kind === 'rank' && Object.keys(draft).length && (draft.items ?? []).length !== 5) result.problems.push(`A rank prompt needs exactly five items, not ${(draft.items ?? []).length}.`);
+    return { ...result, categories: Object.keys(ctx.m.lexicon.LEXICON).sort() };
   }
 
   /**
@@ -444,7 +497,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       if (extra.length && clashes(names) > clashes(missingNames)) names = missingNames;
       if (names.length) addLexiconNames(p.category, names);
     }
-    writePrompt(kind, JSON.parse(JSON.stringify(p)));
+    if (idea.kind !== 'raw' && idea.kind !== kind) throw new StudioError(`The idea is a ${idea.kind} prompt, but the draft is a ${kind}.`, 422);
+    writePrompt(kind, JSON.parse(JSON.stringify(p)), undefined, { create: true });
     const ref = `${kind === 'rank' ? 'r' : 'e'}${id}`;
     updateIdea(ideaId, { status: 'promoted', ref, promotedAt: Date.now(), failed: null });
     return { ref, prompt: p };
@@ -465,6 +519,9 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     ideas: (status) => readIdeas().filter((i) => !status || i.status === status),
     decide(id, fields) {
       const allowed = Object.fromEntries(Object.entries(fields).filter(([k]) => k === 'status'));
+      if (allowed.status === 'promoted') throw new StudioError('An idea is promoted only by writing it up.');
+      const idea = readIdeas().find((i) => i.id === id);
+      if (idea?.status === 'promoted') throw new StudioError('This idea is already written up: it is in Ready.', 409);
       if (allowed.status && allowed.status !== 'new') allowed.decidedAt = Date.now();
       try {
         return updateIdea(id, allowed);

@@ -84,13 +84,16 @@ export function withPrompt(text, kind, prompt) {
 }
 
 function save(file, text) {
-  const tmp = `${file}.tmp`;
+  const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, text);
   renameSync(tmp, file);
 }
 
-export function writePrompt(kind, prompt, files = FILES) {
-  save(files[kind], withPrompt(readFileSync(files[kind], 'utf8'), kind, prompt));
+/** Write a prompt in. With `create`, refuse if its id is taken, so a clash never overwrites another prompt. */
+export function writePrompt(kind, prompt, files = FILES, { create = false } = {}) {
+  const text = readFileSync(files[kind], 'utf8');
+  if (create && findEntry(text, prompt.id)) throw new Error(`catalog: ${kind} ${prompt.id} already exists`);
+  save(files[kind], withPrompt(text, kind, prompt));
 }
 
 /** The lexicon text with `names` added to the pool `category` maps to. Throws when the category has no pool. */

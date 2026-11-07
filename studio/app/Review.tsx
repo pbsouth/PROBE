@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, answerText, THEMES, type Idea, type IdeaStatus, type Job, type Summary } from './api';
-import { CheckBadge, KindBadge, useToast } from './ui';
+import { CheckBadge, KindBadge, useJob, useToast } from './ui';
 
 /** The line from idea to schedule: Inbox (unreviewed), Approved (kept, to write up), Ready (sourced prompts to drag into days). */
 type Stage = 'inbox' | 'approved' | 'ready';
@@ -37,34 +37,32 @@ export function Review({ onCounts, openPrompt, version }: {
   useEffect(() => { sessionStorage.setItem('studio-stage', stage); }, [stage]);
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [ready, setReady] = useState<Summary[] | null>(null);
-  const [job, setJob] = useState<Job | null>(null);
-
   const loadIdeas = useCallback(() => api<Idea[]>('GET', '/api/ideas').then(setIdeas).catch((e) => toast({ text: e.message, tone: 'bad' })), [toast]);
   const loadReady = useCallback(() => api<Summary[]>('GET', '/api/pool').then(setReady).catch((e) => toast({ text: e.message, tone: 'bad' })), [toast]);
   useEffect(() => { loadIdeas(); }, [loadIdeas]);
   useEffect(() => { loadReady(); }, [loadReady, version]);
-  // Pick up a write-up that is still running from before this page opened.
-  useEffect(() => { api<{ job: Job | null }>('GET', '/api/jobs/latest/writeup').then((r) => setJob(r.job)).catch(() => {}); }, []);
-
-  // Follow a running write-up, refreshing the lists as ideas reach Ready.
-  const seen = useRef(0);
+  // Claude may refill the pile, or a write-up land, while the window is in the background.
   useEffect(() => {
-    if (!job || job.done) return;
-    const timer = window.setTimeout(async () => {
-      const next = await api<Job>('GET', `/api/jobs/${job.id}`).catch(() => null);
-      if (!next) return;
-      const landed = next.lines.filter((l) => / (READY|FAILED) /.test(l)).length;
-      if (landed !== seen.current || next.done) {
-        seen.current = landed;
-        loadIdeas();
-        loadReady();
-        onCounts();
-      }
-      setJob(next);
-      if (next.done) toast({ text: next.lines.filter((l) => l.trim()).at(-1) ?? 'Write-up finished.', tone: next.ok ? undefined : 'bad' });
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [job, loadIdeas, loadReady, onCounts, toast]);
+    const onFocus = () => { loadIdeas(); loadReady(); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [loadIdeas, loadReady]);
+
+  // Follow the write-up (picked up again if it was running before this page opened),
+  // refreshing the lists each time an idea lands in Ready or fails.
+  const { job, start } = useJob((done) => {
+    loadIdeas();
+    loadReady();
+    onCounts();
+    toast({ text: done.lines.filter((l) => l.trim()).at(-1) ?? 'Write-up finished.', tone: done.ok ? undefined : 'bad' });
+  }, 'writeup');
+  const landed = (job?.lines ?? []).filter((l) => / (READY|FAILED) /.test(l)).length;
+  useEffect(() => {
+    if (!landed) return;
+    loadIdeas();
+    loadReady();
+    onCounts();
+  }, [landed, loadIdeas, loadReady, onCounts]);
 
   const save = useCallback(async (id: string, fields: Partial<Idea>) => {
     setIdeas((list) => list?.map((i) => (i.id === id ? { ...i, ...fields } : i)) ?? null);
@@ -79,8 +77,7 @@ export function Review({ onCounts, openPrompt, version }: {
 
   const writeUp = async (ids: string[]) => {
     try {
-      seen.current = 0;
-      setJob(await api<Job>('POST', '/api/writeup', { ids }));
+      await start('/api/writeup', { ids });
       toast({ text: `Writing up ${ids.length} idea${ids.length === 1 ? '' : 's'}. Each takes a few minutes: research, then a fact check.` });
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'bad' });
@@ -289,7 +286,9 @@ function Approved({ ideas, save, job, writeUp, onAdded }: {
                 <KindBadge kind={i.kind} />
                 {i.theme && <span>{i.theme}</span>}
                 {i.difficulty && <span>{i.difficulty}</span>}
-                {step && <span className={`badge ${STEP_LABEL[step.step][0]}`} title={step.text}>{STEP_LABEL[step.step][1]}</span>}
+                {step && (step.step === 'READY' && !/^\S+ PASS/.test(step.text)
+                  ? <span className="badge warn" title={step.text}>In Ready, check failed</span>
+                  : <span className={`badge ${STEP_LABEL[step.step][0]}`} title={step.text}>{STEP_LABEL[step.step][1]}</span>)}
               </div>
               <h3>{i.q}</h3>
               {(step?.step === 'FAILED' || (!step && i.failed)) && (

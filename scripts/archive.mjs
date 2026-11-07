@@ -34,7 +34,7 @@ export function readJsonl(file) {
 /** Write the whole file through a temporary one, so a crash never leaves half a file. */
 export function writeJsonl(file, rows) {
   mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
+  const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : ''));
   renameSync(tmp, file);
 }
@@ -75,6 +75,31 @@ export function snapshot(spec) {
     ref: refOf(spec), kind: 'estimate', theme: e.theme, difficulty: e.difficulty, question: e.question,
     ...(e.qualifier && { qualifier: e.qualifier }), answer: e.answer, unit: e.unit,
   };
+}
+
+/** Why every prompt written before the reset of 4 November 2026 was retired. Not a judgment of the prompt. */
+export const RESET_REASON = 'reset 2026-11-04: starting fresh from the idea pile';
+
+/**
+ * The random round a build from before the reset serves on a date with no
+ * written lineup. Such a build had every prompt the reset later retired in
+ * rotation (and none written since), so that is the pool it draws from. Null
+ * when the round cannot be drawn.
+ */
+export function legacyDraw({ daily, round, surveys, estimates }, date) {
+  const retired = daily.RETIRED;
+  const resetDone = Object.values(retired).includes(RESET_REASON);
+  const inPool = (ref) => (resetDone ? retired[ref] === RESET_REASON : !Object.hasOwn(retired, ref));
+  try {
+    const specs = round.buildRound(
+      daily.dateSeed(date),
+      surveys.SURVEYS.filter((s) => inPool(`r${s.id}`)),
+      estimates.ESTIMATES.filter((e) => inPool(`e${e.id}`)),
+    );
+    return specs.length === round.ROUND_SIZE ? specs : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -123,21 +148,10 @@ const sameRefs = (a, b) => Array.isArray(a) && Array.isArray(b) && a.join(' ') =
  * recorded, since a guess would be permanent.
  */
 export function syncArchive({ game, live, today, schedule, days = readDays(), dry = false, now = new Date() }) {
-  const { daily, calendar, round, surveys, estimates } = game;
+  const { daily, calendar } = game;
   if (!live.ok) return { recorded: [], corrected: [], error: `live site unreadable: ${live.error}` };
   const launch = calendar.dateKey(new Date(calendar.LAUNCH.year, calendar.LAUNCH.month - 1, calendar.LAUNCH.day, 12));
   const have = new Set(days.map((d) => d.date));
-  const retired = new Set(Object.keys(daily.RETIRED));
-  const draw = (date) => {
-    const specs = round.buildRound(
-      daily.dateSeed(date),
-      surveys.SURVEYS.filter((s) => !retired.has(`r${s.id}`)),
-      estimates.ESTIMATES.filter((e) => !retired.has(`e${e.id}`)),
-    );
-    if (specs.length !== round.ROUND_SIZE) throw new Error('too few prompts in rotation for a draw');
-    return specs;
-  };
-
   const recorded = [];
   const corrected = [];
   const revised = [];
@@ -167,13 +181,9 @@ export function syncArchive({ game, live, today, schedule, days = readDays(), dr
     }
     if (have.has(date)) continue;
     const closed = !liveRefs && live.closes;
-    let specs;
-    try {
-      specs = liveRefs ? liveRefs.map(daily.resolvePrompt) : closed ? [] : draw(date);
-    } catch {
-      // An older live build drew from prompts this checkout has retired since: leave the day unrecorded rather than guess.
-      continue;
-    }
+    const specs = liveRefs ? liveRefs.map(daily.resolvePrompt) : closed ? [] : legacyDraw(game, date);
+    // Not drawable: leave the day unrecorded rather than guess.
+    if (!specs) continue;
     recorded.push({
       date,
       day: calendar.dayNumber(calendar.dateFromKey(date)),

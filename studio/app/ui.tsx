@@ -11,6 +11,7 @@ const STATUS: Record<string, [string, string]> = {
   changed: ['warn', 'Not deployed'],
   empty: ['bad', 'Closed'],
   draft: ['warn', 'Draft'],
+  closing: ['bad', 'Closes on deploy'],
   closed: ['', 'Closed'],
   today: ['accent', 'Today'],
   played: ['', 'Played'],
@@ -39,30 +40,53 @@ export function CheckBadge({ state, summary }: { state?: CheckState; summary?: s
   return <span className={`badge ${tone}`} title={summary ? `${title}. ${summary}` : title}>{label}</span>;
 }
 
-/** Start a server job (deploy or fact check) and follow it until it finishes. */
-export function useJob(onDone?: (job: Job) => void) {
+/**
+ * Start a server job (deploy, fact check or write-up) and follow it until it
+ * finishes. With `kind`, a job of that kind already running when the page
+ * opens is picked up again (only if `mine` accepts it). A failed poll is
+ * retried; a job the server no longer knows (it restarted) is ended.
+ */
+export function useJob(onDone?: (job: Job) => void, kind?: Job['kind'], mine: (job: Job) => boolean = () => true) {
   const [job, setJob] = useState<Job | null>(null);
   const done = useRef(onDone);
   done.current = onDone;
+  const accept = useRef(mine);
+  accept.current = mine;
+  useEffect(() => {
+    if (!kind) return;
+    api<{ job: Job | null }>('GET', `/api/jobs/latest/${kind}`)
+      .then(({ job: latest }) => { if (latest && !latest.done && accept.current(latest)) setJob((j) => j ?? latest); })
+      .catch(() => {});
+  }, [kind]);
   useEffect(() => {
     if (!job || job.done) return;
     const timer = window.setTimeout(async () => {
-      const next = await api<Job>('GET', `/api/jobs/${job.id}`).catch(() => null);
-      if (!next) return;
-      setJob(next);
-      if (next.done) done.current?.(next);
+      try {
+        const next = await api<Job>('GET', `/api/jobs/${job.id}`);
+        setJob(next);
+        if (next.done) done.current?.(next);
+      } catch (e) {
+        if (/No such job|updated while it was open/.test((e as Error).message)) {
+          const lost = { ...job, done: true, ok: false, lines: [...job.lines, 'The Studio restarted, so this job stopped. Start it again.'] };
+          setJob(lost);
+          done.current?.(lost);
+        } else {
+          setJob({ ...job }); // try again on the next tick
+        }
+      }
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [job]);
   const start = useCallback(async (path: string, body: unknown) => setJob(await api<Job>('POST', path, body)), []);
-  return { job, start, running: job !== null && !job.done };
+  return { job, setJob, start, running: job !== null && !job.done };
 }
 
-export function PromptCard({ prompt, onOpen, onRemove, dragProps, className = '' }: {
+export function PromptCard({ prompt, onOpen, onRemove, removeLabel = 'Back to Ready', dragProps, className = '' }: {
   prompt: Summary;
   onOpen?: () => void;
-  /** Shown as a small x: take the prompt out of its day, back to Ready. */
+  /** Shown as a small x: take the prompt out of its day. */
   onRemove?: () => void;
+  removeLabel?: string;
   dragProps?: Record<string, unknown>;
   className?: string;
 }) {
@@ -83,7 +107,7 @@ export function PromptCard({ prompt, onOpen, onRemove, dragProps, className = ''
         {prompt.retired && <StatusBadge status="retired" />}
         <CheckBadge state={prompt.check} summary={prompt.checkSummary} />
         {onRemove && (
-          <button type="button" className="card-x" aria-label="Back to Ready" title="Back to Ready" onClick={(e) => { e.stopPropagation(); onRemove(); }}>×</button>
+          <button type="button" className="card-x" aria-label={removeLabel} title={removeLabel} onClick={(e) => { e.stopPropagation(); onRemove(); }}>×</button>
         )}
       </div>
       <div className="card-q">{prompt.question}</div>

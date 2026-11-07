@@ -10,4 +10,4 @@ export function writeUp(input: {
   check?: (input: any) => Promise<any>;
   record?: (entry: any) => void;
   recordFailure?: (id: string, fields: Record<string, unknown>) => unknown;
-}): Promise<boolean>;
+}): Promise<boolean | 'unverified'>;

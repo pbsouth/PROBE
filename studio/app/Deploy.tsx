@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, fullDate, type Job, type Overview } from './api';
-import { StatusBadge, useAsk } from './ui';
+import { StatusBadge, useAsk, useJob } from './ui';
 
 export function Deploy({ overview, reload }: { overview: Overview; reload: (refreshLive?: boolean) => void }) {
   const ask = useAsk();
-  const [job, setJob] = useState<Job | null>(null);
+  const { job, setJob, running } = useJob(() => reload(true), 'deploy');
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<HTMLPreElement>(null);
   const ahead = overview.days.filter((d) => !d.today);
@@ -12,16 +12,6 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
   const todayDay = overview.days.find((d) => d.today);
   const todayChanged = todayDay?.status === 'changed';
   const unchecked = ahead.flatMap((d) => d.prompts.filter((p) => p.check && p.check !== 'pass').map((p) => ({ ...p, date: d.date })));
-
-  useEffect(() => {
-    if (!job || job.done) return;
-    const timer = window.setTimeout(async () => {
-      const next = await api<Job>('GET', `/api/jobs/${job.id}`);
-      setJob(next);
-      if (next.done) reload(true);
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [job, reload]);
 
   useEffect(() => { logRef.current?.scrollTo(0, logRef.current.scrollHeight); }, [job?.lines.length]);
 
@@ -46,7 +36,6 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
     }
   };
 
-  const running = job !== null && !job.done;
   const preview = job?.lines.join('\n').match(/https:\/\/[\w-]+--[\w-]+\.web\.app/)?.[0];
   const result = job?.done ? (job.ok ? job.lines.filter((l) => /^(Live at|Deployed|Dry run)/.test(l) || /^== Dry run/.test(l)).at(-1)?.replace(/^== /, '') ?? 'Finished.' : job.lines.filter((l) => /Stopped:|failed/.test(l)).at(-1) ?? 'Stopped.') : null;
 

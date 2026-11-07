@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, fullDate, playedAnswer, shortDate, THEMES, type ArchivedDay, type Overview, type PlayedPrompt } from './api';
 import { KindBadge, StatusBadge, useToast } from './ui';
 
-type Row = PlayedPrompt & { dates: string[]; random: boolean };
+type Row = PlayedPrompt & { dates: string[] };
 
 export function Archive({ overview, openPrompt }: { overview: Overview; openPrompt: (ref: string) => void }) {
   const toast = useToast();
@@ -23,7 +23,7 @@ export function Archive({ overview, openPrompt }: { overview: Overview; openProm
       for (const p of d.prompts) {
         const row = byRef.get(p.ref);
         if (row) row.dates.push(d.date);
-        else byRef.set(p.ref, { ...p, dates: [d.date], random: d.source === 'random draw' });
+        else byRef.set(p.ref, { ...p, dates: [d.date] });
       }
     }
     return [...byRef.values()].sort((a, b) => b.dates.at(-1)!.localeCompare(a.dates.at(-1)!));
@@ -54,7 +54,7 @@ export function Archive({ overview, openPrompt }: { overview: Overview; openProm
 
       {overview.archive.error && <div className="notice bad" style={{ marginBottom: 14 }}>Could not record today: {overview.archive.error}. It will be recorded the next time the live site can be read.</div>}
       {repeats > 0 && view === 'prompts' && (
-        <div className="notice" style={{ marginBottom: 14 }}>{repeats} prompt{repeats === 1 ? ' was' : 's were'} played more than once, all on random-draw days. Deploying a week ahead prevents that.</div>
+        <div className="notice" style={{ marginBottom: 14 }}>{repeats} prompt{repeats === 1 ? ' was' : 's were'} played more than once.</div>
       )}
 
       <div className="row" style={{ marginBottom: 14 }}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, answerText, shortDate, THEMES, type Day, type Overview, type Summary } from './api';
 import { PromptCard, StatusBadge, useJob, useToast } from './ui';
 
@@ -8,52 +8,66 @@ type Changes = Record<string, string[]>;
 /** Undo history for the Week page, kept for as long as the app is open so leaving the page does not lose it. */
 let savedHistory: Changes[] = [];
 
-export function Week({ overview, setOverview, openPrompt }: {
+export function Week({ overview, setOverview, openPrompt, version }: {
   overview: Overview;
   setOverview: (o: Overview) => void;
   openPrompt: (ref: string) => void;
+  /** Bumped when a prompt changes elsewhere (the Editor), so Ready reloads. */
+  version: number;
 }) {
   const toast = useToast();
   const [drag, setDrag] = useState<Source | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [history, setHistoryState] = useState<Changes[]>(savedHistory);
   const setHistory = (update: (h: Changes[]) => Changes[]) => setHistoryState((h) => (savedHistory = update(h)));
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusyState] = useState(false);
+  // A ref as well, so a second drop before the first save lands is refused rather than built on stale days.
+  const busyRef = useRef(false);
+  const setBusy = (b: boolean) => { busyRef.current = b; setBusyState(b); };
   const [poolOpen, setPoolOpen] = useState(true);
   const [poolVersion, setPoolVersion] = useState(0);
   const days = overview.days;
   const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
   const verify = useJob(async (job) => {
     setOverview(await api<Overview>('GET', '/api/overview'));
+    setPoolVersion((v) => v + 1);
     toast({ text: job.lines.filter((l) => l.trim()).at(-1) ?? 'Fact check finished.', tone: job.ok ? undefined : 'bad' });
-  });
+  }, 'verify', (job) => job.args.includes('--week'));
   // Matches verify --week: the days ahead, plus today when it has been changed here.
   const unchecked = days.filter((d) => !d.today || d.status === 'changed').flatMap((d) => d.prompts).filter((p) => p.check && p.check !== 'pass').length;
 
+  /** Save day changes. Returns whether they saved. */
   const apply = async (changes: Changes, record = true) => {
+    if (busyRef.current) return false;
     const before: Changes = Object.fromEntries(Object.keys(changes).map((d) => [d, byDate.get(d)?.refs ?? []]));
     setBusy(true);
     try {
       setOverview(await api<Overview>('PUT', '/api/days', { changes }));
       setPoolVersion((v) => v + 1);
       if (record) setHistory((h) => [...h.slice(-49), before]);
+      return true;
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'bad' });
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const undo = () => {
+  const undo = async () => {
     const last = history.at(-1);
-    if (!last) return;
-    setHistory((h) => h.slice(0, -1));
-    apply(last, false);
+    if (!last || busyRef.current) return;
+    // Only drop the step once it has been undone, so a failed undo can be tried again.
+    if (await apply(last, false)) setHistory((h) => h.slice(0, -1));
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); undo(); }
+      if (!((e.metaKey || e.ctrlKey) && e.key === 'z')) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      if (document.querySelector('.drawer, .dialog')) return;
+      e.preventDefault();
+      undo();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -80,6 +94,8 @@ export function Week({ overview, setOverview, openPrompt }: {
     }
     const from = byDate.get(s.date)!;
     const moving = from.refs[s.index]!;
+    if (s.date !== date && from.prompts[s.index]?.seen) return 'Players have already had this prompt, so it cannot move to another day.';
+    if (s.date !== date && index !== null && target.prompts[index]?.seen) return 'Players have already had that prompt, so it cannot move to another day.';
     if (s.date === date) {
       const refs = [...from.refs];
       refs.splice(s.index, 1);
@@ -104,7 +120,7 @@ export function Week({ overview, setOverview, openPrompt }: {
 
   const drop = (date: string, index: number | null) => {
     setOver(null);
-    if (!drag) return;
+    if (!drag || busyRef.current) return;
     const result = plan(drag, date, index);
     setDrag(null);
     if (typeof result === 'string') toast({ text: result, tone: 'bad' });
@@ -112,10 +128,12 @@ export function Week({ overview, setOverview, openPrompt }: {
   };
 
   const fill = async () => {
+    if (busyRef.current) return;
     setBusy(true);
     try {
       const { picked, overview: next } = await api<{ picked: string[]; overview: Overview }>('POST', '/api/fill');
       setOverview(next);
+      setPoolVersion((v) => v + 1);
       toast({ text: picked.length ? `Picked ${picked.length} day${picked.length === 1 ? '' : 's'}: ${picked.map(shortDate).join(', ')}.` : 'Every day this week is already written.' });
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'bad' });
@@ -163,7 +181,7 @@ export function Week({ overview, setOverview, openPrompt }: {
         {days.map(column)}
       </div>
 
-      {poolOpen && <Pool key={poolVersion} onDrag={(s) => setDrag(s ? { pool: s } : null)} openPrompt={openPrompt} />}
+      {poolOpen && <Pool key={`${poolVersion}:${version}`} onDrag={(s) => setDrag(s ? { pool: s } : null)} openPrompt={openPrompt} />}
     </div>
   );
 
@@ -183,6 +201,12 @@ export function Week({ overview, setOverview, openPrompt }: {
           {day.problems.length > 0 && !day.locked && (
             <div className="problems">{day.problems.map((p) => <span key={p}>Mix: {p}</span>)}</div>
           )}
+          {day.today && day.live && day.live.join(' ') !== day.refs.join(' ') && (
+            <div className="notice bad" style={{ fontSize: 12.5 }}>
+              {day.refs.length === 7 ? 'Deploying swaps the puzzle players are on now.' : 'Deploying closes today for players who are on it now.'}
+              {' '}<button type="button" className="btn ghost small" onClick={() => apply({ [day.date]: day.live! })} disabled={busy}>Put back today's live puzzle</button>
+            </div>
+          )}
         </div>
         {day.prompts.map((p, index) => {
           const key = `${day.date}:${index}`;
@@ -193,7 +217,7 @@ export function Week({ overview, setOverview, openPrompt }: {
               key={key}
               prompt={p}
               onOpen={() => openPrompt(p.ref)}
-              {...(!day.locked && { onRemove: () => remove(day.date, index) })}
+              {...(!day.locked && { onRemove: () => remove(day.date, index), removeLabel: p.seen ? 'Take out of today (players have had it, so it does not go back to Ready)' : 'Back to Ready' })}
               className={`${isSource ? 'dragging' : ''} ${over === key ? `over ${typeof verdict === 'string' ? 'no-drop' : ''}` : ''}`}
               dragProps={{
                 draggable: !day.locked,
@@ -237,7 +261,8 @@ function Pool({ onDrag, openPrompt }: { onDrag: (s: Summary | null) => void; ope
   const [kind, setKind] = useState('');
   const [theme, setTheme] = useState('');
   const [difficulty, setDifficulty] = useState('');
-  useEffect(() => { api<Summary[]>('GET', '/api/pool').then(setPool); }, []);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { api<Summary[]>('GET', '/api/pool').then(setPool).catch((e) => setError((e as Error).message)); }, []);
   const shown = (pool ?? []).filter((p) =>
     (!kind || p.kind === kind) && (!theme || p.theme === theme) && (!difficulty || p.difficulty === difficulty)
     && (!q || `${p.question} ${answerText(p)} ${p.ref}`.toLowerCase().includes(q.toLowerCase())));
@@ -260,7 +285,7 @@ function Pool({ onDrag, openPrompt }: { onDrag: (s: Summary | null) => void; ope
         </div>
       </div>
       <div className="pool-list">
-        {!pool && <span className="muted">Loading</span>}
+        {!pool && <span className="muted">{error ?? 'Loading'}</span>}
         {shown.map((p) => (
           <PromptCard
             key={p.ref}

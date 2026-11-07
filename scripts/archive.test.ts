@@ -4,7 +4,7 @@ import * as estimates from '../src/data/estimates';
 import * as surveys from '../src/data/surveys';
 import * as round from '../src/game/round';
 import * as calendar from '../src/game/schedule';
-import { parseBundleSchedule, playedRefs, syncArchive } from './archive.mjs';
+import { parseBundleSchedule, playedRefs, RESET_REASON, syncArchive } from './archive.mjs';
 
 const game = { daily, calendar, round, surveys, estimates };
 // Before the reset of 4 November 2026 every prompt was in rotation, and an unwritten day drew from them.
@@ -63,8 +63,18 @@ describe('syncArchive', () => {
     expect(recorded.at(-1)).toMatchObject({ date: '2026-10-22', source: 'closed', refs: [], prompts: [] });
   });
 
-  it('leaves a day unrecorded rather than guess a draw from prompts retired since', () => {
+  it('draws an unwritten day the way the old live build does: from the prompts the reset retired', () => {
     const { recorded } = syncArchive({ game, live, today: '2026-10-22', schedule: {}, days: [], dry: true });
+    const drawn = recorded.at(-1)!;
+    expect(drawn).toMatchObject({ date: '2026-10-22', source: 'random draw' });
+    // Never a prompt written since the reset: the old build does not have them.
+    expect(drawn.refs).toHaveLength(7);
+    expect(drawn.refs.every((r: string) => daily.RETIRED[r] === RESET_REASON)).toBe(true);
+  });
+
+  it('leaves a day unrecorded when no round can be drawn', () => {
+    const empty = { ...game, surveys: { SURVEYS: [] } };
+    const { recorded } = syncArchive({ game: empty, live, today: '2026-10-22', schedule: {}, days: [], dry: true });
     expect(recorded.map((d) => d.date)).toEqual(['2026-10-20', '2026-10-21']);
   });
 

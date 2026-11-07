@@ -29,8 +29,8 @@ export function setApproval(ref, verdict, file = APPROVALS_FILE) {
   else approvals[ref] = { verdict, at: new Date().toISOString() };
   const sorted = Object.fromEntries(Object.keys(approvals).sort((a, b) => a[0].localeCompare(b[0]) || Number(a.slice(1)) - Number(b.slice(1))).map((k) => [k, approvals[k]]));
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(`${file}.tmp`, `${JSON.stringify(sorted, null, 2)}\n`);
-  renameSync(`${file}.tmp`, file);
+  writeFileSync(`${file}.${process.pid}.tmp`, `${JSON.stringify(sorted, null, 2)}\n`);
+  renameSync(`${file}.${process.pid}.tmp`, file);
   return sorted;
 }
 

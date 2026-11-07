@@ -132,6 +132,11 @@ export function createHandler({ studio, jobs, token, port }) {
     if (req.headers.origin && !hosts().has(req.headers.origin.replace(/^https?:\/\//, ''))) return send(403, { error: 'Cross-site request refused.' });
     if (!sameToken(req.headers['x-studio-token'])) return send(401, { error: 'Missing or wrong Studio token. Reopen the app.' });
     const url = new URL(req.url, 'http://studio');
+    // A deploy reads the puzzle files more than once, so nothing may change them until it ends.
+    const deploying = jobs.latest?.('deploy');
+    if (req.method !== 'GET' && deploying && !deploying.done && !url.pathname.startsWith('/api/ideas')) {
+      return send(409, { error: 'A deploy is running. Wait for it to finish, then try again.' });
+    }
     for (const [method, pattern, handle] of routes) {
       const match = url.pathname.match(pattern);
       if (!match || req.method !== method) continue;

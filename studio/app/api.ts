@@ -55,7 +55,8 @@ export interface Summary {
   checkSources?: string[];
   source?: string;
   asOf?: string;
-  review?: 'yes' | 'no' | 'pending';
+  /** Players have already had it (a played day, or today's live lineup). */
+  seen?: true;
 }
 
 export type CheckState = 'pass' | 'fail' | 'stale' | 'none';
@@ -70,7 +71,7 @@ export interface FactCheck {
   sources: string[];
 }
 
-export type DayStatus = 'today' | 'live' | 'changed' | 'draft' | 'empty';
+export type DayStatus = 'today' | 'live' | 'changed' | 'draft' | 'empty' | 'closing';
 
 export interface Day {
   date: string;
@@ -82,6 +83,8 @@ export interface Day {
   source?: string;
   locked: boolean;
   today?: boolean;
+  /** Today only: what players have now, when a deploy would change it. */
+  live?: string[];
 }
 
 export interface IdeaCounts {
