@@ -1,11 +1,11 @@
 ---
 name: ideas
-description: Run the PROBE idea pile, the rough puzzle ideas the user says yes or no to in PROBE Studio. Refill it with new batches and read what the user kept or passed on. Kept ideas are written up as prompts with the Studio's Write up button. Use when the user asks for more ideas or says they went through the pile.
+description: Run the PROBE idea pile, the rough puzzle ideas the user says yes or no to in PROBE Studio. Refill it with new batches and read what the user kept or passed on. Every yes is written up as a prompt by the Studio itself, with no button to press. Use when the user asks for more ideas or says they went through the pile.
 ---
 
 # The idea pile
 
-AI cannot judge which puzzles are fun, so it writes far more rough ideas than the game needs and the user picks. The user reviews them one at a time in PROBE Studio's Review section (`npm run studio`): Yes keeps an idea, No passes on it.
+AI cannot judge which puzzles are fun, so it writes far more rough ideas than the game needs and the user picks. The user reviews them one at a time on PROBE Studio's Ideas page (`npm run studio`): Yes keeps an idea, No passes on it. That yes or no is the user's whole job: the Studio does the rest.
 
 The pile is `archive/ideas.jsonl` in the repo, one idea per line. Read and change it with `scripts/ideas.mjs`, never by hand while the Studio is open (it writes the same file):
 
@@ -24,6 +24,7 @@ node scripts/ideas.mjs list keep            # the kept ideas, as JSON
 | `status` | `new`, `keep`, `nope`, or `promoted` |
 | `note` | legacy: notes are no longer used |
 | `failed` | why the last write-up failed |
+| `picked` | the Studio said yes to it for the user (Pick a day for me) |
 | `reason` | why it was passed on (only on ideas from the old page) |
 | `shaky` | the writer was unsure of the facts |
 | `ref` | set on promotion: the prompt it became, e.g. `r201` |
@@ -43,14 +44,22 @@ Answers in the pile are unverified sketches. Nothing reaches players without bei
    ```bash
    node .claude/skills/ideas/prepare.mjs add <scratchpad>/ideas
    ```
-6. Tell the user how many landed, by lens. They appear in the Studio's Review section straight away.
+6. Tell the user how many landed, by lens. They appear on the Studio's Ideas page straight away.
 
-## Write up (in the Studio)
+## Write up (the Studio does it)
 
-Since 4 November 2026 prompts are made only from kept ideas, and the user does it in PROBE Studio: Review has three stages, **Inbox** (new ideas: the question only, Y / N), **Approved** (kept ideas: tick some and click Write up) and **Ready** (written prompts, dragged into days on the Week page).
+Prompts are made only from kept ideas, and since 19 November 2026 nobody presses Write up. The Studio's server keeps a queue (`studio/server/writer.mjs`): every yes on the Ideas page waits eight seconds (so an undo costs nothing) and is then written up, three at a time, for as long as the Studio is open. Kept ideas that were never written are queued again when it opens.
 
-Write up runs `scripts/writeup.mjs <ideaId>...` in the background. For each idea, Claude researches it on the web following `scripts/writeup-brief.md` (the `/add-prompts` content rules), the Studio's own checks catch anything mechanical (one fix-up round), `createFromIdea` in `studio/server/studio.mjs` saves the prompt and marks the idea `promoted`, and the fact check (`runCheck`) runs on it. The writer sees only the idea's question, kind, theme and difficulty: it finds the answer itself, since the pile's draft answers are unchecked sketches. An idea that cannot be written stays kept, with why in its `failed` field, shown in Approved.
+Each write-up is `writeUp` in `scripts/writeup.mjs`: Claude researches the idea on the web following `scripts/writeup-brief.md` (the `/add-prompts` content rules), the Studio's own checks catch anything mechanical (one fix-up round), `createFromIdea` in `studio/server/studio.mjs` saves the prompt and marks the idea `promoted`, and the fact check (`runCheck`) runs on it. The writer sees only the idea's question, kind, theme and difficulty: it finds the answer itself, since the pile's draft answers are unchecked sketches.
 
-When the user asks you to write up keeps in chat, point them at the Write up button rather than doing it by hand. Run `node scripts/writeup.mjs <id>...` yourself only if they ask you to, and never while they have a write-up running in the Studio.
+What happens next, with no step for the user:
+
+- A prompt that passes its fact check goes onto the next open day (`fill({ auto: true })`). Days get a good mix; the day that opens next takes the best seven there are rather than stay closed.
+- A prompt that fails its fact check stays in Ready, off every day, under "Needs a look" on the Ideas page.
+- An idea that cannot be written stays kept, with why in its `failed` field, under "Could not be written" (Try again or Drop).
+
+The Ideas page also has **Pick a day for me**: the Studio says yes to enough ideas for one more day (about 11, on the themes Ready is short of) and marks them `picked`. **Pause** stops new write-ups from starting; the choice is kept in `studio/settings.local`.
+
+When the user asks you to write up keeps in chat, tell them the Studio does it as soon as it is open and not paused. Run `node scripts/writeup.mjs <id>...` yourself only if they ask you to, and never while the Studio is open: it would write the same ideas twice.
 
 Every prompt written before the reset is retired with the reason "reset 2026-11-04: starting fresh from the idea pile". That is not a judgment of the prompt: do not learn from those reasons.

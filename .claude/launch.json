@@ -10,7 +10,7 @@
     {
       "name": "probe-studio",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["studio/server/index.mjs", "--port", "5180", "--token", "preview"],
+      "runtimeArgs": ["studio/server/index.mjs", "--port", "5180", "--token", "preview", "--paused"],
       "port": 5180
     }
   ]

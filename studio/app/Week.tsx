@@ -151,8 +151,8 @@ export function Week({ overview, setOverview, openPrompt, version }: {
         <div>
           <h1>This week</h1>
           <p>
-            Drag prompts from Ready into a day's open slots, onto a prompt to replace it, or between days. A day goes live once it holds 3 rank prompts and 4 estimates; until then it is a draft and the game shows Closed for maintenance. Changing today restarts anyone partway through it once you deploy.
-            {changed > 0 && ` ${changed} day${changed === 1 ? ' is' : 's are'} saved but not deployed.`}
+            Days fill by themselves as your yeses are written up and verified. To change one, drag prompts from Ready into its open slots, onto a prompt to replace it, or between days. A day can be published once it holds 3 rank prompts and 4 estimates; until then the game shows Closed for maintenance that day.
+            {changed > 0 && ` ${changed} day${changed === 1 ? ' is' : 's are'} filled but not published.`}
           </p>
         </div>
         <div className="row">
@@ -202,8 +202,8 @@ export function Week({ overview, setOverview, openPrompt, version }: {
             <div className="problems">{day.problems.map((p) => <span key={p}>Mix: {p}</span>)}</div>
           )}
           {day.today && day.live && day.live.join(' ') !== day.refs.join(' ') && (
-            <div className="notice bad" style={{ fontSize: 12.5 }}>
-              {day.refs.length === 7 ? 'Deploying swaps the puzzle players are on now.' : 'Deploying closes today for players who are on it now.'}
+            <div className={`notice ${day.refs.length === 7 ? 'bad' : ''}`} style={{ fontSize: 12.5 }}>
+              {day.refs.length === 7 ? 'Publishing swaps the puzzle players are on now.' : "Players keep today's live puzzle until this one has all 7."}
               {' '}<button type="button" className="btn ghost small" onClick={() => apply({ [day.date]: day.live! })} disabled={busy}>Put back today's live puzzle</button>
             </div>
           )}
@@ -270,7 +270,7 @@ function Pool({ onDrag, openPrompt }: { onDrag: (s: Summary | null) => void; ope
     <aside className="pool" aria-label="Ready prompts">
       <div className="pool-head">
         <strong>Ready <span className="muted" style={{ fontWeight: 500 }}>{pool ? `${shown.length} written, not yet on a day` : ''}</span></strong>
-        {pool && !pool.length && <span className="muted" style={{ fontSize: 12.5 }}>Empty: write up ideas in Review to fill it.</span>}
+        {pool && !pool.length && <span className="muted" style={{ fontSize: 12.5 }}>Empty: say yes to more ideas to fill it.</span>}
         <input className="input" placeholder="Search questions and answers" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="grid3">
           <select className="input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">

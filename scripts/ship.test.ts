@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import SCHEDULE from '../src/data/schedule.json';
 import { formatSchedule } from './archive.mjs';
-import { blockingChanges } from './ship.mjs';
+import { blockingChanges, keepToday } from './ship.mjs';
 
 describe('the ship guard', () => {
   it('lets puzzle data, the archive and tooling through', () => {
@@ -13,6 +13,20 @@ describe('the ship guard', () => {
   it('stops on anything that would change the build', () => {
     const porcelain = [' M src/app/App.tsx', '?? scripts/new.mjs', 'R  src/data/a.ts -> src/game/b.ts', ' M package.json'].join('\n');
     expect(blockingChanges(porcelain)).toEqual(['src/app/App.tsx', 'scripts/new.mjs', 'src/game/b.ts', 'package.json']);
+  });
+});
+
+describe('today on a deploy', () => {
+  const live = ['e1', 'r1', 'e2', 'r2', 'e3', 'r3', 'e4'];
+
+  it('keeps the puzzle players are on when nothing is written for today', () => {
+    expect(keepToday({ '2026-11-20': ['e9'] }, '2026-11-19', live)).toEqual({ '2026-11-19': live, '2026-11-20': ['e9'] });
+  });
+
+  it('leaves a lineup written for today, and a closed today, alone', () => {
+    const written = { '2026-11-19': ['e5', 'r5', 'e6', 'r6', 'e7', 'r7', 'e8'] };
+    expect(keepToday(written, '2026-11-19', live)).toBe(written);
+    expect(keepToday({}, '2026-11-19', [])).toEqual({});
   });
 });
 

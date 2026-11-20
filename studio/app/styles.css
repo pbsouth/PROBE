@@ -160,6 +160,18 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 .big-answer { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; color: var(--estimate); }
 .hook { margin: 0; color: var(--text-2); border-left: 3px solid var(--line-strong); padding-left: 12px; }
 .decide { display: flex; gap: 14px; }
+/* The Ideas page: the pile on the left, what is being written on the right. */
+.ideas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 24px; align-items: start; }
+.ideas-side { display: grid; gap: 12px; }
+.side-panel { padding: 14px; display: grid; gap: 10px; font-size: 13.5px; }
+.mini-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mini-row.click { cursor: pointer; border-radius: 6px; }
+.mini-row.click:hover .mini-q { color: var(--accent); }
+.mini-row .badge { flex: none; }
+.mini-q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.fail-row { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.fail-why { font-size: 12.5px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 1180px) { .ideas { grid-template-columns: minmax(0, 1fr); } }
 .decide .no { color: var(--bad); }
 .list { display: grid; gap: 8px; }
 .list-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 14px 16px; align-items: start; }
@@ -232,7 +244,7 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 .log .step { color: #8fb4ff; font-weight: 600; }
 .log .err { color: #ff9b9b; }
 .status-list { display: grid; gap: 0; }
-.status-list > div { display: grid; grid-template-columns: 150px 70px 1fr; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: center; }
+.status-list > div { display: grid; grid-template-columns: 150px 104px 1fr; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: center; }
 .status-list > div:last-child { border-bottom: 0; }
 
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 50; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--bg); box-shadow: var(--shadow-lg); display: flex; gap: 12px; align-items: center; font-weight: 500; max-width: min(640px, calc(100vw - 32px)); }

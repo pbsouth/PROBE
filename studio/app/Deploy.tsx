@@ -2,16 +2,28 @@ import { useEffect, useRef, useState } from 'react';
 import { api, fullDate, type Job, type Overview } from './api';
 import { StatusBadge, useAsk, useJob } from './ui';
 
-export function Deploy({ overview, reload }: { overview: Overview; reload: (refreshLive?: boolean) => void }) {
+/** Counts of `publishAsk` already answered, so coming back to this page does not ask again. */
+let answered = 0;
+
+export function Deploy({ overview, reload, publishAsk = 0 }: {
+  overview: Overview;
+  reload: (refreshLive?: boolean) => void;
+  /** Bumped by the sidebar's Publish button: ask to go live straight away. */
+  publishAsk?: number;
+}) {
   const ask = useAsk();
   const { job, setJob, running } = useJob(() => reload(true), 'deploy');
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<HTMLPreElement>(null);
   const ahead = overview.days.filter((d) => !d.today);
   const pending = ahead.filter((d) => d.status !== 'live');
+  const fresh = overview.days.filter((d) => d.status === 'changed').length;
   const todayDay = overview.days.find((d) => d.today);
   const todayChanged = todayDay?.status === 'changed';
   const unchecked = ahead.flatMap((d) => d.prompts.filter((p) => p.check && p.check !== 'pass').map((p) => ({ ...p, date: d.date })));
+
+  // The site still runs a build from before the reset, which draws a random old puzzle on unwritten days.
+  const firstNewBuild = overview.live.ok && !overview.live.closes;
 
   useEffect(() => { logRef.current?.scrollTo(0, logRef.current.scrollHeight); }, [job?.lines.length]);
 
@@ -20,13 +32,13 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
       const changed = pending.filter((d) => d.status === 'changed').map((d) => fullDate(d.date));
       const empty = pending.filter((d) => d.status === 'empty' || d.status === 'draft').map((d) => fullDate(d.date));
       const body = [
-        todayChanged ? "Today's puzzle changes for everyone. Anyone partway through it will start the new one." : '',
-        changed.length ? `Goes live: ${changed.join(', ')}.` : todayChanged ? '' : 'No day has changed since the last deploy.',
+        todayChanged ? "Today's puzzle changes for everyone. Anyone partway through it will start the new one." : todayDay?.status === 'empty' ? 'Today stays closed: nothing is filled for it.' : "Today's puzzle stays as players have it.",
+        changed.length ? `Goes live: ${changed.join(', ')}.` : todayChanged ? '' : 'No day has changed since the last publish.',
         empty.length ? `Closed for maintenance (not filled): ${empty.join(', ')}.` : '',
-        todayDay?.status === 'empty' || todayDay?.status === 'draft' ? 'Today is not filled, so the game shows Closed for maintenance today.' : '',
-        'Checks run first. If any fails, nothing is deployed.',
+        firstNewBuild ? 'This is the first publish since the reset. Until now a day with nothing written showed a random old puzzle; from now on it shows Closed for maintenance.' : '',
+        'Checks run first. If any fails, nothing is published.',
       ].filter(Boolean).join('\n\n');
-      if (!(await ask({ title: 'Deploy to probedaily.com?', body, confirm: 'Deploy' }))) return;
+      if (!(await ask({ title: 'Publish to probedaily.com?', body, confirm: 'Publish' }))) return;
     }
     setError(null);
     try {
@@ -36,6 +48,13 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
     }
   };
 
+  const startRef = useRef(start);
+  startRef.current = start;
+  useEffect(() => {
+    if (publishAsk > answered && !running) startRef.current('live');
+    answered = publishAsk;
+  }, [publishAsk, running]);
+
   const preview = job?.lines.join('\n').match(/https:\/\/[\w-]+--[\w-]+\.web\.app/)?.[0];
   const result = job?.done ? (job.ok ? job.lines.filter((l) => /^(Live at|Deployed|Dry run)/.test(l) || /^== Dry run/.test(l)).at(-1)?.replace(/^== /, '') ?? 'Finished.' : job.lines.filter((l) => /Stopped:|failed/.test(l)).at(-1) ?? 'Stopped.') : null;
 
@@ -43,14 +62,14 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Deploy</h1>
-          <p>Checks the data, runs the tests, builds the site, commits the puzzle files and puts every filled day live. A day you have not filled shows Closed for maintenance.</p>
+          <h1>Publish</h1>
+          <p>Puts every filled day on probedaily.com: checks the data, runs the tests, builds the site, commits the puzzle files and deploys. Today's puzzle stays as players have it unless you changed it. A day you have not filled shows Closed for maintenance.</p>
         </div>
         <div className="row">
           <button type="button" className="btn ghost" onClick={() => reload(true)} disabled={running}>Recheck live site</button>
-          <button type="button" className="btn" onClick={() => start('dry')} disabled={running}>Run checks only</button>
-          <button type="button" className="btn" onClick={() => start('preview')} disabled={running}>Deploy a test link</button>
-          <button type="button" className="btn primary" onClick={() => start('live')} disabled={running}>Deploy to probedaily.com</button>
+          <button type="button" className="btn ghost" onClick={() => start('dry')} disabled={running}>Run checks only</button>
+          <button type="button" className="btn ghost" onClick={() => start('preview')} disabled={running}>Make a test link</button>
+          <button type="button" className="btn primary" onClick={() => start('live')} disabled={running}>{running ? 'Working' : fresh ? `Publish ${fresh} day${fresh === 1 ? '' : 's'}` : 'Publish'}</button>
         </div>
       </div>
 
@@ -58,7 +77,7 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
       {error && <div className="notice bad" style={{ marginBottom: 14 }}>{error}</div>}
       {unchecked.length > 0 && (
         <div className="notice bad" style={{ marginBottom: 14 }}>
-          {unchecked.length} prompt{unchecked.length === 1 ? ' has' : 's have'} not passed a fact check, so a live deploy will stop. Run Check week on the Week page and fix any that fail.
+          {unchecked.length} prompt{unchecked.length === 1 ? ' has' : 's have'} not passed a fact check, so publishing will stop. Run Check week on the Week page and fix any that fail.
           <div style={{ marginTop: 6, fontSize: 12.5 }}>{unchecked.slice(0, 8).map((p) => `${fullDate(p.date)}: ${p.question}`).join(' / ')}{unchecked.length > 8 ? ` and ${unchecked.length - 8} more` : ''}</div>
         </div>
       )}
@@ -69,12 +88,12 @@ export function Deploy({ overview, reload }: { overview: Overview; reload: (refr
             <strong>{fullDate(d.date)}</strong>
             <StatusBadge status={d.status} />
             <span className="muted">
-              {d.status === 'draft' ? `Draft: ${d.refs.length} of 7 prompts. Closed for maintenance until it is full.`
-                : d.status === 'empty' ? (d.today ? 'Closed for maintenance today. Fill it on the Week page and deploy to open it now.' : 'Closed for maintenance. Fill it on the Week page to open it.')
-                : d.status === 'today' ? `Players are on it now${d.source && d.source !== 'written' ? ` (${d.source})` : ''}.`
-                : d.today ? 'Today, changed here and not on the site yet. Deploying restarts anyone partway through it.'
+              {d.status === 'draft' ? (d.today ? `Draft: ${d.refs.length} of 7 prompts. Players keep today's live puzzle until it is full.` : `Draft: ${d.refs.length} of 7 prompts. Closed for maintenance until it is full.`)
+                : d.status === 'empty' ? (d.today ? 'Closed for maintenance today. It fills from the next verified prompts; publish to open it.' : 'Closed for maintenance. It fills as your yeses are written up.')
+                : d.status === 'today' ? `Players are on it now${d.source && d.source !== 'written' ? ` (${d.source})` : ''}. Publishing keeps it.`
+                : d.today ? 'Today, changed here and not on the site yet. Publishing restarts anyone partway through it.'
                 : d.status === 'live' ? 'On the site.'
-                  : d.status === 'changed' ? 'Saved here, not on the site yet.'
+                  : d.status === 'changed' ? 'Filled here, not on the site yet.'
                     : ''}
             </span>
           </div>

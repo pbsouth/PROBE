@@ -3,8 +3,9 @@
  * Writes kept ideas up as real prompts: Claude researches each idea on the
  * web and drafts a sourced prompt, the Studio's own checks catch anything
  * mechanical (one fix-up round), the prompt is saved and its idea marked
- * promoted, and then it is fact-checked like any other prompt. PROBE Studio's
- * Write up button runs this; it also works on its own.
+ * promoted, and then it is fact-checked like any other prompt. PROBE Studio
+ * runs writeUp for every idea the editor says yes to (studio/server/writer.mjs);
+ * this file also works on its own, while the Studio is closed.
  *
  *   node scripts/writeup.mjs <ideaId>...              write these kept ideas up
  *   ... --parallel 3                                  how many at once (default 3)
@@ -230,7 +231,7 @@ async function main() {
       }
     }));
     const lines = [
-      failed && `${failed} idea${failed === 1 ? '' : 's'} could not be written up; Approved shows why.`,
+      failed && `${failed} idea${failed === 1 ? '' : 's'} could not be written up; the Ideas page shows why.`,
       unverified && `${unverified} written up but not passing the fact check: open ${unverified === 1 ? 'it' : 'them'} in Ready to fix.`,
     ].filter(Boolean);
     console.log(`\n${lines.length ? lines.join(' ') : 'Every idea is written up, fact-checked and in Ready.'}`);

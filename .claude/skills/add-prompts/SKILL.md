@@ -1,15 +1,15 @@
 ---
 name: add-prompts
-description: The content rules for PROBE prompts (rank surveys and estimates), and how to hand-fix one. Prompts are now made only by writing up kept ideas in PROBE Studio; use this when fixing a prompt by hand or changing the write-up brief.
+description: The content rules for PROBE prompts (rank surveys and estimates), and how to hand-fix one. Prompts are made only from ideas the user said yes to, which PROBE Studio writes up by itself; use this when fixing a prompt by hand or changing the write-up brief.
 ---
 
 # Prompt content rules
 
-Since 4 November 2026 every prompt is made from an idea the user kept, with the Write up button in PROBE Studio's Review (see `/ideas`). That job follows `scripts/writeup-brief.md`, which carries the rules below: change both together. Do not write prompts straight into the data files unless the user asks for it. If they ask for more puzzles, refill the idea pile with `/ideas` instead.
+Since 4 November 2026 every prompt is made from an idea the user kept. PROBE Studio writes each yes up by itself (see `/ideas`), following `scripts/writeup-brief.md`, which carries the rules below: change both together. Do not write prompts straight into the data files unless the user asks for it. If they ask for more puzzles, refill the idea pile with `/ideas` instead.
 
 A date with nothing scheduled shows "Closed for maintenance" in the game: there is no random fallback any more, and every prompt from before the reset is retired.
 
-The user schedules days in PROBE Studio (`npm run studio`), which picks from prompts never played or retired: three rank prompts and four estimates a day. More prompts mean more days and better mixes. The Studio's Prompts page shows what is left, filtered by status, kind and theme.
+PROBE Studio (`npm run studio`) puts verified prompts onto the next open day by itself, three rank prompts and four estimates a day, and the user can rearrange them on its Week page. More prompts mean more days and better mixes. The Ready tab of the Ideas page shows what is on no day yet.
 
 ## Before writing
 
@@ -59,4 +59,4 @@ Reports go to `archive/checks.jsonl`. For each failure, fix the prompt as the re
 1. `npm run validate:surveys`, then `npm test`. Both must pass.
 2. Every new prompt has passed `npm run verify`.
 3. Tell the user how many were added per theme, and anything held back after a failed check. Only prompts written up from kept ideas are in Ready; a hand-written prompt also needs a yes in `archive/approvals.json`.
-4. Commit the content files and `archive/checks.jsonl` with a message like "Add 24 prompts to the pool". The user judges each prompt when they arrange a week in the Studio. Do not deploy: the next deploy from the Studio carries them.
+4. Commit the content files and `archive/checks.jsonl` with a message like "Add 24 prompts to the pool". Do not deploy: the user's next Publish from the Studio carries them.

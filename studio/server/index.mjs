@@ -6,17 +6,24 @@
  *
  *   node studio/server/index.mjs          random port and token; prints STUDIO_READY <url>
  *   node studio/server/index.mjs --port 5180 --token dev   a fixed port and token, for the Browser pane
+ *   ... --paused                          start with write-ups paused, whatever was saved (for testing the screens)
  */
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { openGame, ROOT } from '../../scripts/game.mjs';
+import { createLock } from '../../scripts/writeup.mjs';
 import { createStudio, StudioError } from './studio.mjs';
+import { createWriter } from './writer.mjs';
 
 const APP_ROOT = fileURLToPath(new URL('../app', import.meta.url));
+/** This Mac's own Studio settings (*.local is not in git): whether write-ups are paused. */
+const SETTINGS_FILE = join(ROOT, 'studio/settings.local');
+const readSettings = () => { try { return JSON.parse(readFileSync(SETTINGS_FILE, 'utf8')); } catch { return {}; } };
+const saveSettings = (fields) => { try { writeFileSync(SETTINGS_FILE, `${JSON.stringify({ ...readSettings(), ...fields }, null, 2)}\n`); } catch (error) { console.error(error); } };
 const MAX_BODY = 1_000_000;
 
 /**
@@ -42,8 +49,9 @@ const stale = () => { try { return codeFingerprint() !== STARTED_WITH; } catch {
 function createJobs() {
   const jobs = new Map();
   const running = new Map();
-  const scripts = { deploy: 'scripts/ship.mjs', verify: 'scripts/verify.mjs', writeup: 'scripts/writeup.mjs' };
-  const busy = { deploy: 'A deploy is already running.', verify: 'A fact check is already running.', writeup: 'A write-up is already running. Wait for it to finish.' };
+  const finished = new Map();
+  const scripts = { deploy: 'scripts/ship.mjs', verify: 'scripts/verify.mjs' };
+  const busy = { deploy: 'A deploy is already running.', verify: 'A fact check is already running.' };
   return {
     start(kind, args) {
       if (running.get(kind) && !running.get(kind).done) throw new StudioError(busy[kind], 409);
@@ -53,18 +61,25 @@ function createJobs() {
       const take = (chunk) => job.lines.push(...String(chunk).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l, i, a) => l || i < a.length - 1));
       child.stdout.on('data', take);
       child.stderr.on('data', take);
-      child.on('error', (error) => { job.lines.push(`Could not start: ${error.message}`); job.done = true; job.ok = false; });
-      child.on('close', (code) => { job.done = true; job.ok = code === 0; });
+      finished.set(kind, new Promise((resolve) => {
+        child.on('error', (error) => { job.lines.push(`Could not start: ${error.message}`); job.done = true; job.ok = false; resolve(); });
+        child.on('close', (code) => { job.done = true; job.ok = code === 0; resolve(); });
+      }));
       jobs.set(id, job);
       running.set(kind, job);
       return job;
     },
     get: (id) => jobs.get(id),
     latest: (kind) => running.get(kind) ?? null,
+    /** Resolves once no job of this kind is running. */
+    idle: (kind) => finished.get(kind) ?? Promise.resolve(),
   };
 }
 
-export function createHandler({ studio, jobs, token, port }) {
+/** Stands in for the write-up queue where there is none (tests of the API alone). */
+const NO_WRITER = { enqueue() {}, drop() {}, runNow() {}, setPaused() {}, pending: () => [], state: () => ({ paused: true, parallel: 0, active: [], waiting: [], recent: [] }) };
+
+export function createHandler({ studio, jobs, token, port, writer = NO_WRITER, lock = (task) => Promise.resolve().then(task) }) {
   const hosts = () => new Set([`127.0.0.1:${port()}`, `localhost:${port()}`]);
   const sameToken = (given) => {
     const a = Buffer.from(String(given ?? ''));
@@ -101,12 +116,39 @@ export function createHandler({ studio, jobs, token, port }) {
     ['POST', /^\/api\/fill$/, () => studio.fill()],
     ['POST', /^\/api\/lexicon$/, (_, __, b) => studio.addNames(b.category, b.names ?? [])],
     ['GET', /^\/api\/ideas$/, (_, q) => studio.ideas(q.get('status'))],
-    ['POST', /^\/api\/ideas$/, (_, __, b) => studio.addIdea(b.q)],
-    ['PATCH', /^\/api\/ideas\/([\w.~:@+-]+)$/, (m, _, b) => studio.decide(m[1], b)],
+    // Every yes goes straight to the write-up queue; a no or an undo takes it back out.
+    ['POST', /^\/api\/ideas$/, (_, __, b) => {
+      const idea = studio.addIdea(b.q);
+      writer.enqueue(idea.id);
+      return idea;
+    }],
+    ['POST', /^\/api\/ideas\/pick$/, async () => {
+      const picked = await studio.pickIdeas({ inflight: writer.pending() });
+      for (const idea of picked) writer.enqueue(idea.id, { delay: 0 });
+      return { picked };
+    }],
+    ['PATCH', /^\/api\/ideas\/([\w.~:@+-]+)$/, (m, _, b) => {
+      const idea = studio.decide(m[1], b);
+      if (idea.status === 'keep') writer.enqueue(idea.id);
+      else writer.drop(idea.id);
+      return idea;
+    }],
+    ['GET', /^\/api\/writer$/, () => writer.state()],
+    ['POST', /^\/api\/writer$/, (_, __, b) => {
+      writer.setPaused(b.paused === true);
+      return writer.state();
+    }],
+    // Write one kept idea up now, paused or not; a failed one gets a fresh try.
+    ['POST', /^\/api\/writer\/run$/, (_, __, b) => {
+      const idea = studio.decide(String(b.id ?? ''), { status: 'keep' });
+      writer.runNow(idea.id);
+      return writer.state();
+    }],
+    // A deploy starts between saves, never in the middle of one (the same lock the write-ups save under).
     ['POST', /^\/api\/deploy$/, (_, __, b) => {
       const args = b.dry ? ['--dry'] : b.preview ? ['--preview', 'studio-test'] : [];
       if (b.message) args.push('--message', String(b.message).slice(0, 200));
-      return jobs.start('deploy', args);
+      return lock(() => jobs.start('deploy', args));
     }],
     ['POST', /^\/api\/verify$/, (_, __, b) => {
       const refs = (Array.isArray(b.refs) ? b.refs : []).filter((r) => /^[re]\d+$/.test(r));
@@ -114,12 +156,7 @@ export function createHandler({ studio, jobs, token, port }) {
       if (!refs.length && !b.week) throw new StudioError('Name prompts to check, or the week.');
       return jobs.start('verify', args);
     }],
-    ['POST', /^\/api\/writeup$/, (_, __, b) => {
-      const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter((id) => /^[\w.~:@+-]+$/.test(id));
-      if (!ids.length) throw new StudioError('Pick kept ideas to write up.');
-      return jobs.start('writeup', [...ids, '--parallel', '3']);
-    }],
-    ['GET', /^\/api\/jobs\/latest\/(deploy|verify|writeup)$/, (m) => ({ job: jobs.latest(m[1]) })],
+    ['GET', /^\/api\/jobs\/latest\/(deploy|verify)$/, (m) => ({ job: jobs.latest(m[1]) })],
     ['GET', /^\/api\/jobs\/(\w+)$/, (m) => jobs.get(m[1]) ?? Promise.reject(new StudioError('No such job.', 404))],
   ];
 
@@ -134,7 +171,7 @@ export function createHandler({ studio, jobs, token, port }) {
     const url = new URL(req.url, 'http://studio');
     // A deploy reads the puzzle files more than once, so nothing may change them until it ends.
     const deploying = jobs.latest?.('deploy');
-    if (req.method !== 'GET' && deploying && !deploying.done && !url.pathname.startsWith('/api/ideas')) {
+    if (req.method !== 'GET' && deploying && !deploying.done && !/^\/api\/(ideas|writer)/.test(url.pathname)) {
       return send(409, { error: 'A deploy is running. Wait for it to finish, then try again.' });
     }
     for (const [method, pattern, handle] of routes) {
@@ -162,8 +199,21 @@ async function main() {
   const game = await openGame();
   const studio = createStudio({ game });
   const jobs = createJobs();
+  // One save at a time, and none while a deploy runs: it reads the puzzle files more than once.
+  const lock = createLock();
+  const save = (task) => lock(async () => { await jobs.idle('deploy'); return task(); });
+  const fillDays = () => save(() => studio.fill({ auto: true })).catch((error) => { console.error(error); return { picked: [] }; });
+  const writer = createWriter({
+    studio,
+    game,
+    lock: save,
+    paused: process.argv.includes('--paused') || readSettings().paused === true,
+    onPause: (paused) => saveSettings({ paused }),
+    // A verified prompt goes onto the next open day by itself.
+    onLanded: async (done) => (done.outcome === 'ready' ? { filled: (await fillDays()).picked } : {}),
+  });
   let port = Number(flag('port') ?? 0);
-  const api = createHandler({ studio, jobs, token, port: () => port });
+  const api = createHandler({ studio, jobs, token, port: () => port, writer, lock });
 
   const server = createServer();
   const { createServer: createVite } = await import('vite');
@@ -188,6 +238,8 @@ async function main() {
   server.listen(port, '127.0.0.1', () => {
     port = server.address().port;
     console.log(`STUDIO_READY http://127.0.0.1:${port}/?t=${token}`);
+    // Pick up where the last session stopped: place what is ready, then write up every yes still waiting.
+    fillDays().then(() => writer.resumeKept());
   });
   const stop = async () => {
     server.close();

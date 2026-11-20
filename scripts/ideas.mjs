@@ -10,7 +10,8 @@
  *
  * Fields: id, kind (rank | estimate | raw), q, five or answer, hook, theme,
  * difficulty, lens, status (new | keep | nope | promoted), note, shaky, source,
- * ref (the prompt it became), ts (created), decidedAt.
+ * ref (the prompt it became), ts (created), decidedAt, failed (why the last
+ * write-up failed), picked (the Studio said yes for the editor).
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

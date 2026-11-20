@@ -35,6 +35,69 @@ export class StudioError extends Error {
   }
 }
 
+/** The share of write-ups that end as a verified prompt, so picks allow for the ones that do not. */
+const YIELD = 0.7;
+/** A stable scramble of an idea id, so picks are spread across the pile rather than taken from one writer. */
+const scramble = (id) => {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  return (h >>> 0) / 2 ** 32;
+};
+/** Estimate, rank, estimate...: the ranks rising easiest to hardest. */
+const LEVEL = { easy: 0, medium: 1, hard: 2 };
+export function playOrder(day) {
+  const ranks = day.filter((c) => c.kind === 'rank').sort((a, b) => LEVEL[a.difficulty] - LEVEL[b.difficulty]);
+  return day.filter((c) => c.kind === 'estimate').flatMap((e, i) => (ranks[i] ? [e.ref, ranks[i].ref] : [e.ref]));
+}
+
+/**
+ * The best seven the prompts left can make, good mix or not: for a day about
+ * to open, which is better filled than closed. Refs in play order, or null
+ * without enough rank prompts and estimates.
+ */
+export function bestDay(left, { mixProblems, ranks: rankCount = 3, estimates: estimateCount = 4, tries = 1500, random = Math.random }) {
+  const ranks = left.filter((c) => c.kind === 'rank');
+  const estimates = left.filter((c) => c.kind === 'estimate');
+  if (ranks.length < rankCount || estimates.length < estimateCount) return null;
+  const some = (list, n) => {
+    const from = [...list];
+    return Array.from({ length: n }, () => from.splice(Math.floor(random() * from.length), 1)[0]);
+  };
+  let best = null;
+  let fewest = Infinity;
+  for (let i = 0; i < tries && fewest > 0; i++) {
+    const day = [...some(ranks, rankCount), ...some(estimates, estimateCount)];
+    const problems = mixProblems(day).length;
+    if (problems < fewest) [best, fewest] = [day, problems];
+  }
+  return playOrder(best);
+}
+
+/**
+ * Which unreviewed ideas to say yes to for one more day. `held` is what Ready
+ * and the write-ups under way already cover (kind, theme, difficulty each);
+ * `want` is how many of each kind to pick. Themes held least come first, then
+ * ideas the writer was sure of, then a stable shuffle.
+ */
+export function chooseIdeas({ ideas, held, want }) {
+  const count = new Map();
+  const bump = (kind, theme) => count.set(`${kind}:${theme}`, (count.get(`${kind}:${theme}`) ?? 0) + 1);
+  for (const c of held) bump(c.kind, c.theme);
+  const needEasy = !held.some((c) => c.difficulty === 'easy');
+  const picked = [];
+  for (const kind of ['rank', 'estimate']) {
+    const options = ideas.filter((i) => i.status === 'new' && i.kind === kind);
+    for (let n = 0; n < (want[kind] ?? 0); n++) {
+      const score = (i) => (count.get(`${kind}:${i.theme}`) ?? 0) * 4 + (i.shaky ? 2 : 0) - (needEasy && i.difficulty === 'easy' ? 1 : 0) + scramble(i.id);
+      const best = options.filter((i) => !picked.includes(i)).sort((a, b) => score(a) - score(b))[0];
+      if (!best) break;
+      picked.push(best);
+      bump(kind, best.theme);
+    }
+  }
+  return picked;
+}
+
 const refOf = (spec) => (spec.kind === 'rank' ? `r${spec.survey.id}` : `e${spec.estimate.id}`);
 const kindOf = (ref) => (ref.startsWith('r') ? 'rank' : 'estimate');
 const idOf = (ref) => Number(ref.slice(1));
@@ -114,19 +177,18 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
 
   /**
    * Today as the next deploy would ship it, beside what players have now.
-   * Every build since the reset closes a date without a full written lineup,
-   * so a today with no seven-prompt entry closes on deploy.
+   * With nothing written for today, a deploy keeps the puzzle players are on
+   * (scripts/ship.mjs keepToday), so that is today's lineup. A draft for today
+   * waits until it is full; only a full written lineup replaces the live one.
    */
   function todayLineup(ctx, liveNow) {
     const live = liveToday(ctx, liveNow);
     const written = ctx.schedule[ctx.today];
     const draft = written ? undefined : ctx.drafts[ctx.today];
-    const refs = written ?? draft ?? [];
+    const refs = written ?? draft ?? live.refs;
     let status;
     if (refs.join(' ') === live.refs.join(' ')) status = refs.length ? 'today' : 'empty';
-    else if (written) status = 'changed';
-    else if (draft) status = 'draft';
-    else status = live.refs.length ? 'closing' : 'empty';
+    else status = written ? 'changed' : 'draft';
     return { refs, live: live.refs, source: live.source, status };
   }
 
@@ -147,6 +209,28 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
 
   /** The pool the week is planned from: unplayed and approved. */
   const pool = (ctx) => unplayed(ctx).filter((c) => ctx.approved.has(c.ref));
+
+  /** Prompts a new day can take: approved, passing their fact check, unplayed and on no day yet. */
+  function available(ctx, schedule = ctx.schedule) {
+    const placed = new Set(Object.values(schedule).flat());
+    return candidates(ctx).filter((c) => !c.retired && !placed.has(c.ref));
+  }
+
+  /** What a set of prompts lacks to make one good day, in words for the editor. */
+  function mixGaps(ctx, left) {
+    const { THEME_FAMILY, MIX } = ctx.m.scheduler;
+    const { RANK_PROMPTS } = ctx.m.round;
+    const ranks = left.filter((c) => c.kind === 'rank');
+    const gaps = [];
+    const rankThemes = new Set(ranks.map((c) => c.theme)).size;
+    if (rankThemes < RANK_PROMPTS) gaps.push(`rank prompts on ${RANK_PROMPTS - rankThemes} more theme${RANK_PROMPTS - rankThemes === 1 ? '' : 's'}`);
+    if (new Set(left.map((c) => c.theme)).size < MIX.minThemes) gaps.push('more themes');
+    const families = { fun: 'something fun (culture, sports, everyday)', science: 'some science (space, science, nature, body)', world: 'some history, geography or records' };
+    for (const [family, label] of Object.entries(families)) if (!left.some((c) => THEME_FAMILY[c.theme] === family)) gaps.push(label);
+    if (!left.some((c) => c.difficulty === 'easy')) gaps.push('an easy prompt');
+    if (ranks.filter((c) => c.difficulty !== 'hard').length < RANK_PROMPTS - MIX.maxHardRank) gaps.push('a rank prompt that is not hard');
+    return gaps;
+  }
 
   /**
    * Record every day that has started and is not archived yet, so the archive
@@ -184,6 +268,13 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     });
     const left = pool(ctx);
     const ranks = left.filter((c) => c.kind === 'rank').length;
+    // The next day with nothing on it, and what the verified prompts still lack to fill it.
+    const free = available(ctx);
+    const freeRanks = free.filter((c) => c.kind === 'rank').length;
+    const openDays = ahead.filter((d) => d.status === 'empty').map((d) => d.date);
+    if (today.status === 'empty' && liveNow.closes) openDays.unshift(ctx.today);
+    const needRanks = Math.max(0, round.RANK_PROMPTS - freeRanks);
+    const needEstimates = Math.max(0, round.ESTIMATE_PROMPTS - (free.length - freeRanks));
     return {
       today: ctx.today,
       horizon: HORIZON,
@@ -192,7 +283,11 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
         ...(today.live.join(' ') !== today.refs.join(' ') && today.live.length && { live: today.live }),
       }), ...ahead],
       live: { ok: liveNow.ok, error: liveNow.error, checkedAt: liveNow.checkedAt, closes: liveNow.closes === true },
-      pool: { ranks, estimates: left.length - ranks, days: Math.floor(Math.min(ranks / round.RANK_PROMPTS, (left.length - ranks) / round.ESTIMATE_PROMPTS)) },
+      pool: { ranks, estimates: left.length - ranks, days: Math.floor(Math.min(ranks / round.RANK_PROMPTS, (left.length - ranks) / round.ESTIMATE_PROMPTS)), unverified: left.length - free.length },
+      next: openDays.length ? {
+        date: openDays[0], open: openDays.length, ranks: freeRanks, estimates: free.length - freeRanks, needRanks, needEstimates,
+        gaps: needRanks || needEstimates ? [] : mixGaps(ctx, free),
+      } : null,
       archive: { days: ctx.days.length, prompts: playedRefs(ctx.days).size, recorded: archived.recorded, ...(archived.error && { error: archived.error }) },
       ideas: ideaStats(readIdeas()),
     };
@@ -428,29 +523,65 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     return overview();
   }
 
-  /** Pick every empty day in the week ahead. */
-  async function fill() {
+  /**
+   * Fill every empty day the verified prompts can cover, soonest first. It runs
+   * by itself each time a write-up lands (`auto`), and from the Week page's
+   * Fill button. Days get a good mix; the day that opens next takes the best
+   * seven there are rather than stay closed. Today is filled only when the
+   * game is closed today, so nobody is partway through it.
+   */
+  async function fill({ auto = false } = {}) {
     const ctx = await load();
+    const liveNow = await liveSchedule();
     const schedule = { ...ctx.schedule };
     const picked = [];
-    for (let i = 1; i <= HORIZON; i++) {
-      const date = ctx.m.calendar.addDays(ctx.today, i);
+    const tomorrow = ctx.m.calendar.addDays(ctx.today, 1);
+    const dates = Array.from({ length: HORIZON }, (_, i) => ctx.m.calendar.addDays(ctx.today, i + 1));
+    if (liveNow.ok && liveNow.closes && !liveToday(ctx, liveNow).refs.length) dates.unshift(ctx.today);
+    for (const date of dates) {
       if (schedule[date] || ctx.drafts[date]) continue;
-      const left = pool({ ...ctx, schedule });
+      const left = available(ctx, schedule);
       const ranks = left.filter((c) => c.kind === 'rank').length;
       const horizon = Math.max(1, Math.floor(Math.min(ranks / 3, (left.length - ranks) / 4)));
       try {
         Object.assign(schedule, ctx.m.scheduler.extendSchedule({ schedule, pool: candidates(ctx), days: 1, from: date, horizon }));
       } catch (error) {
-        // Ready ran out: keep the days already picked. Other days stay closed until more is written up.
-        if (picked.length) break;
-        const reason = error.message.replace(/^schedule: /, '').replace(/ unplayed\)\. Add prompts and run again\./, ' approved and unplayed).');
-        throw new StudioError(`${reason} Write up more ideas in Review.`, 409);
+        // No good mix is left. The day that opens next takes the best seven there are; later days wait for more prompts.
+        const loose = date <= tomorrow ? bestDay(left, { mixProblems: ctx.m.scheduler.mixProblems, ranks: ctx.m.round.RANK_PROMPTS, estimates: ctx.m.round.ESTIMATE_PROMPTS }) : null;
+        if (loose) {
+          schedule[date] = loose;
+        } else {
+          // Ready ran out: keep the days already picked. Other days stay closed until more ideas are written up.
+          if (picked.length || auto) break;
+          const reason = error.message.replace(/^schedule: /, '').replace(/ unplayed\)\. Add prompts and run again\./, ' verified and unplayed).');
+          throw new StudioError(`${reason} Say yes to more ideas.`, 409);
+        }
       }
       picked.push(date);
     }
     if (picked.length) writeFileSync(SCHEDULE_FILE, formatSchedule(schedule));
-    return { picked, overview: await overview() };
+    return { picked, overview: auto ? undefined : await overview() };
+  }
+
+  /**
+   * Say yes, for the editor, to enough ideas for one more day: the kinds the
+   * next open day still lacks, on the themes Ready is shortest of, with room
+   * for write-ups that fail. `inflight` are ideas already being written, which
+   * count toward the day. Returns the ideas it kept: none when the day is covered.
+   */
+  async function pickIdeas({ inflight = [] } = {}) {
+    const ctx = await load();
+    const { RANK_PROMPTS, ESTIMATE_PROMPTS } = ctx.m.round;
+    const free = available(ctx);
+    const coming = ctx.ideas.filter((i) => inflight.includes(i.id));
+    const have = (kind) => free.filter((c) => c.kind === kind).length + YIELD * coming.filter((i) => i.kind === kind).length;
+    const want = {
+      rank: Math.ceil(Math.max(0, RANK_PROMPTS - have('rank')) / YIELD),
+      estimate: Math.ceil(Math.max(0, ESTIMATE_PROMPTS - have('estimate')) / YIELD),
+    };
+    const picked = chooseIdeas({ ideas: ctx.ideas, held: [...free, ...coming], want });
+    const at = Date.now();
+    return picked.map((i) => updateIdea(i.id, { status: 'keep', decidedAt: at, picked: true, failed: null }));
   }
 
   /**
@@ -514,7 +645,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
   }
 
   return {
-    overview, poolList, checkIdeaDraft, createFromIdea, history, prompt, checkDraft, savePrompt, retire, rewrite, saveDays, fill, addNames,
+    overview, poolList, checkIdeaDraft, createFromIdea, history, prompt, checkDraft, savePrompt, retire, rewrite, saveDays, fill, pickIdeas, addNames,
     refreshLive: () => liveSchedule(true),
     ideas: (status) => readIdeas().filter((i) => !status || i.status === status),
     decide(id, fields) {
@@ -522,7 +653,10 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       if (allowed.status === 'promoted') throw new StudioError('An idea is promoted only by writing it up.');
       const idea = readIdeas().find((i) => i.id === id);
       if (idea?.status === 'promoted') throw new StudioError('This idea is already written up: it is in Ready.', 409);
+      if (!allowed.status) throw new StudioError('Say yes or no to the idea.');
       if (allowed.status && allowed.status !== 'new') allowed.decidedAt = Date.now();
+      // A yes, or a yes again, is a fresh try: the last failure no longer stands. The editor's own choice is never a pick.
+      if (allowed.status) Object.assign(allowed, { failed: null, picked: null });
       try {
         return updateIdea(id, allowed);
       } catch (error) {

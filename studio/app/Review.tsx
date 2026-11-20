@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, answerText, THEMES, type Idea, type IdeaStatus, type Job, type Summary } from './api';
-import { CheckBadge, KindBadge, useJob, useToast } from './ui';
+import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type WriterState, type WriteStep } from './api';
+import { CheckBadge, KindBadge, useToast } from './ui';
 
-/** The line from idea to schedule: Inbox (unreviewed), Approved (kept, to write up), Ready (sourced prompts to drag into days). */
-type Stage = 'inbox' | 'approved' | 'ready';
+/**
+ * The one job left to the editor: say yes or no to ideas. Every yes is
+ * researched, written, fact-checked and put on the next open day by itself
+ * (the server's write-up queue), so this page is the pile, what is being
+ * written, and what came of it.
+ */
+type Tab = 'ideas' | 'ready';
 type Undo = { id: string; status: IdeaStatus };
-type Step = { step: 'WRITING' | 'FIXING' | 'CHECKING' | 'READY' | 'FAILED'; text: string };
 
 /** A stable mix, so neighbouring ideas come from different writers rather than one lens in a row. */
 const mix = (id: string) => {
@@ -14,103 +18,139 @@ const mix = (id: string) => {
   return h >>> 0;
 };
 
-/** Where each idea in a write-up job has got to, from the job's own lines. */
-function stepsOf(job: Job | null): Map<string, Step> {
-  const steps = new Map<string, Step>();
-  for (const line of job?.lines ?? []) {
-    const m = /^\[(.+?)\] (WRITING|FIXING|CHECKING|READY|FAILED)\s?(.*)$/.exec(line);
-    if (m) steps.set(m[1]!, { step: m[2] as Step['step'], text: m[3] ?? '' });
-  }
-  return steps;
-}
+/** About seven write-ups in ten end as a verified prompt (the server's YIELD). */
+const YIELD = 0.7;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function Review({ onCounts, openPrompt, version }: {
+export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, version }: {
+  overview: Overview;
+  writer: WriterState | null;
+  refreshWriter: () => void;
   onCounts: () => void;
   openPrompt: (ref: string) => void;
+  /** Bumped when a write-up lands or a prompt changes, so the lists reload. */
   version: number;
 }) {
   const toast = useToast();
-  const [stage, setStage] = useState<Stage>(() => {
-    const saved = sessionStorage.getItem('studio-stage');
-    return saved === 'approved' || saved === 'ready' ? saved : 'inbox';
-  });
-  useEffect(() => { sessionStorage.setItem('studio-stage', stage); }, [stage]);
+  const [tab, setTab] = useState<Tab>(() => (sessionStorage.getItem('studio-stage') === 'ready' ? 'ready' : 'ideas'));
+  useEffect(() => { sessionStorage.setItem('studio-stage', tab); }, [tab]);
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [ready, setReady] = useState<Summary[] | null>(null);
   const loadIdeas = useCallback(() => api<Idea[]>('GET', '/api/ideas').then(setIdeas).catch((e) => toast({ text: e.message, tone: 'bad' })), [toast]);
   const loadReady = useCallback(() => api<Summary[]>('GET', '/api/pool').then(setReady).catch((e) => toast({ text: e.message, tone: 'bad' })), [toast]);
-  useEffect(() => { loadIdeas(); }, [loadIdeas]);
-  useEffect(() => { loadReady(); }, [loadReady, version]);
-  // Claude may refill the pile, or a write-up land, while the window is in the background.
+  useEffect(() => { loadIdeas(); loadReady(); }, [loadIdeas, loadReady, version]);
+  // Claude may refill the pile while the window is in the background.
   useEffect(() => {
     const onFocus = () => { loadIdeas(); loadReady(); };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [loadIdeas, loadReady]);
 
-  // Follow the write-up (picked up again if it was running before this page opened),
-  // refreshing the lists each time an idea lands in Ready or fails.
-  const { job, start } = useJob((done) => {
-    loadIdeas();
-    loadReady();
-    onCounts();
-    toast({ text: done.lines.filter((l) => l.trim()).at(-1) ?? 'Write-up finished.', tone: done.ok ? undefined : 'bad' });
-  }, 'writeup');
-  const landed = (job?.lines ?? []).filter((l) => / (READY|FAILED) /.test(l)).length;
-  useEffect(() => {
-    if (!landed) return;
-    loadIdeas();
-    loadReady();
-    onCounts();
-  }, [landed, loadIdeas, loadReady, onCounts]);
-
-  const save = useCallback(async (id: string, fields: Partial<Idea>) => {
-    setIdeas((list) => list?.map((i) => (i.id === id ? { ...i, ...fields } : i)) ?? null);
+  const save = useCallback(async (id: string, status: IdeaStatus) => {
+    setIdeas((list) => list?.map((i) => (i.id === id ? { ...i, status, failed: undefined } : i)) ?? null);
     try {
-      await api('PATCH', `/api/ideas/${id}`, fields);
+      await api('PATCH', `/api/ideas/${id}`, { status });
       onCounts();
+      refreshWriter();
     } catch (e) {
       toast({ text: `Not saved: ${(e as Error).message}`, tone: 'bad' });
       loadIdeas();
     }
-  }, [onCounts, toast, loadIdeas]);
+  }, [onCounts, refreshWriter, toast, loadIdeas]);
 
-  const writeUp = async (ids: string[]) => {
-    try {
-      await start('/api/writeup', { ids });
-      toast({ text: `Writing up ${ids.length} idea${ids.length === 1 ? '' : 's'}. Each takes a few minutes: research, then a fact check.` });
-    } catch (e) {
-      toast({ text: (e as Error).message, tone: 'bad' });
-    }
-  };
-
-  const count = (s: IdeaStatus) => (ideas ?? []).filter((i) => i.status === s).length;
-  const stages: [Stage, string, number | string][] = [
-    ['inbox', 'Inbox', count('new')],
-    ['approved', 'Approved', count('keep')],
-    ['ready', 'Ready', ready?.length ?? ''],
-  ];
+  const inbox = (ideas ?? []).filter((i) => i.status === 'new').length;
 
   return (
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Review</h1>
-          <p>Inbox: say yes or no to each idea. Approved: pick ideas and write them up as sourced, fact-checked prompts. Ready: drag them into days on the Week page.</p>
+          <h1>Ideas</h1>
+          <p>Say yes or no. Every yes is researched, written, fact-checked and put on the next open day by itself. Then press Publish.</p>
+        </div>
+        <div className="tabs" role="tablist" aria-label="View">
+          <button type="button" role="tab" className="tab" aria-selected={tab === 'ideas'} onClick={() => setTab('ideas')}>Ideas<span className="count">{ideas ? inbox : ''}</span></button>
+          <button type="button" role="tab" className="tab" aria-selected={tab === 'ready'} onClick={() => setTab('ready')}>Ready<span className="count">{ready?.length ?? ''}</span></button>
         </div>
       </div>
-      <div className="tabs" role="tablist" aria-label="Stage" style={{ marginBottom: 16 }}>
-        {stages.map(([id, label, n], i) => (
-          <button key={id} type="button" role="tab" className="tab" aria-selected={stage === id} onClick={() => setStage(id)}>
-            {i + 1}. {label}<span className="count">{n}</span>
-          </button>
-        ))}
-      </div>
       {!ideas ? <p className="muted">Loading</p>
-        : stage === 'inbox' ? <Inbox ideas={ideas} save={save} />
-          : stage === 'approved' ? <Approved ideas={ideas} save={save} job={job} writeUp={writeUp} onAdded={(idea) => { setIdeas((l) => [...(l ?? []), idea]); onCounts(); }} />
-            : <Ready ready={ready} openPrompt={openPrompt} />}
+        : tab === 'ready' ? <Ready ready={ready} openPrompt={openPrompt} />
+          : (
+            <div className="ideas">
+              <Inbox ideas={ideas} save={save} overview={overview} writer={writer} />
+              <div className="ideas-side">
+                <NextDay overview={overview} ideas={ideas} writer={writer} onPicked={() => { loadIdeas(); onCounts(); refreshWriter(); }} />
+                <Writing ideas={ideas} ready={ready ?? []} writer={writer} save={save} refreshWriter={refreshWriter} reload={() => { loadIdeas(); onCounts(); }} openPrompt={openPrompt} />
+              </div>
+            </div>
+          )}
     </div>
+  );
+}
+
+/** Ideas being written, by kind, counting the ones still waiting their turn. */
+function inflight(ideas: Idea[], writer: WriterState | null) {
+  const ids = new Set([...(writer?.active.map((a) => a.id) ?? []), ...(writer?.waiting ?? [])]);
+  const coming = ideas.filter((i) => ids.has(i.id) || (i.status === 'keep' && !i.failed));
+  return { rank: coming.filter((i) => i.kind === 'rank').length, estimate: coming.filter((i) => i.kind === 'estimate').length, total: coming.length };
+}
+
+/** Which kind the next open day is shorter of, once the ideas being written are counted. */
+function shortKind(overview: Overview, ideas: Idea[], writer: WriterState | null): 'rank' | 'estimate' | null {
+  const next = overview.next;
+  if (!next) return null;
+  const coming = inflight(ideas, writer);
+  const rank = (next.needRanks - YIELD * coming.rank) / 3;
+  const estimate = (next.needEstimates - YIELD * coming.estimate) / 4;
+  if (rank <= 0 && estimate <= 0) return null;
+  return rank >= estimate ? 'rank' : 'estimate';
+}
+
+/** The next day with nothing on it, what it still needs, and a way to have the Studio choose. */
+function NextDay({ overview, ideas, writer, onPicked }: { overview: Overview; ideas: Idea[]; writer: WriterState | null; onPicked: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const next = overview.next;
+  const coming = inflight(ideas, writer);
+  const filled = overview.days.filter((d) => !d.today && d.refs.length === 7).length;
+  const ahead = overview.days.filter((d) => !d.today).length;
+
+  const pick = async () => {
+    setBusy(true);
+    try {
+      const { picked } = await api<{ picked: Idea[] }>('POST', '/api/ideas/pick');
+      const ranks = picked.filter((i) => i.kind === 'rank').length;
+      toast({
+        text: picked.length
+          ? `Said yes to ${plural(picked.length, 'idea')} for you: ${ranks} rank, ${picked.length - ranks} estimate.${writer?.paused ? ' Write-ups are paused, so they wait until you resume.' : ' They are being written now.'}`
+          : 'The next day is already covered by what is in Ready and being written.',
+      });
+      onPicked();
+    } catch (e) {
+      toast({ text: (e as Error).message, tone: 'bad' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const needs = next ? [next.needRanks > 0 && `${next.needRanks} more rank`, next.needEstimates > 0 && plural(next.needEstimates, 'more estimate')].filter(Boolean).join(' and ') : '';
+  return (
+    <section className="panel side-panel" aria-label="Next open day">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <strong>{next ? `Next open day: ${shortDate(next.date)}` : 'The week is full'}</strong>
+        <span className="muted" style={{ fontSize: 12.5 }}>{filled} of {ahead} days ahead filled</span>
+      </div>
+      {!next ? <span className="muted">Every day in the week ahead has its 7 prompts. More yeses go to the days after.</span>
+        : needs ? <span>It needs {needs}. Ready has {next.ranks} of 3 rank and {next.estimates} of 4 estimates verified.</span>
+          : next.gaps.length ? <span>Ready has enough prompts for it, but not a good mix yet. It needs {next.gaps.join(', ')}.</span>
+            : <span>Ready has enough for it. It fills when the next write-up lands, or use Fill on the Week page.</span>}
+      {next && coming.total > 0 && <span className="muted">{plural(coming.total, 'idea')} on the way ({coming.rank} rank, {coming.estimate} estimate). About 7 in 10 make it.</span>}
+      <div className="row">
+        <button type="button" className="btn" onClick={pick} disabled={busy || !next} title="The Studio says yes to enough ideas for one more day, on the themes Ready is short of">
+          {busy ? 'Picking' : 'Pick a day for me'}
+        </button>
+        <span className="muted" style={{ fontSize: 12.5 }}>Up to 11 ideas at a time.</span>
+      </div>
+    </section>
   );
 }
 
@@ -118,7 +158,7 @@ function Filters({ kind, setKind, theme, setTheme }: { kind: string; setKind: (k
   return (
     <>
       <select className="input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">
-        <option value="">All kinds</option><option value="rank">Rank</option><option value="estimate">Estimate</option><option value="raw">Your ideas</option>
+        <option value="">All kinds</option><option value="rank">Rank</option><option value="estimate">Estimate</option>
       </select>
       <select className="input" value={theme} onChange={(e) => setTheme(e.target.value)} aria-label="Theme">
         <option value="">All themes</option>{THEMES.map((t) => <option key={t} value={t}>{t[0]!.toUpperCase() + t.slice(1)}</option>)}
@@ -127,27 +167,38 @@ function Filters({ kind, setKind, theme, setTheme }: { kind: string; setKind: (k
   );
 }
 
-/** 1. Every idea nobody has said yes or no to, one at a time. */
-function Inbox({ ideas, save }: { ideas: Idea[]; save: (id: string, fields: Partial<Idea>) => void }) {
+/** Every idea nobody has said yes or no to, one at a time. The kind the next day is short of comes first. */
+function Inbox({ ideas, save, overview, writer }: {
+  ideas: Idea[];
+  save: (id: string, status: IdeaStatus) => void;
+  overview: Overview;
+  writer: WriterState | null;
+}) {
   const [kind, setKind] = useState('');
   const [theme, setTheme] = useState('');
   const [undo, setUndo] = useState<Undo[]>([]);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const prefer = kind ? null : shortKind(overview, ideas, writer);
   const queue = useMemo(() => ideas.filter((i) => i.status === 'new' && (!kind || i.kind === kind) && (!theme || i.theme === theme))
-    .sort((a, b) => mix(a.id) - mix(b.id)), [ideas, kind, theme]);
-  const current = queue[0];
+    .sort((a, b) => Number(b.kind === prefer) - Number(a.kind === prefer) || mix(a.id) - mix(b.id)), [ideas, kind, theme, prefer]);
+  // The card on screen stays put while the queue reorders behind it.
+  const current = queue.find((i) => i.id === currentId) ?? queue[0];
+  useEffect(() => { if (current && current.id !== currentId) setCurrentId(current.id); }, [current, currentId]);
   const decided = ideas.length - ideas.filter((i) => i.status === 'new').length;
 
   const decide = useCallback((status: IdeaStatus) => {
     if (!current) return;
     setUndo((u) => [...u.slice(-49), { id: current.id, status: current.status }]);
-    save(current.id, { status });
+    setCurrentId(null);
+    save(current.id, status);
   }, [current, save]);
 
   const undoLast = useCallback(() => {
     const last = undo.at(-1);
     if (!last) return;
     setUndo((u) => u.slice(0, -1));
-    save(last.id, { status: last.status });
+    setCurrentId(last.id);
+    save(last.id, last.status);
   }, [undo, save]);
 
   useEffect(() => {
@@ -167,7 +218,10 @@ function Inbox({ ideas, save }: { ideas: Idea[]; save: (id: string, fields: Part
 
   return (
     <div className="review">
-      <div className="row" style={{ alignSelf: 'stretch', justifyContent: 'flex-end' }}><Filters kind={kind} setKind={setKind} theme={theme} setTheme={setTheme} /></div>
+      <div className="row" style={{ alignSelf: 'stretch', justifyContent: 'space-between' }}>
+        <span className="muted" style={{ fontSize: 12.5 }}>{prefer ? `Showing ${prefer} ideas first: the next day is shorter of them.` : ''}</span>
+        <div className="row"><Filters kind={kind} setKind={setKind} theme={theme} setTheme={setTheme} /></div>
+      </div>
       <div className="progress">
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <span>{decided} of {ideas.length} reviewed</span>
@@ -193,7 +247,7 @@ function Inbox({ ideas, save }: { ideas: Idea[]; save: (id: string, fields: Part
         </>
       ) : (
         <div className="panel empty" style={{ width: 'min(640px, 100%)' }}>
-          <h2>Inbox empty</h2>
+          <h2>No ideas left</h2>
           <p>{kind || theme ? 'Nothing left in this filter.' : 'Ask Claude for more ideas.'}</p>
         </div>
       )}
@@ -201,108 +255,133 @@ function Inbox({ ideas, save }: { ideas: Idea[]; save: (id: string, fields: Part
   );
 }
 
-const STEP_LABEL: Record<Step['step'], [string, string]> = {
+const STEP_LABEL: Record<WriteStep, [string, string]> = {
   WRITING: ['accent', 'Researching'],
   FIXING: ['warn', 'Fixing'],
   CHECKING: ['accent', 'Fact-checking'],
-  READY: ['good', 'In Ready'],
-  FAILED: ['bad', 'Write-up failed'],
+  READY: ['good', 'Ready'],
+  FAILED: ['bad', 'Failed'],
 };
 
-/** 2. Kept ideas, waiting to be written up as real prompts. */
-function Approved({ ideas, save, job, writeUp, onAdded }: {
+/** What became of each yes: being written, waiting, not written (with why), and written but failing its check. */
+function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt }: {
   ideas: Idea[];
-  save: (id: string, fields: Partial<Idea>) => void;
-  job: Job | null;
-  writeUp: (ids: string[]) => void;
-  onAdded: (idea: Idea) => void;
+  ready: Summary[];
+  writer: WriterState | null;
+  save: (id: string, status: IdeaStatus) => void;
+  refreshWriter: () => void;
+  reload: () => void;
+  openPrompt: (ref: string) => void;
 }) {
   const toast = useToast();
-  const [kind, setKind] = useState('');
-  const [theme, setTheme] = useState('');
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState('');
-  const steps = stepsOf(job);
-  const running = job !== null && !job.done;
-  const listed = ideas.filter((i) => i.status === 'keep' && (!kind || i.kind === kind) && (!theme || i.theme === theme));
-  const inJob = (id: string) => running && steps.has(id) && !['READY', 'FAILED'].includes(steps.get(id)!.step);
-  const waiting = running ? (job?.args ?? []).filter((a) => !a.startsWith('--') && !/^\d+$/.test(a) && !steps.has(a)) : [];
-  const choosable = listed.filter((i) => !inJob(i.id) && !waiting.includes(i.id));
-  const chosen = [...picked].filter((id) => choosable.some((i) => i.id === id));
-  const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const counts = { rank: chosen.filter((id) => ideas.find((i) => i.id === id)?.kind === 'rank').length, estimate: chosen.filter((id) => ideas.find((i) => i.id === id)?.kind === 'estimate').length };
+  const active = writer?.active ?? [];
+  const activeIds = new Set(active.map((a) => a.id));
+  const kept = ideas.filter((i) => i.status === 'keep' && !activeIds.has(i.id));
+  const waiting = kept.filter((i) => !i.failed).sort((a, b) => (a.decidedAt ?? 0) - (b.decidedAt ?? 0));
+  const failed = kept.filter((i) => i.failed);
+  const unverified = ready.filter((p) => p.check !== 'pass');
+  const landed = (writer?.recent ?? []).filter((r) => r.outcome !== 'failed').slice(0, 6);
+  const paused = writer?.paused ?? false;
+
+  const call = async (path: string, body: unknown) => {
+    try {
+      await api('POST', path, body);
+      refreshWriter();
+      reload();
+    } catch (e) {
+      toast({ text: (e as Error).message, tone: 'bad' });
+    }
+  };
 
   const addIdea = async () => {
     if (!draft.trim()) return;
     try {
-      onAdded(await api<Idea>('POST', '/api/ideas', { q: draft }));
+      await api<Idea>('POST', '/api/ideas', { q: draft });
       setDraft('');
-      toast({ text: 'Added to Approved.' });
+      toast({ text: paused ? 'Added. Write-ups are paused, so it waits until you resume.' : 'Added. It is being written up.' });
+      refreshWriter();
+      reload();
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'bad' });
     }
   };
 
   return (
-    <div className="list">
-      <div className="panel row" style={{ padding: 12, justifyContent: 'space-between' }}>
-        <div className="row">
-          <button type="button" className="btn small ghost" onClick={() => setPicked(chosen.length === choosable.length ? new Set() : new Set(choosable.map((i) => i.id)))} disabled={!choosable.length}>
-            {chosen.length && chosen.length === choosable.length ? 'Select none' : `Select all ${choosable.length}`}
-          </button>
-          <span className="muted">{chosen.length ? `${chosen.length} picked: ${counts.rank} rank, ${counts.estimate} estimate. A day takes 3 and 4.` : 'Pick ideas to write up.'}</span>
-        </div>
-        <div className="row">
-          <Filters kind={kind} setKind={setKind} theme={theme} setTheme={setTheme} />
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!chosen.length || running}
-            title={running ? 'A write-up is running. Wait for it to finish.' : 'Claude researches sources, writes each prompt and fact-checks it'}
-            onClick={() => { writeUp(chosen); setPicked(new Set()); }}
-          >
-            {running ? 'Writing up...' : `Write up${chosen.length ? ` (${chosen.length})` : ''}`}
+    <>
+      <section className="panel side-panel" aria-label="Being written">
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <strong>Being written <span className="muted" style={{ fontWeight: 500 }}>{active.length + waiting.length || ''}</span></strong>
+          <button type="button" className="btn small ghost" onClick={() => call('/api/writer', { paused: !paused })} title={paused ? 'Start writing up every yes again' : 'Stop starting new write-ups. Ones already running finish.'}>
+            {paused ? 'Resume' : 'Pause'}
           </button>
         </div>
-      </div>
-      {running && (
-        <div className="notice info">
-          {(() => { const n = (job?.args ?? []).filter((a) => !a.startsWith('--') && !/^\d+$/.test(a)).length; return n === 1 ? 'Writing up 1 idea.' : `Writing up ${n} ideas, three at a time.`; })()} Each takes a few minutes: web research, then a fact check. Finished ones move to Ready.
-        </div>
-      )}
-      <form className="panel row" style={{ padding: 12 }} onSubmit={(e) => { e.preventDefault(); addIdea(); }}>
-        <input className="input" style={{ flex: 1 }} placeholder="Add an idea of your own" value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <button type="submit" className="btn" disabled={!draft.trim()}>Add</button>
-      </form>
-      {!listed.length && <div className="panel empty"><h2>Nothing approved</h2><p>Say yes to ideas in the Inbox and they land here.</p></div>}
-      {listed.map((i) => {
-        const step = steps.get(i.id) ?? (waiting.includes(i.id) ? { step: 'WRITING' as const, text: 'Waiting its turn' } : undefined);
-        const busy = inJob(i.id) || waiting.includes(i.id);
-        return (
-          <div key={i.id} className="list-row panel" style={{ gridTemplateColumns: 'auto 1fr auto' }}>
-            <input type="checkbox" aria-label={`Pick ${i.q}`} checked={picked.has(i.id) && !busy} disabled={busy} onChange={() => toggle(i.id)} style={{ marginTop: 4 }} />
-            <div>
-              <div className="meta" style={{ marginBottom: 6 }}>
-                <KindBadge kind={i.kind} />
-                {i.theme && <span>{i.theme}</span>}
-                {i.difficulty && <span>{i.difficulty}</span>}
-                {step && (step.step === 'READY' && !/^\S+ PASS/.test(step.text)
-                  ? <span className="badge warn" title={step.text}>In Ready, check failed</span>
-                  : <span className={`badge ${STEP_LABEL[step.step][0]}`} title={step.text}>{STEP_LABEL[step.step][1]}</span>)}
-              </div>
-              <h3>{i.q}</h3>
-              {(step?.step === 'FAILED' || (!step && i.failed)) && (
-                <div className="notice bad" style={{ marginTop: 8 }}>Last write-up failed: {step?.step === 'FAILED' ? step.text : i.failed}</div>
-              )}
-            </div>
-            <div className="actions">
-              <button type="button" className="btn small" disabled={busy} onClick={() => save(i.id, { status: 'nope' })} title="Say no after all: it leaves Approved">Remove</button>
-              <button type="button" className="btn small ghost" disabled={busy} onClick={() => save(i.id, { status: 'new' })}>Back to inbox</button>
-            </div>
+        {paused && <div className="notice">Paused: nothing new starts by itself.{waiting.length > 0 && ` ${plural(waiting.length, 'yes', 'yeses')} waiting.`} Resume, or start one by hand.</div>}
+        {!active.length && !waiting.length && <span className="muted">Nothing in progress. Each yes takes a few minutes: web research, then a fact check.</span>}
+        {active.map((a) => (
+          <div key={a.id} className="mini-row">
+            <span className={`badge ${STEP_LABEL[a.step][0]}`} title={a.text}>{STEP_LABEL[a.step][1]}</span>
+            <span className="mini-q">{a.q}</span>
           </div>
-        );
-      })}
-    </div>
+        ))}
+        {waiting.slice(0, 6).map((i) => (
+          <div key={i.id} className="mini-row">
+            <span className="badge">{paused ? 'Paused' : 'Waiting'}</span>
+            <span className="mini-q">{i.q}</span>
+            {paused && <button type="button" className="btn small ghost" onClick={() => call('/api/writer/run', { id: i.id })}>Write now</button>}
+            <button type="button" className="card-x" aria-label={`Say no to ${i.q}`} title="Say no after all" onClick={() => save(i.id, 'nope')}>×</button>
+          </div>
+        ))}
+        {waiting.length > 6 && <span className="muted" style={{ fontSize: 12.5 }}>and {waiting.length - 6} more waiting{paused ? '' : ` their turn, ${writer?.parallel ?? 3} at a time`}.</span>}
+        <form className="row" onSubmit={(e) => { e.preventDefault(); addIdea(); }}>
+          <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Add an idea of your own" value={draft} onChange={(e) => setDraft(e.target.value)} />
+          <button type="submit" className="btn" disabled={!draft.trim()}>Add</button>
+        </form>
+      </section>
+
+      {landed.length > 0 && (
+        <section className="panel side-panel" aria-label="Just written">
+          <strong>Just written</strong>
+          {landed.map((r) => (
+            <div key={`${r.id}:${r.at}`} className="mini-row click" role="button" tabIndex={0} onClick={() => r.ref && openPrompt(r.ref)} onKeyDown={(e) => { if (e.key === 'Enter' && r.ref) openPrompt(r.ref); }} title={r.text}>
+              <span className={`badge ${r.outcome === 'ready' ? 'good' : 'warn'}`}>{r.outcome === 'ready' ? 'Verified' : 'Check failed'}</span>
+              <span className="mini-q">{r.q}</span>
+              {r.filled?.map((d) => <span key={d} className="badge accent">Filled {shortDate(d)}</span>)}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {unverified.length > 0 && (
+        <section className="panel side-panel" aria-label="Needs a look">
+          <strong>Needs a look <span className="muted" style={{ fontWeight: 500 }}>{unverified.length}</span></strong>
+          <span className="muted" style={{ fontSize: 12.5 }}>Written, but the fact check did not pass, so they are not put on a day. Open one to fix it and check again, or retire it.</span>
+          {unverified.map((p) => (
+            <div key={p.ref} className="mini-row click" role="button" tabIndex={0} onClick={() => openPrompt(p.ref)} onKeyDown={(e) => { if (e.key === 'Enter') openPrompt(p.ref); }} title={p.checkSummary}>
+              <CheckBadge state={p.check} summary={p.checkSummary} />
+              <span className="mini-q">{p.question}</span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {failed.length > 0 && (
+        <section className="panel side-panel" aria-label="Could not be written">
+          <strong>Could not be written <span className="muted" style={{ fontWeight: 500 }}>{failed.length}</span></strong>
+          <span className="muted" style={{ fontSize: 12.5 }}>Nothing to do unless you want one back: try again, or drop it.</span>
+          {failed.map((i) => (
+            <div key={i.id} className="fail-row">
+              <div className="mini-q" title={i.q}>{i.q}</div>
+              <div className="fail-why" title={i.failed}>{i.failed}</div>
+              <div className="row">
+                <button type="button" className="btn small" onClick={() => call('/api/writer/run', { id: i.id })}>Try again</button>
+                <button type="button" className="btn small ghost" onClick={() => save(i.id, 'nope')}>Drop</button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+    </>
   );
 }
 
@@ -324,11 +403,11 @@ function Health({ ready }: { ready: Summary[] }) {
   return (
     <div className="panel" style={{ padding: 14, display: 'grid', gap: 8 }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <strong>{days === 0 ? 'Not a full day yet' : `Enough for ${days} full day${days === 1 ? '' : 's'}`}</strong>
+        <strong>{days === 0 ? 'Not a full day yet' : `Enough for ${plural(days, 'more day')}`}</strong>
         <span className="muted">{ranks} rank, {estimates} estimate. {verified} of {ready.length} verified.</span>
       </div>
       <div className="muted" style={{ fontSize: 13 }}>
-        For {days === 0 ? 'a first' : 'one more'} day: {[needRanks > 0 && `${needRanks} more rank`, needEstimates > 0 && `${needEstimates} more estimate${needEstimates === 1 ? '' : 's'}`].filter(Boolean).join(' and ') || 'nothing more'}.
+        For {days === 0 ? 'a' : 'one more'} day: {[needRanks > 0 && `${needRanks} more rank`, needEstimates > 0 && plural(needEstimates, 'more estimate')].filter(Boolean).join(' and ') || 'nothing more'}.
         {' '}Each day wants something fun, some science, some world, and at least one easy prompt ({easy} easy in Ready).
       </div>
       <div className="row">
@@ -338,14 +417,14 @@ function Health({ ready }: { ready: Summary[] }) {
   );
 }
 
-/** 3. Written, sourced prompts: drag them into days on the Week page. */
+/** Written, sourced prompts that are on no day yet. Verified ones are put on days by themselves. */
 function Ready({ ready, openPrompt }: { ready: Summary[] | null; openPrompt: (ref: string) => void }) {
   if (!ready) return <p className="muted">Loading</p>;
   return (
     <div className="list">
       <Health ready={ready} />
-      <div className="notice info">Open a prompt to edit it. Drag prompts into days from the Ready panel on the Week page. A deploy only takes prompts that pass their fact check.</div>
-      {!ready.length && <div className="panel empty"><h2>Nothing ready</h2><p>Write up ideas from Approved and they land here.</p></div>}
+      <div className="notice info">Verified prompts go onto the next open day by themselves, or drag them into days on the Week page. Open one to read its sources or edit it.</div>
+      {!ready.length && <div className="panel empty"><h2>Nothing waiting</h2><p>Every written prompt is on a day. Say yes to more ideas.</p></div>}
       {ready.map((p) => (
         <div key={p.ref} className="list-row panel click" role="button" tabIndex={0} onClick={() => openPrompt(p.ref)} onKeyDown={(e) => { if (e.key === 'Enter') openPrompt(p.ref); }}>
           <div>

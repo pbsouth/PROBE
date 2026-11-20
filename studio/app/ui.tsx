@@ -8,10 +8,9 @@ export function KindBadge({ kind }: { kind: string }) {
 
 const STATUS: Record<string, [string, string]> = {
   live: ['good', 'Live'],
-  changed: ['warn', 'Not deployed'],
+  changed: ['warn', 'Not published'],
   empty: ['bad', 'Closed'],
   draft: ['warn', 'Draft'],
-  closing: ['bad', 'Closes on deploy'],
   closed: ['', 'Closed'],
   today: ['accent', 'Today'],
   played: ['', 'Played'],
@@ -41,7 +40,7 @@ export function CheckBadge({ state, summary }: { state?: CheckState; summary?: s
 }
 
 /**
- * Start a server job (deploy, fact check or write-up) and follow it until it
+ * Start a server job (a deploy or a fact check) and follow it until it
  * finishes. With `kind`, a job of that kind already running when the page
  * opens is picked up again (only if `mine` accepts it). A failed poll is
  * retried; a job the server no longer knows (it restarted) is ended.

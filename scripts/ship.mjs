@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Put the puzzle data live. PROBE Studio's Deploy page runs this; it also works on its own.
+ * Put the puzzle data live. PROBE Studio's Publish button runs this; it also works on its own.
  *
  *   npm run ship                          check, build, commit the data, deploy, verify
  *   npm run ship -- --dry                 everything up to and including the build, nothing written
@@ -8,16 +8,17 @@
  *   npm run ship -- --message "..."       the commit message for the data
  *
  * Steps: guard the working tree, bring the archive up to date (which corrects
- * past days that never went live), make sure every prompt in the days ahead
- * was approved in Review (scripts/approvals.mjs) and has passed its fact check
+ * past days that never went live), keep today's puzzle as players have it when
+ * nothing is written for today, make sure every prompt in the days ahead
+ * came from an idea the editor said yes to (scripts/approvals.mjs) and has passed its fact check
  * (scripts/verify.mjs), validate, test, build,
  * commit the data files, deploy, then read the live bundle back to confirm
  * the next days are on it. Preview and dry runs only warn about unchecked prompts.
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { appendDeploy, fetchLive, readDays, SCHEDULE_FILE, syncArchive } from './archive.mjs';
+import { appendDeploy, fetchLive, formatSchedule, readDays, SCHEDULE_FILE, syncArchive } from './archive.mjs';
 import { approvedRefs, readApprovals } from './approvals.mjs';
 import { readIdeas } from './ideas.mjs';
 import { unverified } from './verify.mjs';
@@ -35,6 +36,14 @@ export const HORIZON = 7;
 export function blockingChanges(porcelain) {
   return porcelain.split('\n').filter(Boolean).map((line) => line.slice(3).split(' -> ').at(-1).replace(/^"|"$/g, ''))
     .filter((path) => !DATA_FILES.includes(path) && !DATA_DIRS.some((d) => path.startsWith(d)) && !IGNORED_DIRS.some((d) => path.startsWith(d)));
+}
+
+/**
+ * The schedule as it must ship. A build closes any date with no written lineup,
+ * so when nothing is written for today, the puzzle players are on now is kept.
+ */
+export function keepToday(schedule, today, playing) {
+  return !schedule[today] && playing.length ? { ...schedule, [today]: [...playing] } : schedule;
 }
 
 function option(name) {
@@ -87,21 +96,21 @@ async function main() {
     for (const c of sync.corrected) console.log(`${dry ? 'Would correct' : 'Corrected'} ${c.date}: it ${c.now ? 'went live with a different lineup' : 'never went live'}`);
     for (const r of sync.revised ?? []) console.log(`${dry ? 'Would record' : 'Recorded'} today's new lineup, keeping the earlier one`);
     if (!sync.error && !sync.recorded.length && !sync.corrected.length && !sync.revised?.length) console.log('Archive already up to date.');
-    const schedule = sync.schedule ?? JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8'));
-    future = Array.from({ length: HORIZON }, (_, i) => loaded.calendar.addDays(today, i + 1));
-    const missing = future.filter((d) => !schedule[d]);
-    console.log(missing.length ? `Warning: ${missing.length} of the next ${HORIZON} days are not written (${missing.join(', ')}). They will show Closed for maintenance.` : `All ${HORIZON} days ahead are written.`);
-    future = future.filter((d) => schedule[d]).map((d) => ({ date: d, refs: schedule[d] }));
+    const written = sync.schedule ?? JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8'));
     // An edit to today goes out with the rest. Only the prompts it adds face the checks below:
     // the others are what players already have.
     const playing = [...readDays(), ...sync.recorded].find((d) => d.date === today)?.refs ?? live.dates[today] ?? [];
-    const todayChanged = schedule[today] && schedule[today].join(' ') !== (live.dates[today] ?? playing).join(' ');
-    if (!schedule[today] && playing.length) {
-      // This build closes a date with no written lineup, so players on today would lose it mid-day.
-      const why = `Today (${today}) has no full lineup in schedule.json, so this deploy would close it for players already on it. Put today's puzzle back on the Week page, or fill it, then deploy again.`;
-      if (!dry && !preview) throw new Error(why);
-      console.log(`Warning: ${why}`);
+    const schedule = keepToday(written, today, playing);
+    if (schedule !== written) {
+      // Nothing is written for today, and this build would close it for players already on it.
+      if (!dry) writeFileSync(SCHEDULE_FILE, formatSchedule(schedule));
+      console.log(`${dry ? 'Would keep' : 'Keeping'} today's puzzle as players have it now.`);
     }
+    future = Array.from({ length: HORIZON }, (_, i) => loaded.calendar.addDays(today, i + 1));
+    const missing = future.filter((d) => !schedule[d]);
+    console.log(missing.length ? `Warning: ${missing.length} of the next ${HORIZON} days are not filled (${missing.join(', ')}). They will show Closed for maintenance.` : `All ${HORIZON} days ahead are filled.`);
+    future = future.filter((d) => schedule[d]).map((d) => ({ date: d, refs: schedule[d] }));
+    const todayChanged = schedule[today] && schedule[today].join(' ') !== (live.dates[today] ?? playing).join(' ');
     if (todayChanged) {
       console.log(`Today's puzzle changes with this deploy. Anyone partway through it will start the new one.`);
       future = [{ date: today, refs: schedule[today] }, ...future];

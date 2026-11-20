@@ -71,7 +71,7 @@ export interface FactCheck {
   sources: string[];
 }
 
-export type DayStatus = 'today' | 'live' | 'changed' | 'draft' | 'empty' | 'closing';
+export type DayStatus = 'today' | 'live' | 'changed' | 'draft' | 'empty';
 
 export interface Day {
   date: string;
@@ -96,7 +96,10 @@ export interface Overview {
   horizon: number;
   days: Day[];
   live: { ok: boolean; error?: string; checkedAt?: string; closes?: boolean };
-  pool: { ranks: number; estimates: number; days: number };
+  /** Ready: written prompts on no day yet. `unverified` of them have not passed their fact check. */
+  pool: { ranks: number; estimates: number; days: number; unverified: number };
+  /** The next day with nothing on it, what verified prompts Ready has for it and what it still lacks. Null when the week is full. */
+  next: { date: string; open: number; ranks: number; estimates: number; needRanks: number; needEstimates: number; gaps: string[] } | null;
   ideas: IdeaCounts;
   archive: { days: number; prompts: number; recorded: string[]; error?: string };
 }
@@ -117,6 +120,9 @@ export interface Idea {
   note?: string;
   /** Why the last write-up of this idea failed. */
   failed?: string;
+  /** The Studio said yes to it for the editor (Pick a day for me). */
+  picked?: boolean;
+  decidedAt?: number;
   shaky?: boolean;
   source?: string;
   ref?: string;
@@ -195,9 +201,39 @@ export interface ArchivedDay {
 export const playedAnswer = (p: PlayedPrompt) =>
   p.kind === 'rank' ? (p.five ?? []).map((f) => f.name).join(', ') : `${p.answer?.toLocaleString('en-US')} ${p.unit ?? ''}`.trim();
 
+/** The write-up queue: every yes is researched, written and fact-checked by itself. */
+export type WriteStep = 'WRITING' | 'FIXING' | 'CHECKING' | 'READY' | 'FAILED';
+export interface Writing {
+  id: string;
+  q: string;
+  kind: Kind | 'raw';
+  step: WriteStep;
+  text: string;
+  startedAt: number;
+}
+export interface Written {
+  id: string;
+  q: string;
+  kind: Kind | 'raw';
+  at: number;
+  /** ready: verified and in Ready. unverified: written, but its fact check did not pass. failed: not written. */
+  outcome: 'ready' | 'unverified' | 'failed';
+  ref?: string;
+  text: string;
+  /** Days this prompt's arrival filled. */
+  filled?: string[];
+}
+export interface WriterState {
+  paused: boolean;
+  parallel: number;
+  active: Writing[];
+  waiting: string[];
+  recent: Written[];
+}
+
 export interface Job {
   id: string;
-  kind: 'deploy' | 'verify' | 'writeup';
+  kind: 'deploy' | 'verify';
   args: string[];
   lines: string[];
   done: boolean;

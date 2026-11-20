@@ -9,7 +9,7 @@ import * as round from '../../src/game/round';
 import * as calendar from '../../src/game/schedule';
 import * as scheduler from '../../src/game/scheduler';
 import { createHandler } from './index.mjs';
-import { createStudio } from './studio.mjs';
+import { bestDay, chooseIdeas, createStudio, playOrder } from './studio.mjs';
 
 const game = { load: async () => ({ daily, estimates, lexicon, surveys, match, round, calendar, scheduler }) };
 const offline = async () => ({ ok: false, error: 'offline', dates: {} });
@@ -142,5 +142,47 @@ describe('Studio edits', () => {
     const { problems } = await studio.checkDraft(ref, { ...estimates.ESTIMATES[0], question: 'x'.repeat(80), min: 200, max: 100 });
     expect(problems.join(' ')).toMatch(/80 characters/);
     expect(problems.join(' ')).toMatch(/Slider/);
+  });
+});
+
+describe('filling days by itself', () => {
+  const c = (ref: string, theme: string, difficulty = 'medium') => ({ ref, kind: ref.startsWith('r') ? 'rank' : 'estimate', theme, difficulty });
+
+  it('plays estimates and ranks in turn, the ranks easiest first', () => {
+    const day = [c('r1', 'sports', 'hard'), c('r2', 'space', 'easy'), c('r3', 'history'), c('e1', 'body'), c('e2', 'culture'), c('e3', 'nature'), c('e4', 'records')];
+    expect(playOrder(day)).toEqual(['e1', 'r2', 'e2', 'r3', 'e3', 'r1', 'e4']);
+  });
+
+  it('takes the best seven there are for a day about to open, and none without enough prompts', () => {
+    // Four rank prompts on two themes cannot make a good mix, but they can make the least bad one.
+    const left = [c('r1', 'everyday', 'easy'), c('r2', 'everyday'), c('r3', 'everyday'), c('r4', 'sports'), c('e1', 'space'), c('e2', 'history'), c('e3', 'body'), c('e4', 'culture'), c('e5', 'culture')];
+    const day = bestDay(left, { mixProblems: scheduler.mixProblems })!;
+    expect(day).toHaveLength(7);
+    expect(day).toContain('r4');
+    expect(new Set(day).size).toBe(7);
+    expect(bestDay(left.filter((p) => p.ref !== 'e1' && p.ref !== 'e2'), { mixProblems: scheduler.mixProblems })).toBeNull();
+  });
+
+  it('picks ideas on the themes Ready is short of, sure ones first', () => {
+    const idea = (id: string, kind: string, theme: string, extra = {}) => ({ id, kind, theme, status: 'new', difficulty: 'medium', ...extra });
+    const ideas = [
+      idea('a', 'rank', 'everyday'), idea('b', 'rank', 'space'), idea('c', 'rank', 'history', { shaky: true }), idea('d', 'rank', 'history'),
+      idea('e', 'estimate', 'body'), idea('f', 'estimate', 'body', { status: 'nope' }), idea('g', 'estimate', 'culture'),
+    ];
+    const held = [c('r1', 'everyday', 'easy'), c('r2', 'everyday')];
+    const picked = chooseIdeas({ ideas, held, want: { rank: 2, estimate: 3 } }).map((i: { id: string }) => i.id);
+    // Two rank ideas off the theme Ready already has twice, the unsure one last; only unreviewed estimates.
+    expect(picked.slice(0, 2).sort()).toEqual(['b', 'd']);
+    expect(picked.slice(2).sort()).toEqual(['e', 'g']);
+  });
+
+  it('shows the puzzle players are on as today when nothing is written for it', async () => {
+    // Offline, like every studio in these tests: a readable live site would let overview() write the archive.
+    const later = createStudio({ game, live: offline, clock: () => new Date('2026-11-12T15:00:00-05:00') });
+    const overview = await later.overview();
+    // 12 November ran as a random draw on the old build: a deploy keeps it, so nothing is closing.
+    expect(overview.days[0]).toMatchObject({ date: '2026-11-12', status: 'today' });
+    expect(overview.days[0].refs).toHaveLength(7);
+    expect(overview.next).toMatchObject({ date: '2026-11-13' });
   });
 });
