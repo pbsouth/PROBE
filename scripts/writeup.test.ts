@@ -3,8 +3,7 @@ import * as daily from '../src/data/daily';
 import * as estimates from '../src/data/estimates';
 import * as surveys from '../src/data/surveys';
 import * as round from '../src/game/round';
-import { planReset } from './reset-to-ideas.mjs';
-import { createLock, ideaForBrief, RESET_REASON, writeBrief, writeUp } from './writeup.mjs';
+import { createLock, ideaForBrief, writeBrief, writeUp } from './writeup.mjs';
 
 const idea = { id: 'i1', kind: 'estimate', q: 'How tall is Everest?', answer: '8849 m', status: 'keep', note: 'in meters', ts: 1 };
 const draft = { ok: true, why: '', kind: 'estimate', prompt: { question: 'How tall is Mount Everest?', answer: 8849 }, nearMisses: [], sources: ['https://example.org/everest'] };
@@ -62,29 +61,15 @@ describe('writing up an idea', () => {
 });
 
 describe('the writer brief', () => {
-  it('carries the question but not the draft answer, and skips reset retirements', () => {
-    const brief = writeBrief({ idea, categories: ['country', 'river'], existing: ['Biggest countries by land area'], retired: { r1: RESET_REASON, r2: 'Too easy: everyone knows it' } });
+  it('carries the question but not the draft answer, and the reasons prompts were retired', () => {
+    const brief = writeBrief({ idea, categories: ['country', 'river'], existing: ['Biggest countries by land area'], retired: { r1: 'rewritten', r2: 'Too easy: everyone knows it' } });
     expect(brief).toContain('"q": "How tall is Everest?"');
     expect(brief).not.toContain('8849');
     expect(brief).not.toContain('in meters');
     expect(brief).toContain('country, river');
     expect(brief).toContain('- Biggest countries by land area');
     expect(brief).toContain('- Too easy: everyone knows it');
-    expect(brief).not.toContain(RESET_REASON);
+    expect(brief).not.toContain('- rewritten');
     expect(ideaForBrief({ ...idea, kind: 'raw' })).toMatch(/work out the prompt/);
-  });
-});
-
-describe('the reset', () => {
-  it('pins random-draw days up to today and retires every prompt once', () => {
-    const days = [
-      { date: '2026-11-01', source: 'random draw', refs: ['e1', 'e2', 'e3', 'e4', 'r1', 'r2', 'r3'] },
-      { date: '2026-10-31', source: 'written', refs: ['e5', 'e6', 'e7', 'e8', 'r4', 'r5', 'r6'] },
-    ];
-    const plan = planReset({ schedule: { '2026-10-31': days[1]!.refs }, retired: { r9: 'old' }, days, refs: ['r1', 'r9', 'e1'], today: '2026-11-04' });
-    expect(plan.pinned).toEqual(['2026-11-01']);
-    expect(plan.schedule['2026-11-01']).toEqual(days[0]!.refs);
-    expect(plan.retiring).toEqual(['r1', 'e1']);
-    expect(plan.retired).toEqual({ r9: 'old', r1: RESET_REASON, e1: RESET_REASON });
   });
 });

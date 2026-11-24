@@ -18,7 +18,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { appendDeploy, fetchLive, formatSchedule, readDays, SCHEDULE_FILE, syncArchive } from './archive.mjs';
+import { appendDeploy, fetchLive, formatSchedule, SCHEDULE_FILE, syncArchive } from './archive.mjs';
 import { approvedRefs, readApprovals } from './approvals.mjs';
 import { readIdeas } from './ideas.mjs';
 import { unverified } from './verify.mjs';
@@ -32,18 +32,18 @@ const DATA_DIRS = ['archive/'];
 const IGNORED_DIRS = ['.claude/', 'studio/'];
 export const HORIZON = 7;
 
-/** Paths from `git status --porcelain` that would make a ship unsafe. */
-export function blockingChanges(porcelain) {
-  return porcelain.split('\n').filter(Boolean).map((line) => line.slice(3).split(' -> ').at(-1).replace(/^"|"$/g, ''))
-    .filter((path) => !DATA_FILES.includes(path) && !DATA_DIRS.some((d) => path.startsWith(d)) && !IGNORED_DIRS.some((d) => path.startsWith(d)));
-}
-
 /**
  * The schedule as it must ship. A build closes any date with no written lineup,
  * so when nothing is written for today, the puzzle players are on now is kept.
  */
 export function keepToday(schedule, today, playing) {
   return !schedule[today] && playing.length ? { ...schedule, [today]: [...playing] } : schedule;
+}
+
+/** Paths from `git status --porcelain` that would make a ship unsafe. */
+export function blockingChanges(porcelain) {
+  return porcelain.split('\n').filter(Boolean).map((line) => line.slice(3).split(' -> ').at(-1).replace(/^"|"$/g, ''))
+    .filter((path) => !DATA_FILES.includes(path) && !DATA_DIRS.some((d) => path.startsWith(d)) && !IGNORED_DIRS.some((d) => path.startsWith(d)));
 }
 
 function option(name) {
@@ -99,18 +99,20 @@ async function main() {
     const written = sync.schedule ?? JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8'));
     // An edit to today goes out with the rest. Only the prompts it adds face the checks below:
     // the others are what players already have.
-    const playing = [...readDays(), ...sync.recorded].find((d) => d.date === today)?.refs ?? live.dates[today] ?? [];
+    const playing = live.dates[today] ?? [];
     const schedule = keepToday(written, today, playing);
     if (schedule !== written) {
       // Nothing is written for today, and this build would close it for players already on it.
       if (!dry) writeFileSync(SCHEDULE_FILE, formatSchedule(schedule));
       console.log(`${dry ? 'Would keep' : 'Keeping'} today's puzzle as players have it now.`);
+    } else if (!schedule[today]) {
+      console.log('Nothing is written for today, so today shows Closed for maintenance.');
     }
     future = Array.from({ length: HORIZON }, (_, i) => loaded.calendar.addDays(today, i + 1));
     const missing = future.filter((d) => !schedule[d]);
     console.log(missing.length ? `Warning: ${missing.length} of the next ${HORIZON} days are not filled (${missing.join(', ')}). They will show Closed for maintenance.` : `All ${HORIZON} days ahead are filled.`);
     future = future.filter((d) => schedule[d]).map((d) => ({ date: d, refs: schedule[d] }));
-    const todayChanged = schedule[today] && schedule[today].join(' ') !== (live.dates[today] ?? playing).join(' ');
+    const todayChanged = schedule[today] && schedule[today].join(' ') !== playing.join(' ');
     if (todayChanged) {
       console.log(`Today's puzzle changes with this deploy. Anyone partway through it will start the new one.`);
       future = [{ date: today, refs: schedule[today] }, ...future];

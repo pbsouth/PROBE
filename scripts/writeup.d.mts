@@ -1,4 +1,3 @@
-export const RESET_REASON: string;
 export const SCHEMA: object;
 export function ideaForBrief(idea: object): string;
 export function writeBrief(input: { idea: object; categories: string[]; existing: string[]; retired: Record<string, string> }): string;

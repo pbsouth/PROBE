@@ -3,14 +3,11 @@
  * they are played. Everyone on the same date plays the same seven, and a
  * new round unlocks at midnight in New York.
  *
- * Lineups live in schedule.json. 20-23 October 2026 were hand-mixed; after
- * that, days are picked, arranged and deployed a week ahead in PROBE Studio
- * (studio/), which draws on the unplayed prompts. Refs are "r" + a survey
- * id or "e" + an estimate id. A date without a written lineup is closed: the
- * game says so and offers no round. (Before 5 November 2026 such a date drew a
- * seeded random round; those days are pinned in schedule.json.) Retired
- * prompts (retired.json, ref -> why) are never picked again; days already
- * written keep them.
+ * Lineups live in schedule.json, filled and published from PROBE Studio
+ * (studio/), which draws on the verified, unplayed prompts. Refs are "r" + a
+ * survey id or "e" + an estimate id. A date without a written lineup is
+ * closed: the game says so and offers no round. Retired prompts (retired.json,
+ * ref -> why) are never picked again; days already written keep them.
  */
 import type { PromptSpec } from '../game/round';
 import { stringSeed } from '../game/random';

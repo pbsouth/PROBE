@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ESTIMATES } from '../src/data/estimates';
 import { SURVEYS } from '../src/data/surveys';
+import { ESTIMATES as OLD } from '../src/test/fixtures';
 import { FILES, findEntry, number, quote, serialize, withLexiconNames, withPrompt } from './catalog.mjs';
 
 // The catalogs are plain object literals, so a serialized entry reads back as JavaScript.
@@ -26,8 +27,8 @@ describe('catalog writer', () => {
   });
 
   it('replaces one entry and leaves every other line alone', () => {
-    const text = readFileSync(FILES.estimate, 'utf8');
-    const edited = { ...ESTIMATES[1]!, question: 'How heavy is a blue whale, at most?' };
+    const text = withPrompt(readFileSync(FILES.estimate, 'utf8'), 'estimate', OLD[1]!);
+    const edited = { ...OLD[1]!, question: 'How heavy is a blue whale, at most?' };
     const next = withPrompt(text, 'estimate', edited);
     const before = text.split('\n');
     const after = next.split('\n');
@@ -37,10 +38,10 @@ describe('catalog writer', () => {
 
   it('adds a new entry just before the closing bracket', () => {
     const text = readFileSync(FILES.estimate, 'utf8');
-    const fresh = { ...ESTIMATES[0]!, id: 9999 };
+    const fresh = { ...OLD[0]!, id: 9999 };
     const next = withPrompt(text, 'estimate', fresh);
     expect(next.startsWith(text.slice(0, text.lastIndexOf('\n];')))).toBe(true);
-    expect(next.endsWith('    asOf: \'2010\',\n  },\n];\n')).toBe(true);
+    expect(next.endsWith(`    asOf: '${fresh.asOf}',\n  },\n];\n`)).toBe(true);
     expect(findEntry(next, 9999)).not.toBeNull();
   });
 

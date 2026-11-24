@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createGame } from './engine';
 import { EMPTY_STATS, recordResult, winRate, type Stats } from './stats';
 import type { GameState, Slot, StrikeRecord } from './types';
-import { SURVEYS } from '../data/surveys';
+import { SURVEYS } from '../test/fixtures';
 
 const base = createGame(SURVEYS[0]!);
 const strikes = (n: number): StrikeRecord[] => Array.from({ length: n }, (_, i) => ({ guess: i, kind: 'miss' }));

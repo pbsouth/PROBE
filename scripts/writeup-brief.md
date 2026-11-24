@@ -32,7 +32,7 @@ The idea is a question only. Find the answer yourself from reliable sources: for
 
 ## Do not repeat
 
-These questions already exist. Do not write a near-duplicate:
+These questions already exist or have been played. Do not write a near-duplicate:
 
 {{EXISTING}}
 

@@ -3,6 +3,7 @@ import { validateSurveys } from '../../scripts/validate-surveys.mjs';
 import * as match from '../game/match';
 import type { Survey } from '../game/types';
 import { LEXICON } from './lexicon';
+import { SURVEYS as OLD } from '../test/fixtures';
 import { SURVEYS } from './surveys';
 
 const validate = (surveys: readonly Survey[]) => validateSurveys({ surveys, lexicon: LEXICON, ...match });
@@ -12,13 +13,13 @@ describe('the survey lineup', () => {
     expect(validate(SURVEYS)).toEqual([]);
   });
 
-  it('has at least the five development surveys', () => {
-    expect(SURVEYS.length).toBeGreaterThanOrEqual(5);
+  it('has unique ids', () => {
+    expect(new Set(SURVEYS.map((s) => s.id)).size).toBe(SURVEYS.length);
   });
 });
 
 describe('the validator catches', () => {
-  const good = SURVEYS[0] as Survey;
+  const good = OLD[0] as Survey; // Russia, China, United States, Canada, Brazil
   const items = good.items;
 
   it.each<[string, Partial<Survey>, RegExp]>([
@@ -50,14 +51,14 @@ describe('the validator catches', () => {
   });
 
   it('a close pair only when it is not marked alike', () => {
-    const continents = SURVEYS.find((x) => x.id === 43) as Survey;
+    const continents = OLD.find((x) => x.id === 43) as Survey;
     expect(validate([continents])).toEqual([]);
     const unmarked = continents.items.map(({ alike: _alike, ...item }) => item) as unknown as Survey['items'];
     expect(validate([{ ...continents, items: unmarked }]).join('\n')).toMatch(/northamerica.*within \d edits.*southamerica|southamerica.*within \d edits.*northamerica/);
   });
 
   it('a duplicate id, and one name meaning two kinds of thing', () => {
-    const river = SURVEYS.find((s) => s.category === 'river') as Survey;
+    const river = OLD.find((s) => s.category === 'river') as Survey;
     const clash: Survey = { ...river, id: good.id, items: [{ name: 'Russia', aliases: [] }, ...river.items.slice(1)] as unknown as Survey['items'] };
     const text = validate([good, clash]).join('\n');
     expect(text).toMatch(/duplicate id/);

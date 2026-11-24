@@ -91,14 +91,9 @@ Dialogs make the background inert and trap/restore focus. **They do not pause th
 
 ### Choosing a daily lineup
 
-`data/daily.ts` first consults `data/schedule.json`. October 20–23, 2026 were hand-mixed; later dates are picked, arranged and deployed a week ahead in PROBE Studio (`npm run studio`), which also records what each day actually ran in `archive/days.jsonl`. Prompts listed in `data/retired.json` (ref to reason) are never picked or drawn again, though dates already written keep them. An unscheduled date (one the afternoon pick missed) draws from the prompts still in rotation:
+`data/daily.ts` reads `data/schedule.json`: a date with a written lineup plays those seven prompts, and any other date is closed (the game says "Closed for maintenance" and offers no round). Lineups are filled and published from PROBE Studio (`npm run studio`), which also records what each day actually ran in `archive/days.jsonl`. Prompts listed in `data/retired.json` (ref to reason) are never picked again, though dates already written keep them.
 
-1. FNV-1a hash of its `YYYY-MM-DD` key.
-2. Mulberry32 seeded randomness.
-3. Distinct selection of three surveys and four estimates.
-4. Fisher–Yates shuffle of the combined seven prompts.
-
-Random fallback can repeat prompts from earlier dates and does **not** apply the offline scheduler's theme/difficulty constraints. The written October 21–23 lineups intentionally also differ from those constraints. Do not regenerate existing dates as part of a refactor.
+The catalog was cleared on 24 November 2026: every prompt from before then was deleted, along with the October lineups and the seeded random round the first build drew on unwritten dates. The archive keeps those days as players had them, and ids are never reused. `src/test/fixtures.ts` holds a few of the old prompts for tests only.
 
 `game/scheduler.ts` is a separate authoring tool. It chooses previously unused, unretired prompts with theme-family, diversity, and difficulty constraints, using bounded retries and an estimate/rank alternating order. It rejects invalid arguments and any overlap with an already written date. Its urgency heuristic can fail to find a valid small plan even with a substantial pool; it is not a complete constraint solver. A one-day pick passes `horizon` (the days the unplayed pool could fill) so it is paced as the first day of a plan that long. `swapPrompt` replaces one prompt in a written day with an unplayed one of the same kind that keeps the mix healthy, or with a named one.
 

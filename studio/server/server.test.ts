@@ -8,12 +8,26 @@ import * as match from '../../src/game/match';
 import * as round from '../../src/game/round';
 import * as calendar from '../../src/game/schedule';
 import * as scheduler from '../../src/game/scheduler';
+import { SURVEYS as OLD_SURVEYS } from '../../src/test/fixtures';
 import { createHandler } from './index.mjs';
 import { bestDay, chooseIdeas, createStudio, playOrder } from './studio.mjs';
 
 const game = { load: async () => ({ daily, estimates, lexicon, surveys, match, round, calendar, scheduler }) };
 const offline = async () => ({ ok: false, error: 'offline', dates: {} });
 const studio = createStudio({ game, live: offline, clock: () => new Date('2026-11-03T15:00:00-05:00') });
+// The catalog as it is, by kind. None of these has been played.
+const R = surveys.SURVEYS.map((s) => `r${s.id}`);
+const E = estimates.ESTIMATES.map((e) => `e${e.id}`);
+// r1 was played in October 2026 and later deleted. A game that still holds it shows how a played prompt is treated.
+const played = OLD_SURVEYS[0]!;
+const gameWithPlayed = {
+  load: async () => ({
+    estimates, lexicon, match, round, calendar, scheduler,
+    surveys: { SURVEYS: [played, ...surveys.SURVEYS] },
+    daily: { ...daily, candidates: () => [{ ref: 'r1', kind: 'rank', theme: played.theme, difficulty: played.difficulty }, ...daily.candidates()] },
+  }),
+};
+const studioWithPlayed = createStudio({ game: gameWithPlayed, live: offline, clock: () => new Date('2026-11-03T15:00:00-05:00') });
 
 describe('the Studio API', () => {
   let server: Server;
@@ -54,43 +68,36 @@ describe('the Studio API', () => {
 });
 
 describe('Studio edits', () => {
-  const day = (date: string) => ({ [date]: ['e1', 'e2', 'e3', 'e4', 'r1', 'r2', 'r3'] });
-
   it('refuses to change a day that has passed, but lets today through', async () => {
-    await expect(studio.saveDays(day('2026-10-25'))).rejects.toThrow(/has passed/);
+    await expect(studio.saveDays({ '2026-10-25': [] })).rejects.toThrow(/has passed/);
     // Today gets past the date check and stops at the next rule instead.
-    await expect(studio.saveDays({ '2026-11-03': ['e1', 'e2', 'e3', 'r4', 'r1', 'r2', 'r3'] })).rejects.toThrow(/three rank prompts/);
+    await expect(studio.saveDays({ '2026-11-03': [...E.slice(0, 3), ...R.slice(0, 4)] })).rejects.toThrow(/three rank prompts/);
   });
 
-  it('checks only the prompts a day gains', async () => {
-    const today = (await studio.overview()).days[0];
-    const swapped = [...today.refs].reverse();
-    // Rearranging today adds nothing, so its unapproved random-draw prompts do not block it.
-    // (Saving would write the schedule, so this stops one rule short: a repeated prompt.)
-    await expect(studio.saveDays({ '2026-11-03': [...swapped.slice(0, 6), swapped[0]] })).rejects.toThrow(/same prompt twice/);
+  it('refuses the same prompt twice on a day', async () => {
+    await expect(studio.saveDays({ '2026-11-03': [E[0], E[0]] })).rejects.toThrow(/same prompt twice/);
   });
 
-  it('refuses a day gaining a prompt that is not in Ready', async () => {
-    // Every prompt written before the reset of 4 November 2026 is retired.
-    const unplayed = Object.keys(daily.RETIRED).find((r) => !Object.values(daily.DAILY).flat().includes(r))!;
-    await expect(studio.saveDays({ '2026-11-05': [unplayed] })).rejects.toThrow(/retired/);
+  it('refuses a prompt that no longer exists', async () => {
+    // Every prompt from before 24 November 2026 was deleted; the archive still names them.
+    await expect(studio.saveDays({ '2026-11-05': ['e1'] })).rejects.toThrow(/does not exist/);
   });
 
   it('keeps a day under seven prompts as a draft, but no more than 3 rank or 4 estimate', async () => {
-    await expect(studio.saveDays({ '2026-11-05': ['r1', 'r2', 'r3', 'r4'] })).rejects.toThrow(/three rank prompts/);
-    await expect(studio.saveDays({ '2026-11-05': ['e1', 'e2', 'e3', 'e4', 'e5'] })).rejects.toThrow(/four estimates/);
-    await expect(studio.saveDays({ '2026-11-05': ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8'] })).rejects.toThrow(/at most seven/);
+    await expect(studio.saveDays({ '2026-11-05': R.slice(0, 4) })).rejects.toThrow(/three rank prompts/);
+    await expect(studio.saveDays({ '2026-11-05': E.slice(0, 5) })).rejects.toThrow(/four estimates/);
+    await expect(studio.saveDays({ '2026-11-05': E.slice(0, 8) })).rejects.toThrow(/at most seven/);
   });
 
-  it('refuses a day with the wrong mix of kinds or a played prompt', async () => {
-    await expect(studio.saveDays({ '2026-11-05': ['e1', 'e2', 'e3', 'r4', 'r1', 'r2', 'r3'] })).rejects.toThrow(/three rank prompts/);
-    const played = daily.DAILY['2026-10-20']!;
-    await expect(studio.saveDays({ '2026-11-05': played })).rejects.toThrow(/already been played/);
+  it('refuses a day gaining a played prompt, and will not edit one', async () => {
+    await expect(studioWithPlayed.saveDays({ '2026-11-05': ['r1'] })).rejects.toThrow(/already been played/);
+    await expect(studioWithPlayed.savePrompt('r1', {})).rejects.toThrow(/already seen/);
   });
 
-  it('will not edit a prompt players have seen', async () => {
-    const ref = daily.DAILY['2026-10-20']![0]!;
-    await expect(studio.savePrompt(ref, {})).rejects.toThrow(/already seen/);
+  it('never gives a new prompt the id of a deleted one', async () => {
+    // Fewer rank prompts are in the catalog than have ever existed, so a count would collide.
+    const { problems } = await studio.checkIdeaDraft('rank', { question: 'x' });
+    expect(problems.join(' ')).not.toMatch(/duplicate id/);
   });
 
   it('reports the archive, and records nothing while the live site is unreadable', async () => {
@@ -111,9 +118,10 @@ describe('Studio edits', () => {
     await expect(studio.createFromIdea('no-such-idea', 'rank', {})).rejects.toThrow(/No idea/);
   });
 
-  it('shows today as it was pinned, and a later empty day as closed', async () => {
+  it('shows a today with nothing written, and a later empty day, as empty', async () => {
     const o = await studio.overview();
-    expect(o.days[0]!.refs).toEqual(daily.DAILY['2026-11-03']);
+    // 3 November ran on the first build, from puzzles since deleted: nothing of it is shown.
+    expect(o.days[0]).toMatchObject({ date: '2026-11-03', refs: [], status: 'empty' });
     expect(o.days.find((d: { date: string }) => d.date === '2026-11-10')?.status).toBe('empty');
   });
 
@@ -176,13 +184,12 @@ describe('filling days by itself', () => {
     expect(picked.slice(2).sort()).toEqual(['e', 'g']);
   });
 
-  it('shows the puzzle players are on as today when nothing is written for it', async () => {
+  it('offers tomorrow as the next open day while the live site cannot be read', async () => {
     // Offline, like every studio in these tests: a readable live site would let overview() write the archive.
     const later = createStudio({ game, live: offline, clock: () => new Date('2026-11-12T15:00:00-05:00') });
     const overview = await later.overview();
-    // 12 November ran as a random draw on the old build: a deploy keeps it, so nothing is closing.
-    expect(overview.days[0]).toMatchObject({ date: '2026-11-12', status: 'today' });
-    expect(overview.days[0].refs).toHaveLength(7);
+    // Today is filled only when the site is known to have nothing written for it.
+    expect(overview.days[0]).toMatchObject({ date: '2026-11-12', status: 'empty', refs: [] });
     expect(overview.next).toMatchObject({ date: '2026-11-13' });
   });
 });

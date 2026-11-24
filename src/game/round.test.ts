@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ESTIMATES } from '../data/estimates';
 import { LEXICON } from '../data/lexicon';
-import { SURVEYS } from '../data/surveys';
+import { SURVEYS } from '../test/fixtures';
 import { createGame, guess, selectRank } from './engine';
-import { mulberry32, pickDistinct, shuffle } from './random';
+import { mulberry32, shuffle } from './random';
 import {
   bestEstimate,
   bestRank,
-  buildRound,
   closeness,
   estimateResult,
   formatNumber,
@@ -137,37 +135,7 @@ describe('rankScore', () => {
   });
 });
 
-describe('buildRound', () => {
-  it('always has three different surveys and four different estimates', () => {
-    for (let seed = 1; seed <= 200; seed++) {
-      const round = buildRound(seed, SURVEYS, ESTIMATES);
-      expect(round).toHaveLength(7);
-      const ranks = round.flatMap((p) => (p.kind === 'rank' ? [p.survey.id] : []));
-      const ests = round.flatMap((p) => (p.kind === 'estimate' ? [p.estimate.id] : []));
-      expect(ranks).toHaveLength(3);
-      expect(ests).toHaveLength(4);
-      expect(new Set(ranks).size).toBe(3);
-      expect(new Set(ests).size).toBe(4);
-    }
-  });
-
-  it('is the same for the same seed and varies between seeds', () => {
-    const key = (seed: number) =>
-      buildRound(seed, SURVEYS, ESTIMATES)
-        .map((p) => (p.kind === 'rank' ? `r${p.survey.id}` : `e${p.estimate.id}`))
-        .join(',');
-    expect(key(42)).toBe(key(42));
-    const orders = new Set(Array.from({ length: 50 }, (_, i) => key(i)));
-    expect(orders.size).toBeGreaterThan(40);
-    // The kinds are mixed, not always rank-first.
-    const firstKinds = new Set(Array.from({ length: 50 }, (_, i) => buildRound(i, SURVEYS, ESTIMATES)[0]?.kind));
-    expect(firstKinds).toEqual(new Set(['rank', 'estimate']));
-  });
-
-  it('refuses a pool too small for a round', () => {
-    expect(() => buildRound(1, SURVEYS.slice(0, 2), ESTIMATES)).toThrow(/wanted 3/);
-  });
-
+describe('the clock', () => {
   it('gives rank 60 seconds and estimate 30', () => {
     expect([secondsFor('rank'), secondsFor('estimate')]).toEqual([60, 30]);
   });
@@ -302,6 +270,5 @@ describe('random', () => {
     const b = mulberry32(7);
     expect([a(), a(), a()]).toEqual([b(), b(), b()]);
     expect(shuffle([1, 2, 3, 4, 5], mulberry32(3)).sort()).toEqual([1, 2, 3, 4, 5]);
-    expect(pickDistinct([1, 2, 3], 3, mulberry32(1)).sort()).toEqual([1, 2, 3]);
   });
 });

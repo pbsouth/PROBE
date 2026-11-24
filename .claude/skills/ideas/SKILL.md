@@ -62,4 +62,4 @@ The Ideas page also has **Pick a day for me**: the Studio says yes to enough ide
 
 When the user asks you to write up keeps in chat, tell them the Studio does it as soon as it is open and not paused. Run `node scripts/writeup.mjs <id>...` yourself only if they ask you to, and never while the Studio is open: it would write the same ideas twice.
 
-Every prompt written before the reset is retired with the reason "reset 2026-11-04: starting fresh from the idea pile". That is not a judgment of the prompt: do not learn from those reasons.
+Every prompt from before 24 November 2026 was deleted, so the catalog holds only prompts written up from kept ideas. `archive/days.jsonl` still lists the questions players have had: do not suggest those again.

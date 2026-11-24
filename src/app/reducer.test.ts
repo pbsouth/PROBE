@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ESTIMATES } from '../data/estimates';
-import { SURVEYS } from '../data/surveys';
+import { ESTIMATES } from '../test/fixtures';
+import { SURVEYS } from '../test/fixtures';
 import { estimateScore, type PromptSpec } from '../game/round';
 import type { Estimate, Survey } from '../game/types';
 import { loadDay, saveDay, type StoragePort } from '../storage';
@@ -28,14 +28,13 @@ const probe = (text: string): Action[] => [
 ];
 
 describe('starting a round', () => {
-  it('draws seven prompts from the seed and opens on the popup', () => {
-    const s = initialState({ day: 3, seed: 1234 });
-    expect(s.prompts).toHaveLength(7);
+  it('takes the day\'s seven prompts and opens on the popup', () => {
+    const s = initialState({ day: 3, seed: 1234, prompts: LINEUP });
+    expect(s.prompts).toEqual(LINEUP);
     expect(s.phase).toBe('welcome');
     expect(s.index).toBe(0);
     expect(s.results).toEqual([]);
     expect(s.game === null).toBe(s.prompts[0]?.kind === 'estimate');
-    expect(initialState({ day: 3, seed: 1234 }).prompts).toEqual(s.prompts);
   });
 
   it('goes popup, arrival, Begin, intro, then live with the clock set for the kind of prompt', () => {

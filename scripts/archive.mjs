@@ -2,8 +2,8 @@
 /**
  * The permanent record of what players actually got, and every deploy.
  *
- *   archive/days.jsonl     one line per date that has started: written or random
- *                          draw, the refs, and each question and answer as played
+ *   archive/days.jsonl     one line per date that has started: the refs, and each
+ *                          question and answer as played
  *   archive/deploys.jsonl  one line per deploy: when, which commit, which dates
  *
  *   node scripts/archive.mjs sync [--dry]   record any started day not yet in the
@@ -11,10 +11,10 @@
  *                                           past days that never went live
  *
  * The live site is the source of truth: the schedule baked into its bundle says
- * which days were written. A day missing from it ran the seeded random draw on
- * builds before 5 November 2026, and is closed on later ones (`closes`).
- * Snapshots keep each prompt as it was played, so later edits and retirements
- * never rewrite history.
+ * which days were written, and a day missing from it was closed. Snapshots keep
+ * each prompt as it was played, so later edits, retirements and deletions never
+ * rewrite history. (Days before 25 November 2026 marked "random draw" ran on
+ * the first build, which drew a round from puzzles that have since been deleted.)
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -43,7 +43,7 @@ export function writeJsonl(file, rows) {
 export function formatSchedule(schedule) {
   const dates = Object.keys(schedule).sort();
   const lines = dates.map((date, i) => `  ${JSON.stringify(date)}: ${JSON.stringify(schedule[date]).replace(/","/g, '", "')}${i < dates.length - 1 ? ',' : ''}`);
-  return `{\n${lines.join('\n')}\n}\n`;
+  return lines.length ? `{\n${lines.join('\n')}\n}\n` : '{}\n';
 }
 
 export const readDays = (file = DAYS_FILE) => readJsonl(file).sort((a, b) => a.date.localeCompare(b.date));
@@ -77,34 +77,10 @@ export function snapshot(spec) {
   };
 }
 
-/** Why every prompt written before the reset of 4 November 2026 was retired. Not a judgment of the prompt. */
-export const RESET_REASON = 'reset 2026-11-04: starting fresh from the idea pile';
-
-/**
- * The random round a build from before the reset serves on a date with no
- * written lineup. Such a build had every prompt the reset later retired in
- * rotation (and none written since), so that is the pool it draws from. Null
- * when the round cannot be drawn.
- */
-export function legacyDraw({ daily, round, surveys, estimates }, date) {
-  const retired = daily.RETIRED;
-  const resetDone = Object.values(retired).includes(RESET_REASON);
-  const inPool = (ref) => (resetDone ? retired[ref] === RESET_REASON : !Object.hasOwn(retired, ref));
-  try {
-    const specs = round.buildRound(
-      daily.dateSeed(date),
-      surveys.SURVEYS.filter((s) => inPool(`r${s.id}`)),
-      estimates.ESTIMATES.filter((e) => inPool(`e${e.id}`)),
-    );
-    return specs.length === round.ROUND_SIZE ? specs : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The title a build shows on a date with nothing scheduled (src/app/copy.ts).
- * A live bundle holding it closes unwritten days; an older one drew them at random.
+ * A live bundle holding it closes unwritten days; the first build did not, and what
+ * it serves on such a day cannot be told.
  */
 export const CLOSED_SIGN = 'Closed for maintenance';
 
@@ -130,7 +106,8 @@ export async function fetchLive(site = SITE) {
       Object.assign(dates, parseBundleSchedule(js));
       closes ||= js.includes(CLOSED_SIGN);
     }
-    if (!Object.keys(dates).length) throw new Error('no schedule found in the live bundle');
+    // A build with no days written still carries the closed sign.
+    if (!Object.keys(dates).length && !closes) throw new Error('no schedule found in the live bundle');
     return { ok: true, dates, closes, assets, checkedAt: new Date().toISOString() };
   } catch (error) {
     return { ok: false, error: error.message, dates: {}, checkedAt: new Date().toISOString() };
@@ -172,22 +149,19 @@ export function syncArchive({ game, live, today, schedule, days = readDays(), dr
       });
       continue;
     }
-    // A random draw pinned in schedule.json, as players had it, is not a correction.
-    const pinned = archived && archived.source === 'random draw' && sameRefs(schedule[date], archived.refs);
-    if (date < today && schedule[date] && !sameRefs(schedule[date], liveRefs) && !pinned) {
+    if (date < today && schedule[date] && !sameRefs(schedule[date], liveRefs)) {
       if (liveRefs) nextSchedule[date] = liveRefs;
       else delete nextSchedule[date];
       corrected.push({ date, was: schedule[date], now: liveRefs ?? null });
     }
     if (have.has(date)) continue;
-    const closed = !liveRefs && live.closes;
-    const specs = liveRefs ? liveRefs.map(daily.resolvePrompt) : closed ? [] : legacyDraw(game, date);
-    // Not drawable: leave the day unrecorded rather than guess.
-    if (!specs) continue;
+    // The first build served something on unwritten days that cannot be told: leave the day unrecorded rather than guess.
+    if (!liveRefs && !live.closes) continue;
+    const specs = (liveRefs ?? []).map(daily.resolvePrompt);
     recorded.push({
       date,
       day: calendar.dayNumber(calendar.dateFromKey(date)),
-      source: liveRefs ? 'written' : closed ? 'closed' : 'random draw',
+      source: liveRefs ? 'written' : 'closed',
       refs: specs.map(refOf),
       prompts: specs.map(snapshot),
       recordedAt: now.toISOString(),
@@ -225,7 +199,7 @@ async function main() {
       return;
     }
     for (const d of result.recorded) console.log(`${dry ? 'would record' : 'recorded'} ${d.date} (day ${d.day}, ${d.source}): ${d.refs.join(' ')}`);
-    for (const c of result.corrected) console.log(`${dry ? 'would correct' : 'corrected'} ${c.date} in schedule.json: ${c.was.join(' ')} -> ${c.now ? c.now.join(' ') : 'removed, it ran as a random draw'}`);
+    for (const c of result.corrected) console.log(`${dry ? 'would correct' : 'corrected'} ${c.date} in schedule.json: ${c.was.join(' ')} -> ${c.now ? c.now.join(' ') : 'removed, it never went live'}`);
     if (!result.recorded.length && !result.corrected.length) console.log('archive is up to date');
   } finally {
     await game.close();

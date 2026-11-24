@@ -7,16 +7,16 @@ description: The content rules for PROBE prompts (rank surveys and estimates), a
 
 Since 4 November 2026 every prompt is made from an idea the user kept. PROBE Studio writes each yes up by itself (see `/ideas`), following `scripts/writeup-brief.md`, which carries the rules below: change both together. Do not write prompts straight into the data files unless the user asks for it. If they ask for more puzzles, refill the idea pile with `/ideas` instead.
 
-A date with nothing scheduled shows "Closed for maintenance" in the game: there is no random fallback any more, and every prompt from before the reset is retired.
+A date with nothing scheduled shows "Closed for maintenance" in the game: there is no random fallback, and every prompt from before 24 November 2026 has been deleted (the archive keeps the days players had).
 
 PROBE Studio (`npm run studio`) puts verified prompts onto the next open day by itself, three rank prompts and four estimates a day, and the user can rearrange them on its Week page. More prompts mean more days and better mixes. The Ready tab of the Ideas page shows what is on no day yet.
 
 ## Before writing
 
 - Start from what the user has already picked. `/ideas` holds the slush pile, and ideas they kept there come before anything you invent. Write fresh prompts only to fill the gap.
-- Read `src/data/retired.json`. Each entry is a prompt the user rejected and why. Do not repeat those problems. Skip entries whose reason is "reset 2026-11-04: starting fresh from the idea pile": those are not judgments.
+- Read `src/data/retired.json`. Each entry is a prompt the user rejected and why. Do not repeat those problems.
 - Write mostly for themes with the fewest unplayed prompts. Themes: geography, space, science, nature, body, history, culture, sports, everyday, records. Every day needs something fun (culture, sports, everyday), some science (space, science, nature, body) and some world (history, geography, records), plus at least one easy prompt.
-- Search the existing questions so you don't write near-duplicates.
+- Search the existing questions, and the played ones in `archive/days.jsonl`, so you don't write near-duplicates.
 - Ids are permanent. New ones continue from the highest id in each file; never reuse or renumber.
 
 ## Rank surveys (`src/data/surveys.ts`)

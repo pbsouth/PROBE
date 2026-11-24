@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fetchLive, formatSchedule, legacyDraw, playedRefs, readDays, SCHEDULE_FILE, syncArchive } from '../../scripts/archive.mjs';
+import { fetchLive, formatSchedule, playedRefs, readDays, SCHEDULE_FILE, syncArchive } from '../../scripts/archive.mjs';
 import { addLexiconNames, writePrompt } from '../../scripts/catalog.mjs';
 import { ROOT } from '../../scripts/game.mjs';
 import { addIdeas, readIdeas, stats as ideaStats, updateIdea } from '../../scripts/ideas.mjs';
@@ -132,6 +132,16 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     return { m, schedule, drafts, retired, days, today, byRef, seen, checks: latestChecks(), approvals, ideas, approved: approvedRefs(approvals, ideas) };
   }
 
+  /**
+   * The id a new prompt of this kind takes. Ids are never reused: the archive
+   * and players' saves name puzzles that have since been deleted from the catalog.
+   */
+  function nextId(ctx, kind) {
+    const letter = kind === 'rank' ? 'r' : 'e';
+    const used = [...ctx.byRef.keys(), ...ctx.seen, ...ctx.ideas.map((i) => i.ref).filter(Boolean)].filter((r) => r[0] === letter).map(idOf);
+    return Math.max(0, ...used) + 1;
+  }
+
   function summary(ctx, ref) {
     const spec = ctx.byRef.get(ref);
     if (!spec) return { ref, missing: true };
@@ -161,18 +171,16 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
   }
 
   /**
-   * What players are getting today: the live lineup, what the archive recorded,
-   * nothing when the live build closes unwritten days, or the old build's
-   * random draw. Refs are empty when it cannot be told.
+   * What players are getting today: the live lineup, or what the archive
+   * recorded when the site cannot be read. No refs means the game is closed
+   * today, or still on the first build, whose unwritten days cannot be told.
    */
   function liveToday(ctx, liveNow) {
     if (liveNow.dates[ctx.today]) return { refs: liveNow.dates[ctx.today], source: 'written' };
     const archived = ctx.days.find((d) => d.date === ctx.today);
-    if (archived) return { refs: archived.refs, source: archived.source };
-    if (liveNow.closes) return { refs: [], source: 'closed' };
-    if (!liveNow.ok) return { refs: [], source: 'unknown' };
-    const draw = legacyDraw(ctx.m, ctx.today);
-    return draw ? { refs: draw.map(refOf), source: 'random draw' } : { refs: [], source: 'unknown' };
+    // A day recorded from the first build names puzzles that no longer exist.
+    if (!liveNow.ok && archived?.refs.length && archived.refs.every((r) => ctx.byRef.has(r))) return { refs: archived.refs, source: 'written' };
+    return { refs: [], source: 'closed' };
   }
 
   /**
@@ -272,7 +280,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const free = available(ctx);
     const freeRanks = free.filter((c) => c.kind === 'rank').length;
     const openDays = ahead.filter((d) => d.status === 'empty').map((d) => d.date);
-    if (today.status === 'empty' && liveNow.closes) openDays.unshift(ctx.today);
+    if (today.status === 'empty' && liveNow.ok) openDays.unshift(ctx.today);
     const needRanks = Math.max(0, round.RANK_PROMPTS - freeRanks);
     const needEstimates = Math.max(0, round.ESTIMATE_PROMPTS - (free.length - freeRanks));
     return {
@@ -460,8 +468,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const ctx = await load();
     const spec = ctx.byRef.get(ref);
     if (!spec) throw new StudioError(`No prompt ${ref}.`, 404);
-    const list = spec.kind === 'rank' ? ctx.m.surveys.SURVEYS : ctx.m.estimates.ESTIMATES;
-    const id = Math.max(...list.map((p) => p.id)) + 1;
+    const id = nextId(ctx, spec.kind);
     const copy = JSON.parse(JSON.stringify({ ...(spec.kind === 'rank' ? spec.survey : spec.estimate), id }));
     writePrompt(spec.kind, copy, undefined, { create: true });
     const copyRef = `${spec.kind === 'rank' ? 'r' : 'e'}${id}`;
@@ -474,8 +481,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
   /**
    * Rewrite whole days at once, so a swap across two days lands together. Today
    * can change too; past days cannot. Only prompts being added to a day must be
-   * approved, unplayed and in rotation, so a day that already holds others (a
-   * random draw, say) can still be rearranged.
+   * approved, unplayed and in rotation, so a day that already holds others can
+   * still be rearranged.
    */
   async function saveDays(changes) {
     const ctx = await load();
@@ -527,8 +534,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
    * Fill every empty day the verified prompts can cover, soonest first. It runs
    * by itself each time a write-up lands (`auto`), and from the Week page's
    * Fill button. Days get a good mix; the day that opens next takes the best
-   * seven there are rather than stay closed. Today is filled only when the
-   * game is closed today, so nobody is partway through it.
+   * seven there are rather than stay closed. Today is filled only when no
+   * written puzzle is live today, so nobody is partway through one.
    */
   async function fill({ auto = false } = {}) {
     const ctx = await load();
@@ -537,7 +544,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const picked = [];
     const tomorrow = ctx.m.calendar.addDays(ctx.today, 1);
     const dates = Array.from({ length: HORIZON }, (_, i) => ctx.m.calendar.addDays(ctx.today, i + 1));
-    if (liveNow.ok && liveNow.closes && !liveToday(ctx, liveNow).refs.length) dates.unshift(ctx.today);
+    if (liveNow.ok && !liveToday(ctx, liveNow).refs.length) dates.unshift(ctx.today);
     for (const date of dates) {
       if (schedule[date] || ctx.drafts[date]) continue;
       const left = available(ctx, schedule);
@@ -590,8 +597,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
    */
   async function checkIdeaDraft(kind, draft) {
     const ctx = await load();
-    const list = kind === 'rank' ? ctx.m.surveys.SURVEYS : ctx.m.estimates.ESTIMATES;
-    const p = clean(kind, Math.max(0, ...list.map((x) => x.id)) + 1, draft);
+    const p = clean(kind, nextId(ctx, kind), draft);
     const result = check(ctx, kind, p);
     // clean() keeps the first five items, so count them before it does.
     if (kind === 'rank' && Object.keys(draft).length && (draft.items ?? []).length !== 5) result.problems.push(`A rank prompt needs exactly five items, not ${(draft.items ?? []).length}.`);
@@ -609,8 +615,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     if (!idea) throw new StudioError(`No idea ${ideaId}.`, 404);
     if (idea.status !== 'keep') throw new StudioError(`Idea ${ideaId} is ${idea.status}, not kept.`, 409);
     if (kind !== 'rank' && kind !== 'estimate') throw new StudioError(`Unknown kind ${kind}.`);
-    const list = kind === 'rank' ? ctx.m.surveys.SURVEYS : ctx.m.estimates.ESTIMATES;
-    const id = Math.max(0, ...list.map((x) => x.id)) + 1;
+    const id = nextId(ctx, kind);
     const p = clean(kind, id, draft);
     const { problems, missingNames } = check(ctx, kind, p);
     if (problems.length) {

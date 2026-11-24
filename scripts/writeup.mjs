@@ -23,6 +23,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readDays } from './archive.mjs';
 import { readIdeas, updateIdea } from './ideas.mjs';
 import { promptHash, RESEARCH_FLAGS, researchDir, runCheck, saveCheck } from './verify.mjs';
 
@@ -30,9 +31,6 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BRIEF_FILE = join(ROOT, 'scripts/writeup-brief.md');
 const TIMEOUT_MS = 10 * 60_000;
 const THEMES = ['geography', 'space', 'science', 'nature', 'body', 'history', 'culture', 'sports', 'everyday', 'records'];
-/** Retirements that are not the editor judging a prompt, so writers need not learn from them. */
-export { RESET_REASON } from './archive.mjs';
-import { RESET_REASON } from './archive.mjs';
 
 const str = { type: 'string' };
 const num = { type: 'number' };
@@ -85,7 +83,7 @@ export function ideaForBrief(idea) {
 }
 
 export function writeBrief({ idea, categories, existing, retired }) {
-  const reasons = Object.values(retired).filter((why) => why && why !== RESET_REASON && why !== 'rewritten');
+  const reasons = Object.values(retired).filter((why) => why && why !== 'rewritten');
   // Replacements as functions, so a $ in a question is never read as a pattern.
   return readFileSync(BRIEF_FILE, 'utf8')
     .replace('{{IDEA}}', () => ideaForBrief(idea))
@@ -144,7 +142,9 @@ export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, 
   let draft;
   try {
     const m = await game.load();
-    const existing = [...m.surveys.SURVEYS, ...m.estimates.ESTIMATES].map((p) => p.question);
+    // Questions in the catalog, and every one players have had (the archive outlives the catalog).
+    const played = readDays().flatMap((d) => [...d.prompts, ...(d.earlier ?? []).flatMap((e) => e.prompts)]);
+    const existing = [...new Set([...m.surveys.SURVEYS, ...m.estimates.ESTIMATES, ...played].map((p) => p.question))];
     const { categories } = await studio.checkIdeaDraft('rank', {});
     draft = await ask(writeBrief({ idea, categories, existing, retired: m.daily.RETIRED }));
   } catch (error) {

@@ -1,8 +1,7 @@
 /**
  * Which prompts the editor has said yes to. Only approved prompts are in the
  * pool the week is planned from, and live deploys refuse days holding any
- * other. A no keeps a prompt out of the pool without retiring it, so the
- * game's own random fallback (and so today's puzzle) never changes.
+ * other. A no keeps a prompt out of the pool without retiring it.
  *
  *   archive/approvals.json   { "r15": { "verdict": "yes", "at": "2026-11-03T..." }, ... }
  *

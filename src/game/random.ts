@@ -1,4 +1,4 @@
-/** Seeded randomness, so a round can be rebuilt (and tested) from its seed alone. */
+/** Seeded randomness: the same seed always gives the same sequence. */
 
 export type Random = () => number;
 
@@ -22,17 +22,6 @@ export function shuffle<T>(items: readonly T[], rand: Random): T[] {
     [out[i], out[j]] = [out[j] as T, out[i] as T];
   }
   return out;
-}
-
-/** `n` different items, in random order. */
-export function pickDistinct<T>(items: readonly T[], n: number, rand: Random): T[] {
-  if (n > items.length) throw new Error(`pickDistinct: wanted ${n} of only ${items.length}`);
-  return shuffle(items, rand).slice(0, n);
-}
-
-/** A fresh seed for a new round. */
-export function newSeed(): number {
-  return Math.floor(Math.random() * 2 ** 32) >>> 0;
 }
 
 /** An independent identity makes retries idempotent, even when two round seeds coincide. */

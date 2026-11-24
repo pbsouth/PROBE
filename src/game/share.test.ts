@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ESTIMATES } from '../data/estimates';
-import { SURVEYS } from '../data/surveys';
+import { ESTIMATES } from '../test/fixtures';
+import { SURVEYS } from '../test/fixtures';
 import { createGame } from './engine';
 import { estimateResult, rankResult, type PromptResult } from './round';
 import { cells, SHARE_ALLOWED, SHARE_URL, shareText } from './share';

@@ -4,7 +4,6 @@
  * kind decides a round on its own.
  */
 import { filledCount } from './engine';
-import { pickDistinct, mulberry32, shuffle } from './random';
 import type { Estimate, GameState, Survey } from './types';
 
 export const RANK_PROMPTS = 3;
@@ -56,14 +55,6 @@ export type PromptResult =
 
 export function secondsFor(kind: PromptKind): number {
   return kind === 'rank' ? RANK_SECONDS : ESTIMATE_SECONDS;
-}
-
-/** Exactly three different surveys and four different estimates, shuffled together. */
-export function buildRound(seed: number, surveys: readonly Survey[], estimates: readonly Estimate[]): PromptSpec[] {
-  const rand = mulberry32(seed);
-  const rank = pickDistinct(surveys, RANK_PROMPTS, rand).map((survey): PromptSpec => ({ kind: 'rank', survey }));
-  const est = pickDistinct(estimates, ESTIMATE_PROMPTS, rand).map((estimate): PromptSpec => ({ kind: 'estimate', estimate }));
-  return shuffle([...rank, ...est], rand);
 }
 
 /** 200 per locked slot. Strikes cost nothing here; they only end the prompt. */

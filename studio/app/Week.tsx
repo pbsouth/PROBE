@@ -196,7 +196,7 @@ export function Week({ overview, setOverview, openPrompt, version }: {
           <div className="row">
             {day.today && day.status !== 'today' && <StatusBadge status="today" />}
             <StatusBadge status={day.status} />
-            {day.source && day.source !== 'written' && <StatusBadge status={day.source} />}
+            {day.source && day.source !== 'written' && day.prompts.length === 0 && <StatusBadge status={day.source} />}
           </div>
           {day.problems.length > 0 && !day.locked && (
             <div className="problems">{day.problems.map((p) => <span key={p}>Mix: {p}</span>)}</div>

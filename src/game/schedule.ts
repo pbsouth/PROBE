@@ -89,12 +89,6 @@ export function dayNumber(now: Date, launch: LocalDate = LAUNCH): number {
   return Math.max(1, calendarDaysBetween(launch, localDate(now)) + 1);
 }
 
-/** Index into a lineup of `count` surveys for `now`, looping when the lineup runs out. */
-export function todaySlot(now: Date, count: number, launch: LocalDate = LAUNCH): number {
-  if (count < 1) throw new Error('todaySlot: the lineup is empty');
-  return (dayNumber(now, launch) - 1) % count;
-}
-
 /** Milliseconds from `now` until the next midnight in New York. */
 export function msUntilMidnight(now: Date): number {
   const { year, month, day } = localDate(now);

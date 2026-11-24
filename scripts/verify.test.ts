@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ESTIMATES } from '../src/data/estimates';
+import { ESTIMATES } from '../src/test/fixtures';
 import { checkState, latestChecks, promptHash, unverified, type CheckReport } from './verify.mjs';
 
 const e1 = ESTIMATES[0]!;

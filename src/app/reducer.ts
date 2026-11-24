@@ -21,12 +21,9 @@
  * opens on its results, a live prompt carries on with its clock (which kept
  * running), and a round between prompts opens again and resumes where it was.
  */
-import { ESTIMATES } from '../data/estimates';
 import { LEXICON } from '../data/lexicon';
-import { SURVEYS } from '../data/surveys';
 import { abandon, createGame, guessAnywhere, isFinished } from '../game/engine';
 import {
-  buildRound,
   estimateResult,
   rankResult,
   readEstimate,
@@ -104,8 +101,8 @@ export interface InitInput {
   readonly roundId?: string;
   /** Skip the popup, the arrival and the Begin key, and go straight to the first prompt. */
   readonly skipArrival?: boolean;
-  /** The day's lineup. Without one, the round is drawn from the seed. */
-  readonly prompts?: readonly PromptSpec[];
+  /** The day's lineup. */
+  readonly prompts: readonly PromptSpec[];
   /** Today's saved progress, to resume. Anything that does not fit the lineup is ignored. */
   readonly saved?: { readonly results: readonly unknown[]; readonly live: SavedLive | null } | null;
   /** The time a saved live prompt is judged against (epoch ms). */
@@ -137,7 +134,7 @@ export function initialState({ day, seed, roundId = newRoundId(), skipArrival = 
     day,
     seed,
     roundId,
-    prompts: prompts ?? buildRound(seed, SURVEYS, ESTIMATES),
+    prompts,
     index: 0,
     results: [],
     phase: 'arrival',

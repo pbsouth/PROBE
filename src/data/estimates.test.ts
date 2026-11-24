@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { findViolations } from '../../scripts/check-emoji.mjs';
-import { ESTIMATE_PROMPTS, niceNumber, scaleProblems, sliderPosition, sliderValue, SLIDER_STEPS } from '../game/round';
+import { niceNumber, scaleProblems, sliderValue, SLIDER_STEPS } from '../game/round';
 import { ESTIMATES } from './estimates';
 
 describe('estimate content', () => {
-  it('has enough questions for rounds to vary', () => {
-    expect(ESTIMATES.length).toBeGreaterThanOrEqual(12);
-    expect(ESTIMATES.length).toBeGreaterThanOrEqual(ESTIMATE_PROMPTS * 3);
-  });
-
   it('has unique ids', () => {
     expect(new Set(ESTIMATES.map((e) => e.id)).size).toBe(ESTIMATES.length);
   });
@@ -44,18 +39,5 @@ describe('estimate content', () => {
   it('counts things that only come whole in whole numbers', () => {
     const whole = /^(hearts|keys|bones|countries|elements|years|seconds|tonnes|Earths|Earth days|Earth years|teeth|legs|states|symphonies|time zones)$/;
     for (const e of ESTIMATES.filter((x) => whole.test(x.unit))) expect([e.id, e.decimals]).toEqual([e.id, 0]);
-  });
-
-  it('puts answers at varied spots along their sliders', () => {
-    // Each side of the middle, split into its outer and inner part, so no
-    // one spot becomes where the answer usually is.
-    const zones = [0, 0, 0, 0];
-    for (const e of ESTIMATES) {
-      const t = sliderPosition(e.answer, e.min, e.max) as number;
-      zones[t < 0.3 ? 0 : t < 0.5 ? 1 : t < 0.7 ? 2 : 3]! += 1;
-    }
-    for (const n of zones) expect(n).toBeGreaterThanOrEqual(ESTIMATES.length * 0.15);
-    expect(zones[0]! + zones[1]!).toBeGreaterThanOrEqual(ESTIMATES.length * 0.35);
-    expect(zones[2]! + zones[3]!).toBeGreaterThanOrEqual(ESTIMATES.length * 0.35);
   });
 });

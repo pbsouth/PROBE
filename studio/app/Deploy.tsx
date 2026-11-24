@@ -22,7 +22,7 @@ export function Deploy({ overview, reload, publishAsk = 0 }: {
   const todayChanged = todayDay?.status === 'changed';
   const unchecked = ahead.flatMap((d) => d.prompts.filter((p) => p.check && p.check !== 'pass').map((p) => ({ ...p, date: d.date })));
 
-  // The site still runs a build from before the reset, which draws a random old puzzle on unwritten days.
+  // The site still runs the first build, which draws a random old puzzle on unwritten days.
   const firstNewBuild = overview.live.ok && !overview.live.closes;
 
   useEffect(() => { logRef.current?.scrollTo(0, logRef.current.scrollHeight); }, [job?.lines.length]);
@@ -35,7 +35,7 @@ export function Deploy({ overview, reload, publishAsk = 0 }: {
         todayChanged ? "Today's puzzle changes for everyone. Anyone partway through it will start the new one." : todayDay?.status === 'empty' ? 'Today stays closed: nothing is filled for it.' : "Today's puzzle stays as players have it.",
         changed.length ? `Goes live: ${changed.join(', ')}.` : todayChanged ? '' : 'No day has changed since the last publish.',
         empty.length ? `Closed for maintenance (not filled): ${empty.join(', ')}.` : '',
-        firstNewBuild ? 'This is the first publish since the reset. Until now a day with nothing written showed a random old puzzle; from now on it shows Closed for maintenance.' : '',
+        firstNewBuild ? 'This is the first publish since the old puzzles were deleted. Until now a day with nothing written showed a random old puzzle; from now on it shows Closed for maintenance, starting today.' : '',
         'Checks run first. If any fails, nothing is published.',
       ].filter(Boolean).join('\n\n');
       if (!(await ask({ title: 'Publish to probedaily.com?', body, confirm: 'Publish' }))) return;

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { LEXICON } from '../data/lexicon';
-import { SURVEYS } from '../data/surveys';
+import { SURVEYS } from '../test/fixtures';
 import {
   allowance,
   canonicalGuess,

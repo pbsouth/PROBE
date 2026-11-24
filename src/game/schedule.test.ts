@@ -3,7 +3,7 @@
  * fall on known dates: clocks go back on 2026-11-01 and forward on 2027-03-14.
  */
 import { describe, expect, it } from 'vitest';
-import { dateFromKey, dateKey, dayNumber, formatCountdown, isDateKey, LAUNCH, localDate, msUntilMidnight, todaySlot, type LocalDate } from './schedule';
+import { dateFromKey, dateKey, dayNumber, formatCountdown, isDateKey, LAUNCH, localDate, msUntilMidnight, type LocalDate } from './schedule';
 
 const at = (y: number, m: number, d: number, h = 0, min = 0, s = 0, ms = 0) => new Date(y, m - 1, d, h, min, s, ms);
 const HOUR = 3_600_000;
@@ -39,16 +39,6 @@ describe('dayNumber', () => {
     const d = dayNumber(before, L);
     expect(dayNumber(during, L)).toBe(d + 1);
     expect(dayNumber(after, L)).toBe(d + 2);
-  });
-});
-
-describe('todaySlot', () => {
-  it('walks the lineup and loops', () => {
-    expect([19, 20, 21, 22].map((d) => todaySlot(at(2026, 10, d, 10), 3, L))).toEqual([0, 1, 2, 0]);
-  });
-
-  it('refuses an empty lineup', () => {
-    expect(() => todaySlot(at(2026, 10, 19), 0, L)).toThrow(/empty/);
   });
 });
 

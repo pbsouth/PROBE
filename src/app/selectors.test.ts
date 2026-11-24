@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ESTIMATES } from '../data/estimates';
-import { SURVEYS } from '../data/surveys';
+import { ESTIMATES } from '../test/fixtures';
+import { SURVEYS } from '../test/fixtures';
 import { ESTIMATE_CHEER_FROM, estimateScore, sliderPosition, type PromptSpec } from '../game/round';
 import type { Estimate, Survey } from '../game/types';
 import { initialState, reducer, type Action, type AppState } from './reducer';
