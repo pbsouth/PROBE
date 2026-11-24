@@ -1,6 +1,6 @@
 ---
 name: ideas
-description: Run the PROBE idea pile, the rough puzzle ideas the user says yes or no to in PROBE Studio. Refill it with new batches and read what the user kept or passed on. Every yes is written up as a prompt by the Studio itself, with no button to press. Use when the user asks for more ideas or says they went through the pile.
+description: Run the PROBE idea pile, the rough puzzle ideas the user says yes or no to in PROBE Studio. Refill it with new batches and read what the user kept or passed on. A yes waits in the Studio's queue until the user picks it to be written up; nothing is written by itself. Use when the user asks for more ideas or says they went through the pile.
 ---
 
 # The idea pile
@@ -46,9 +46,9 @@ Answers in the pile are unverified sketches. Nothing reaches players without bei
    ```
 6. Tell the user how many landed, by lens. They appear on the Studio's Ideas page straight away.
 
-## Write up (the Studio does it)
+## Write up (the user picks, the Studio does it)
 
-Prompts are made only from kept ideas, and since 19 November 2026 nobody presses Write up. The Studio's server keeps a queue (`studio/server/writer.mjs`): every yes on the Ideas page waits eight seconds (so an undo costs nothing) and is then written up, three at a time, for as long as the Studio is open. Kept ideas that were never written are queued again when it opens.
+Prompts are made only from kept ideas. Since 24 November 2026 nothing is written by itself, because each write-up costs Claude usage: a yes sits in the Queue on the Ideas page until the user ticks it and presses Write up selected. The Studio's server (`studio/server/writer.mjs`) then writes the picked ideas up, three at a time, and the page shows them under In progress, Complete or Failed.
 
 Each write-up is `writeUp` in `scripts/writeup.mjs`: Claude researches the idea on the web following `scripts/writeup-brief.md` (the `/add-prompts` content rules), the Studio's own checks catch anything mechanical (one fix-up round), `createFromIdea` in `studio/server/studio.mjs` saves the prompt and marks the idea `promoted`, and the fact check (`runCheck`) runs on it. The writer sees only the idea's question, kind, theme and difficulty: it finds the answer itself, since the pile's draft answers are unchecked sketches.
 
@@ -56,10 +56,11 @@ What happens next, with no step for the user:
 
 - A prompt that passes its fact check goes onto the next open day (`fill({ auto: true })`). Days get a good mix; the day that opens next takes the best seven there are rather than stay closed.
 - A prompt that fails its fact check stays in Ready, off every day, under "Needs a look" on the Ideas page.
-- An idea that cannot be written stays kept, with why in its `failed` field, under "Could not be written" (Try again or Drop).
+- An idea that cannot be written stays kept, with why in its `failed` field, under "Failed" (Try again or Drop).
+- Every Claude run is logged in `archive/usage.jsonl` with its tokens, web searches and API-price cost; the Ideas page lists them. Sonnet writes and Fable checks (`scripts/usage.mjs`).
 
-The Ideas page also has **Pick a day for me**: the Studio says yes to enough ideas for one more day (about 11, on the themes Ready is short of) and marks them `picked`. **Pause** stops new write-ups from starting; the choice is kept in `studio/settings.local`.
+The Ideas page also has **Pick a day for me**: the Studio says yes to enough ideas for one more day (about 11, on the themes Ready is short of) and marks them `picked`. Picked ideas only join the queue.
 
-When the user asks you to write up keeps in chat, tell them the Studio does it as soon as it is open and not paused. Run `node scripts/writeup.mjs <id>...` yourself only if they ask you to, and never while the Studio is open: it would write the same ideas twice.
+When the user asks you to write up keeps in chat, tell them to tick the ideas in the Queue on the Ideas page and press Write up selected. Run `node scripts/writeup.mjs <id>...` yourself only if they ask you to, and never while the Studio is open: it would write the same ideas twice.
 
 Every prompt from before 24 November 2026 was deleted, so the catalog holds only prompts written up from kept ideas. `archive/days.jsonl` still lists the questions players have had: do not suggest those again.

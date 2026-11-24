@@ -1,11 +1,11 @@
 ---
 name: add-prompts
-description: The content rules for PROBE prompts (rank surveys and estimates), and how to hand-fix one. Prompts are made only from ideas the user said yes to, which PROBE Studio writes up by itself; use this when fixing a prompt by hand or changing the write-up brief.
+description: The content rules for PROBE prompts (rank surveys and estimates), and how to hand-fix one. Prompts are made only from ideas the user said yes to, which PROBE Studio writes up when the user picks them; use this when fixing a prompt by hand or changing the write-up brief.
 ---
 
 # Prompt content rules
 
-Since 4 November 2026 every prompt is made from an idea the user kept. PROBE Studio writes each yes up by itself (see `/ideas`), following `scripts/writeup-brief.md`, which carries the rules below: change both together. Do not write prompts straight into the data files unless the user asks for it. If they ask for more puzzles, refill the idea pile with `/ideas` instead.
+Since 4 November 2026 every prompt is made from an idea the user kept. PROBE Studio writes up the yeses the user picks from its queue (see `/ideas`), following `scripts/writeup-brief.md`, which carries the rules below: change both together. Do not write prompts straight into the data files unless the user asks for it. If they ask for more puzzles, refill the idea pile with `/ideas` instead.
 
 A date with nothing scheduled shows "Closed for maintenance" in the game: there is no random fallback, and every prompt from before 24 November 2026 has been deleted (the archive keeps the days players had).
 

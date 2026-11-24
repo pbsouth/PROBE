@@ -67,6 +67,59 @@ describe('the Studio API', () => {
   });
 });
 
+describe('the write-up queue over the API', () => {
+  let server: Server;
+  let port = 0;
+  const ran: string[] = [];
+  const dropped: string[] = [];
+  const enqueued: string[] = [];
+  const fake = {
+    addIdea: (q: string) => ({ id: 'mine', q, status: 'keep' }),
+    decide: (id: string, fields: { status: string }) => ({ id, status: fields.status }),
+    ideas: () => [],
+    pickIdeas: async () => [{ id: 'p1' }, { id: 'p2' }],
+  };
+  const writer = {
+    enqueue: (id: string) => enqueued.push(id), drop: (id: string) => dropped.push(id), runNow: (id: string) => ran.push(id),
+    setPaused() {}, pending: () => [], state: () => ({ paused: true, active: [], waiting: ran }),
+  };
+
+  beforeAll(async () => {
+    server = createServer(createHandler({ studio: fake, jobs: { start: () => ({}), get: () => null, latest: () => null }, token: 'secret', port: () => port, writer }));
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    port = (server.address() as { port: number }).port;
+  });
+  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+
+  const send = (method: string, path: string, body?: unknown) => fetch(`http://127.0.0.1:${port}${path}`, {
+    method, headers: { 'x-studio-token': 'secret', 'content-type': 'application/json' }, ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+
+  it('starts nothing on a yes, an idea of the editor\'s own, or a picked day', async () => {
+    expect((await send('PATCH', '/api/ideas/a', { status: 'keep' })).status).toBe(200);
+    expect((await send('POST', '/api/ideas', { q: 'How tall is it?' })).status).toBe(200);
+    expect((await send('POST', '/api/ideas/pick')).status).toBe(200);
+    expect(enqueued).toEqual([]);
+    expect(ran).toEqual([]);
+  });
+
+  it('writes up only the ideas the editor picks, in that order', async () => {
+    const res = await send('POST', '/api/writer/run', { ids: ['b', 'a'] });
+    expect(res.status).toBe(200);
+    expect(ran).toEqual(['b', 'a']);
+  });
+
+  it('takes a picked idea back out of line, and a no out of the queue', async () => {
+    await send('POST', '/api/writer/cancel', { ids: ['a'] });
+    await send('PATCH', '/api/ideas/b', { status: 'nope' });
+    expect(dropped).toEqual(['a', 'b']);
+  });
+
+  it('has no way to switch automatic write-ups on', async () => {
+    expect((await send('POST', '/api/writer', { paused: false })).status).toBe(404);
+  });
+});
+
 describe('Studio edits', () => {
   it('refuses to change a day that has passed, but lets today through', async () => {
     await expect(studio.saveDays({ '2026-10-25': [] })).rejects.toThrow(/has passed/);

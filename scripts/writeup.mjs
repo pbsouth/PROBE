@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readDays } from './archive.mjs';
 import { readIdeas, updateIdea } from './ideas.mjs';
+import { isSignInError, MODELS, recordUsage, usageOf } from './usage.mjs';
 import { promptHash, RESEARCH_FLAGS, researchDir, runCheck, saveCheck } from './verify.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -93,10 +94,11 @@ export function writeBrief({ idea, categories, existing, retired }) {
 }
 
 /** One structured answer from Claude Code, with web research only. */
-export function askClaude(prompt, schema = SCHEMA, label = 'write-up') {
+export function askClaude(prompt, schema = SCHEMA, label = 'write-up', { model = MODELS.write, onUsage = () => {} } = {}) {
   return new Promise((resolve, reject) => {
     const args = [
       '-p', prompt,
+      '--model', model,
       '--output-format', 'json',
       '--json-schema', JSON.stringify(schema),
       ...RESEARCH_FLAGS,
@@ -110,8 +112,15 @@ export function askClaude(prompt, schema = SCHEMA, label = 'write-up') {
     child.on('error', (e) => { clearTimeout(timer); reject(new Error(`could not run claude: ${e.message}`)); });
     child.on('close', (code) => {
       clearTimeout(timer);
+      let reply;
       try {
-        const reply = JSON.parse(out);
+        reply = JSON.parse(out);
+        // A run that used nothing (signed out, say) is not worth a line.
+        if (reply.total_cost_usd || reply.usage?.output_tokens) onUsage(usageOf(reply));
+      } catch { /* no reply to read */ }
+      // Claude's own error (signed out, over a limit) reads better than a parse failure.
+      if (reply?.is_error) return reject(new Error(`${label}: ${String(reply.result).trim().slice(0, 300)}`));
+      try {
         resolve(reply.structured_output ?? JSON.parse(String(reply.result).replace(/^[^{]*/, '').replace(/[^}]*$/, '')));
       } catch {
         reject(new Error(`${label}: claude exited ${code} without an answer. ${(err || out).trim().slice(-300)}`));
@@ -129,14 +138,22 @@ Problems:
 ${problems.map((p) => `- ${p}`).join('\n')}`;
 
 /** Run one idea from kept to Ready (or back to kept with a reason). Returns true on success. */
-export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, check = runCheck, record = saveCheck, recordFailure = updateIdea }) {
+export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, check = runCheck, record = saveCheck, recordFailure = updateIdea, recordRun = recordUsage, onUsage = () => {} }) {
   const tag = `[${idea.id}]`;
   const fail = (reason) => {
     // One line, so the Studio reads all of it.
     const why = String(reason).replace(/\s+/g, ' ').trim();
     log(`${tag} FAILED ${why}`);
+    // Signed out is not the idea's fault: it stays a yes and is tried again.
+    if (isSignInError(why)) return false;
     try { recordFailure(idea.id, { failed: why }); } catch { /* the idea went away; nothing to record */ }
     return false;
+  };
+  // Every Claude run is logged with what it used, and reported to whoever is watching.
+  const used = (step, ref) => (usage) => {
+    const row = { at: new Date().toISOString(), idea: idea.id, q: idea.q, ...(ref && { ref }), step, ...usage };
+    try { recordRun(row); } catch { /* the log is a nicety */ }
+    onUsage(row);
   };
   log(`${tag} WRITING ${idea.q}`);
   let draft;
@@ -146,7 +163,7 @@ export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, 
     const played = readDays().flatMap((d) => [...d.prompts, ...(d.earlier ?? []).flatMap((e) => e.prompts)]);
     const existing = [...new Set([...m.surveys.SURVEYS, ...m.estimates.ESTIMATES, ...played].map((p) => p.question))];
     const { categories } = await studio.checkIdeaDraft('rank', {});
-    draft = await ask(writeBrief({ idea, categories, existing, retired: m.daily.RETIRED }));
+    draft = await ask(writeBrief({ idea, categories, existing, retired: m.daily.RETIRED }), SCHEMA, 'write-up', { onUsage: used('write') });
   } catch (error) {
     return fail(error.message);
   }
@@ -166,7 +183,7 @@ export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, 
     if (attempt === 1) return fail(result.problems.join(' '));
     log(`${tag} FIXING ${result.problems.join(' ')}`);
     try {
-      draft = await ask(fixBrief(draft, result.problems), SCHEMA, 'fix-up');
+      draft = await ask(fixBrief(draft, result.problems), SCHEMA, 'fix-up', { onUsage: used('fix') });
     } catch (error) {
       return fail(error.message);
     }
@@ -180,7 +197,7 @@ export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, 
     const kind = ref.startsWith('r') ? 'rank' : 'estimate';
     const prompt = (kind === 'rank' ? m.surveys.SURVEYS : m.estimates.ESTIMATES).find((p) => p.id === Number(ref.slice(1)));
     const mechanical = kind === 'estimate' ? m.round.scaleProblems(prompt) : [];
-    const report = await check({ ref, kind, prompt, mechanical });
+    const report = await check({ ref, kind, prompt, mechanical, onUsage: used('check', ref) });
     record({ ref, hash: promptHash(prompt), at: new Date().toISOString(), question: prompt.question, ...report, sources: [...new Set([...(report.sources ?? []), ...(draft.sources ?? [])])] });
     log(`${tag} READY ${ref} ${report.verdict.toUpperCase()} ${String(report.summary).replace(/\s+/g, ' ')}`);
     return report.verdict === 'pass' ? true : 'unverified';

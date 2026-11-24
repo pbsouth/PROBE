@@ -36,7 +36,7 @@ export function App() {
         const next = await api<WriterState>('GET', '/api/writer');
         if (stopped) return;
         setWriter(next);
-        busy = next.active.length > 0 || (next.waiting.length > 0 && !next.paused);
+        busy = next.active.length > 0 || next.waiting.length > 0;
       } catch {
         // the next tick tries again
       }
@@ -84,7 +84,7 @@ export function App() {
   const open = ahead.filter((d) => d.status === 'live' || d.status === 'changed').length;
   const sum = (status: string) => (overview ? Object.values(overview.ideas[status] ?? {}).reduce((a, b) => a + b, 0) : 0);
   const inbox = sum('new');
-  const writing = writer ? writer.active.length + (writer.paused ? 0 : writer.waiting.length) : 0;
+  const writing = writer ? writer.active.length + writer.waiting.length : 0;
   const counts: Record<Section, string> = {
     review: overview ? (writing ? `${writing} writing` : `${inbox} left`) : '',
     week: overview ? `${open}/${ahead.length}` : '',
@@ -116,7 +116,6 @@ export function App() {
               {pending > 0 && <span>{toPublish.map((d) => (d.today ? 'Today' : shortDate(d.date))).join(', ')}: filled here, not on the site yet.</span>}
               <span>{lastLive ? `Live through ${shortDate(lastLive.date)}.` : 'No day ahead is on the site yet.'} {live} of {ahead.length} days ahead are live. Days without 7 prompts are closed.</span>
               {writing > 0 && <span>{writing} idea{writing === 1 ? ' is' : 's are'} being written up.</span>}
-              {writer?.paused && writer.waiting.length > 0 && <span style={{ color: 'var(--warn)' }}>Write-ups are paused: {writer.waiting.length} waiting.</span>}
               {!overview.live.ok && <span style={{ color: 'var(--bad)' }}>Live site unreadable.</span>}
             </>
           ) : <span>Loading</span>}

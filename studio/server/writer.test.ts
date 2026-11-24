@@ -108,3 +108,47 @@ describe('the write-up queue', () => {
     expect(started).toEqual(['b']);
   });
 });
+
+describe('what the write-ups use', () => {
+  const pile: Idea[] = ['a', 'b', 'c'].map((id, n) => ({ id, q: `Question ${id}`, kind: 'estimate', status: 'keep', decidedAt: n }));
+  const base = { studio: {}, game: {}, lock: (task: () => unknown) => Promise.resolve().then(task), grace: 0, ideas: () => pile, usage: () => 'totals' };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('adds up each run of a write-up and reports the totals', async () => {
+    const writer = createWriter({
+      ...base, parallel: 1,
+      run: async ({ idea, log, onUsage }: { idea: Idea; log: (line: string) => void; onUsage: (row: object) => void }) => {
+        onUsage({ costUsd: 0.21, inputTokens: 9000, outputTokens: 500 });
+        onUsage({ costUsd: 0.4, inputTokens: 20_000, outputTokens: 800 });
+        log(`[${idea.id}] READY e9 PASS checked`);
+        return true;
+      },
+    });
+    writer.enqueue('a');
+    await settle();
+    expect(writer.state().recent[0]).toMatchObject({ id: 'a', outcome: 'ready', costUsd: 0.61, tokens: 30_300 });
+    expect(writer.state().usage).toBe('totals');
+  });
+
+  it('pauses itself when Claude is signed out, and leaves the ideas as yeses', async () => {
+    const failures: string[] = [];
+    const pauses: boolean[] = [];
+    const started: string[] = [];
+    const writer = createWriter({
+      ...base, parallel: 1,
+      recordFailure: (id: string) => failures.push(id),
+      onPause: (value: boolean) => pauses.push(value),
+      run: async ({ idea }: { idea: Idea }) => { started.push(idea.id); throw new Error('write-up: Failed to authenticate: this login reached its time limit'); },
+    });
+    writer.resumeKept();
+    await settle();
+    await settle();
+    // One try was enough to know: the other two never start.
+    expect(started).toEqual(['a']);
+    expect(failures).toEqual([]);
+    expect(pauses).toEqual([true]);
+    expect(writer.state()).toMatchObject({ paused: true, notice: expect.stringMatching(/signed out/) });
+    writer.setPaused(false);
+    expect(writer.state().notice).toBeNull();
+  });
+});

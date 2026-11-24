@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type WriterState, type WriteStep } from './api';
+import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type UsageRow, type WriterState, type WriteStep } from './api';
 import { CheckBadge, KindBadge, useToast } from './ui';
 
 /**
@@ -65,7 +65,7 @@ export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, 
       <div className="page-head">
         <div>
           <h1>Ideas</h1>
-          <p>Say yes or no. Every yes is researched, written, fact-checked and put on the next open day by itself. Then press Publish.</p>
+          <p>Say yes or no. A yes waits in the queue until you pick it to be written up and fact-checked. Verified puzzles go on the next open day; then press Publish.</p>
         </div>
         <div className="tabs" role="tablist" aria-label="View">
           <button type="button" role="tab" className="tab" aria-selected={tab === 'ideas'} onClick={() => setTab('ideas')}>Ideas<span className="count">{ideas ? inbox : ''}</span></button>
@@ -121,7 +121,7 @@ function NextDay({ overview, ideas, writer, onPicked }: { overview: Overview; id
       const ranks = picked.filter((i) => i.kind === 'rank').length;
       toast({
         text: picked.length
-          ? `Said yes to ${plural(picked.length, 'idea')} for you: ${ranks} rank, ${picked.length - ranks} estimate.${writer?.paused ? ' Write-ups are paused, so they wait until you resume.' : ' They are being written now.'}`
+          ? `Said yes to ${plural(picked.length, 'idea')} for you: ${ranks} rank, ${picked.length - ranks} estimate. They are in the queue: pick the ones to write up.`
           : 'The next day is already covered by what is in Ready and being written.',
       });
       onPicked();
@@ -142,8 +142,8 @@ function NextDay({ overview, ideas, writer, onPicked }: { overview: Overview; id
       {!next ? <span className="muted">Every day in the week ahead has its 7 prompts. More yeses go to the days after.</span>
         : needs ? <span>It needs {needs}. Ready has {next.ranks} of 3 rank and {next.estimates} of 4 estimates verified.</span>
           : next.gaps.length ? <span>Ready has enough prompts for it, but not a good mix yet. It needs {next.gaps.join(', ')}.</span>
-            : <span>Ready has enough for it. It fills when the next write-up lands, or use Fill on the Week page.</span>}
-      {next && coming.total > 0 && <span className="muted">{plural(coming.total, 'idea')} on the way ({coming.rank} rank, {coming.estimate} estimate). About 7 in 10 make it.</span>}
+            : <span>Ready has enough for it. It fills when the next write-up is verified, or use Fill on the Week page.</span>}
+      {next && coming.total > 0 && <span className="muted">{plural(coming.total, 'yes', 'yeses')} in the queue or being written ({coming.rank} rank, {coming.estimate} estimate). About 7 in 10 make it.</span>}
       <div className="row">
         <button type="button" className="btn" onClick={pick} disabled={busy || !next} title="The Studio says yes to enough ideas for one more day, on the themes Ready is short of">
           {busy ? 'Picking' : 'Pick a day for me'}
@@ -263,7 +263,15 @@ const STEP_LABEL: Record<WriteStep, [string, string]> = {
   FAILED: ['bad', 'Failed'],
 };
 
-/** What became of each yes: being written, waiting, not written (with why), and written but failing its check. */
+const modelName = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+const tokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : String(n));
+const RUN_STEP: Record<UsageRow['step'], string> = { write: 'Write', fix: 'Fix', check: 'Fact check' };
+
+/**
+ * What became of each yes. Queue: waiting for the editor to pick it. In
+ * progress: being researched, written and fact-checked. Complete: written.
+ * Failed: could not be written, with why. Nothing starts until it is picked.
+ */
 function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt }: {
   ideas: Idea[];
   ready: Summary[];
@@ -275,14 +283,18 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
 }) {
   const toast = useToast();
   const [draft, setDraft] = useState('');
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const active = writer?.active ?? [];
-  const activeIds = new Set(active.map((a) => a.id));
-  const kept = ideas.filter((i) => i.status === 'keep' && !activeIds.has(i.id));
-  const waiting = kept.filter((i) => !i.failed).sort((a, b) => (a.decidedAt ?? 0) - (b.decidedAt ?? 0));
-  const failed = kept.filter((i) => i.failed);
+  const busyIds = new Set([...active.map((a) => a.id), ...(writer?.waiting ?? [])]);
+  const kept = ideas.filter((i) => i.status === 'keep');
+  // Picked and waiting for one of the slots, in the order they will start.
+  const next = (writer?.waiting ?? []).map((id) => kept.find((i) => i.id === id)).filter((i): i is Idea => !!i);
+  const queue = kept.filter((i) => !i.failed && !busyIds.has(i.id)).sort((a, b) => (a.decidedAt ?? 0) - (b.decidedAt ?? 0));
+  const failed = kept.filter((i) => i.failed && !busyIds.has(i.id));
   const unverified = ready.filter((p) => p.check !== 'pass');
-  const landed = (writer?.recent ?? []).filter((r) => r.outcome !== 'failed').slice(0, 6);
-  const paused = writer?.paused ?? false;
+  const landed = (writer?.recent ?? []).filter((r) => r.outcome !== 'failed').slice(0, 8);
+  const chosen = queue.filter((i) => selected.has(i.id));
+  const allChosen = queue.length > 0 && chosen.length === queue.length;
 
   const call = async (path: string, body: unknown) => {
     try {
@@ -294,13 +306,24 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
     }
   };
 
+  const toggle = (id: string) => setSelected((was) => {
+    const now = new Set(was);
+    if (!now.delete(id)) now.add(id);
+    return now;
+  });
+
+  const writeChosen = async () => {
+    const ids = chosen.map((i) => i.id);
+    setSelected(new Set());
+    await call('/api/writer/run', { ids });
+  };
+
   const addIdea = async () => {
     if (!draft.trim()) return;
     try {
       await api<Idea>('POST', '/api/ideas', { q: draft });
       setDraft('');
-      toast({ text: paused ? 'Added. Write-ups are paused, so it waits until you resume.' : 'Added. It is being written up.' });
-      refreshWriter();
+      toast({ text: 'Added to the queue.' });
       reload();
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'bad' });
@@ -309,46 +332,100 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
 
   return (
     <>
-      <section className="panel side-panel" aria-label="Being written">
+      <section className="panel side-panel" aria-label="Queue">
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <strong>Being written <span className="muted" style={{ fontWeight: 500 }}>{active.length + waiting.length || ''}</span></strong>
-          <button type="button" className="btn small ghost" onClick={() => call('/api/writer', { paused: !paused })} title={paused ? 'Start writing up every yes again' : 'Stop starting new write-ups. Ones already running finish.'}>
-            {paused ? 'Resume' : 'Pause'}
+          <strong>Queue <span className="muted" style={{ fontWeight: 500 }}>{queue.length || ''}</span></strong>
+          <button type="button" className="btn small" disabled={!chosen.length} onClick={writeChosen}>
+            {chosen.length ? `Write up ${chosen.length} selected` : 'Write up selected'}
           </button>
         </div>
-        {paused && <div className="notice">Paused: nothing new starts by itself.{waiting.length > 0 && ` ${plural(waiting.length, 'yes', 'yeses')} waiting.`} Resume, or start one by hand.</div>}
-        {!active.length && !waiting.length && <span className="muted">Nothing in progress. Each yes takes a few minutes: web research, then a fact check.</span>}
-        {active.map((a) => (
-          <div key={a.id} className="mini-row">
-            <span className={`badge ${STEP_LABEL[a.step][0]}`} title={a.text}>{STEP_LABEL[a.step][1]}</span>
-            <span className="mini-q">{a.q}</span>
-          </div>
-        ))}
-        {waiting.slice(0, 6).map((i) => (
-          <div key={i.id} className="mini-row">
-            <span className="badge">{paused ? 'Paused' : 'Waiting'}</span>
-            <span className="mini-q">{i.q}</span>
-            {paused && <button type="button" className="btn small ghost" onClick={() => call('/api/writer/run', { id: i.id })}>Write now</button>}
-            <button type="button" className="card-x" aria-label={`Say no to ${i.q}`} title="Say no after all" onClick={() => save(i.id, 'nope')}>×</button>
-          </div>
-        ))}
-        {waiting.length > 6 && <span className="muted" style={{ fontSize: 12.5 }}>and {waiting.length - 6} more waiting{paused ? '' : ` their turn, ${writer?.parallel ?? 3} at a time`}.</span>}
+        {writer?.notice && <div className="notice bad">{writer.notice}</div>}
+        {!queue.length && <span className="muted">No yeses waiting. Each yes lands here, and nothing is written until you pick it.</span>}
+        {queue.length > 0 && (
+          <>
+            <label className="mini-row pick-row">
+              <input type="checkbox" checked={allChosen} onChange={() => setSelected(allChosen ? new Set() : new Set(queue.map((i) => i.id)))} />
+              <span className="muted">Select all {queue.length}</span>
+            </label>
+            <div className="queue-list">
+              {queue.map((i) => (
+                <div key={i.id} className="mini-row">
+                  <label className="mini-row pick-row" style={{ flex: 1 }}>
+                    <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} />
+                    <span className={`badge ${i.kind}`}>{i.kind === 'rank' ? 'Rank' : i.kind === 'estimate' ? 'Estimate' : 'Yours'}</span>
+                    <span className="mini-q" title={i.q}>{i.q}</span>
+                  </label>
+                  <button type="button" className="card-x" aria-label={`Say no to ${i.q}`} title="Say no after all" onClick={() => save(i.id, 'nope')}>×</button>
+                </div>
+              ))}
+            </div>
+            <span className="muted" style={{ fontSize: 12.5 }}>Each one is two or three Claude runs with web research, {writer?.parallel ?? 3} at a time.</span>
+          </>
+        )}
         <form className="row" onSubmit={(e) => { e.preventDefault(); addIdea(); }}>
           <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Add an idea of your own" value={draft} onChange={(e) => setDraft(e.target.value)} />
           <button type="submit" className="btn" disabled={!draft.trim()}>Add</button>
         </form>
       </section>
 
+      {(active.length > 0 || next.length > 0) && (
+        <section className="panel side-panel" aria-label="In progress">
+          <strong>In progress <span className="muted" style={{ fontWeight: 500 }}>{active.length + next.length}</span></strong>
+          {active.map((a) => (
+            <div key={a.id} className="mini-row">
+              <span className={`badge ${STEP_LABEL[a.step][0]}`} title={a.text}>{STEP_LABEL[a.step][1]}</span>
+              <span className="mini-q" title={a.q}>{a.q}</span>
+              {a.tokens ? <span className="muted run-num" title="Tokens used so far">{tokens(a.tokens)}</span> : null}
+            </div>
+          ))}
+          {next.map((i) => (
+            <div key={i.id} className="mini-row">
+              <span className="badge">Next</span>
+              <span className="mini-q" title={i.q}>{i.q}</span>
+              <button type="button" className="card-x" aria-label={`Take ${i.q} back out of line`} title="Back to the queue" onClick={() => call('/api/writer/cancel', { ids: [i.id] })}>×</button>
+            </div>
+          ))}
+        </section>
+      )}
+
       {landed.length > 0 && (
-        <section className="panel side-panel" aria-label="Just written">
-          <strong>Just written</strong>
+        <section className="panel side-panel" aria-label="Complete">
+          <strong>Complete <span className="muted" style={{ fontWeight: 500 }}>{landed.length}</span></strong>
           {landed.map((r) => (
             <div key={`${r.id}:${r.at}`} className="mini-row click" role="button" tabIndex={0} onClick={() => r.ref && openPrompt(r.ref)} onKeyDown={(e) => { if (e.key === 'Enter' && r.ref) openPrompt(r.ref); }} title={r.text}>
               <span className={`badge ${r.outcome === 'ready' ? 'good' : 'warn'}`}>{r.outcome === 'ready' ? 'Verified' : 'Check failed'}</span>
               <span className="mini-q">{r.q}</span>
               {r.filled?.map((d) => <span key={d} className="badge accent">Filled {shortDate(d)}</span>)}
+              {r.tokens ? <span className="muted run-num" title={`${r.tokens.toLocaleString('en-US')} tokens`}>{tokens(r.tokens)}</span> : null}
             </div>
           ))}
+          <span className="muted" style={{ fontSize: 12.5 }}>Written since the Studio opened. Everything written is under Ready.</span>
+        </section>
+      )}
+
+      {writer?.usage && (
+        <section className="panel side-panel" aria-label="Claude usage">
+          <strong>Claude usage</strong>
+          <div className="usage-grid">
+            <span className="muted">Today</span><span>{tokens(writer.usage.today.tokens)} tokens</span><span className="muted">{plural(writer.usage.today.runs, 'run')}</span>
+            <span className="muted">Last 7 days</span><span>{tokens(writer.usage.week.tokens)} tokens</span><span className="muted">{plural(writer.usage.week.runs, 'run')}</span>
+            <span className="muted">Per puzzle</span><span>{writer.usage.tokensPerPuzzle === null ? 'no data yet' : `${tokens(writer.usage.tokensPerPuzzle)} tokens`}</span><span className="muted">{writer.usage.tokensPerPuzzle === null ? '' : 'on average'}</span>
+          </div>
+          {writer.usage.recent.length > 0 && (
+            <div className="run-list">
+              <div className="run-row muted"><span>Run</span><span>Tokens</span><span>Searches</span></div>
+              {writer.usage.recent.map((r) => (
+                <div key={`${r.at}:${r.idea ?? r.ref}:${r.step}`} className="run-row" title={`${r.model}, ${r.seconds}s, ${r.inputTokens.toLocaleString('en-US')} in and ${r.outputTokens.toLocaleString('en-US')} out`}>
+                  <span className="mini-q"><span className="muted">{RUN_STEP[r.step]}:</span> {r.q ?? r.ref ?? r.idea}</span>
+                  <span>{tokens(r.inputTokens + r.outputTokens)}</span>
+                  <span>{r.searches}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <span className="muted" style={{ fontSize: 12.5 }}>
+            {modelName(writer.usage.models.write)} writes, {modelName(writer.usage.models.check)} checks. Tokens count everything a run read and wrote, web pages included.
+          </span>
         </section>
       )}
 
@@ -367,14 +444,14 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
 
       {failed.length > 0 && (
         <section className="panel side-panel" aria-label="Could not be written">
-          <strong>Could not be written <span className="muted" style={{ fontWeight: 500 }}>{failed.length}</span></strong>
-          <span className="muted" style={{ fontSize: 12.5 }}>Nothing to do unless you want one back: try again, or drop it.</span>
+          <strong>Failed <span className="muted" style={{ fontWeight: 500 }}>{failed.length}</span></strong>
+          <span className="muted" style={{ fontSize: 12.5 }}>These could not be written, with the reason. Try one again, or drop it.</span>
           {failed.map((i) => (
             <div key={i.id} className="fail-row">
               <div className="mini-q" title={i.q}>{i.q}</div>
               <div className="fail-why" title={i.failed}>{i.failed}</div>
               <div className="row">
-                <button type="button" className="btn small" onClick={() => call('/api/writer/run', { id: i.id })}>Try again</button>
+                <button type="button" className="btn small" onClick={() => call('/api/writer/run', { ids: [i.id] })}>Try again</button>
                 <button type="button" className="btn small ghost" onClick={() => save(i.id, 'nope')}>Drop</button>
               </div>
             </div>

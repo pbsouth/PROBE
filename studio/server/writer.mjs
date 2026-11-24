@@ -1,14 +1,14 @@
 /**
- * The write-up queue. Every idea the editor says yes to is researched, written,
- * fact-checked and saved as a prompt by itself (scripts/writeup.mjs), a few at
- * a time, for as long as the Studio is open. Nobody presses Write up.
+ * The write-up queue. A yes only puts an idea in line. The editor picks which
+ * ones to write up (`runNow`), and those are researched, written, fact-checked
+ * and saved as prompts (scripts/writeup.mjs), a few at a time. Nothing starts
+ * by itself: the Studio runs it paused, and each run costs Claude usage.
  *
- * A fresh yes waits a few seconds before it starts, so an undo costs nothing.
- * Paused, nothing new starts on its own, though one idea can still be started
- * by hand. Kept ideas that were never written (the Studio was closed, or it
- * was paused) are queued again when the Studio opens.
+ * (`enqueue`, `resumeKept` and an unpaused queue are the automatic mode the
+ * Studio used before 24 November 2026; they are kept for the command line.)
  */
 import { readIdeas, updateIdea } from '../../scripts/ideas.mjs';
+import { isSignInError, usageTotals } from '../../scripts/usage.mjs';
 import { writeUp } from '../../scripts/writeup.mjs';
 
 const STEP = /^\[(.+?)\] (WRITING|FIXING|CHECKING|READY|FAILED)\s?(.*)$/;
@@ -27,6 +27,8 @@ export function createWriter({
   /** Called with each finished write-up; what it returns is added to that entry. */
   onLanded = async () => ({}),
   onPause = () => {},
+  /** Totals of what the Claude runs have used, for the Studio to show. */
+  usage = usageTotals,
   now = Date.now,
 }) {
   /** Ids in the order they will start. */
@@ -39,6 +41,8 @@ export function createWriter({
   /** Finished write-ups, newest first. */
   const recent = [];
   let isPaused = paused;
+  /** Why the queue stopped itself, until it is resumed. */
+  let notice = null;
 
   const known = (id) => waiting.includes(id) || timers.has(id) || active.has(id);
   // A failure is recorded only on an idea that is still kept: one undone mid-write goes back as it was.
@@ -47,16 +51,17 @@ export function createWriter({
   };
 
   function start(idea) {
-    const entry = { id: idea.id, q: idea.q, kind: idea.kind, step: 'WRITING', text: '', startedAt: now() };
+    const entry = { id: idea.id, q: idea.q, kind: idea.kind, step: 'WRITING', text: '', startedAt: now(), costUsd: 0, tokens: 0 };
+    const onUsage = (row) => { entry.costUsd += row.costUsd ?? 0; entry.tokens += (row.inputTokens ?? 0) + (row.outputTokens ?? 0); };
     active.set(idea.id, entry);
     const log = (line) => {
       const m = STEP.exec(line);
       if (m && m[1] === idea.id) Object.assign(entry, { step: m[2], text: m[3] ?? '' });
     };
-    new Promise((resolve) => { resolve(run({ idea, studio, game, lock, log, recordFailure: failIfKept })); })
+    new Promise((resolve) => { resolve(run({ idea, studio, game, lock, log, recordFailure: failIfKept, onUsage })); })
       .catch((error) => {
         Object.assign(entry, { step: 'FAILED', text: String(error.message) });
-        try { failIfKept(idea.id, { failed: entry.text }); } catch { /* the idea went away */ }
+        if (!isSignInError(entry.text)) try { failIfKept(idea.id, { failed: entry.text }); } catch { /* the idea went away */ }
         return false;
       })
       .then(async (result) => {
@@ -67,7 +72,16 @@ export function createWriter({
           outcome: !result ? 'failed' : result === true ? 'ready' : 'unverified',
           ...(ready && { ref: ready[1] }),
           text: ready ? ready[3] : entry.text,
+          costUsd: Math.round(entry.costUsd * 100) / 100, tokens: entry.tokens,
         };
+        // Signed out: every other idea would fail the same way, so stop and say why. The ideas stay yeses.
+        if (!result && isSignInError(entry.text)) {
+          notice = 'Claude is signed out on this Mac, so nothing can be written. Run "claude auth login" in a terminal, then pick them again.';
+          if (!isPaused) { isPaused = true; onPause(true); }
+          // The ones picked after it would fail the same way: they go back to being plain yeses.
+          waiting.length = 0;
+          forced.clear();
+        }
         try {
           Object.assign(done, await onLanded(done));
         } catch (error) {
@@ -112,12 +126,13 @@ export function createWriter({
     if (at !== -1) waiting.splice(at, 1);
   }
 
-  /** Start one idea next, paused or not. */
+  /** Write one idea up, paused or not: it starts as soon as there is room, after the ones picked before it. */
   function runNow(id) {
     if (active.has(id)) return;
+    notice = null;
     drop(id);
     forced.add(id);
-    waiting.unshift(id);
+    waiting.push(id);
     pump();
   }
 
@@ -132,11 +147,12 @@ export function createWriter({
     },
     setPaused(value) {
       isPaused = value === true;
+      if (!isPaused) notice = null;
       onPause(isPaused);
       if (!isPaused) pump();
     },
     /** Ids queued or being written. */
     pending: () => [...active.keys(), ...waiting, ...timers.keys()],
-    state: () => ({ paused: isPaused, parallel, active: [...active.values()], waiting: [...waiting, ...timers.keys()], recent: [...recent] }),
+    state: () => ({ paused: isPaused, notice, parallel, active: [...active.values()], waiting: [...waiting, ...timers.keys()], recent: [...recent], usage: usage() }),
   };
 }

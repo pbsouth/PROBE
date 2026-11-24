@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readDays, readJsonl, SCHEDULE_FILE, writeJsonl } from './archive.mjs';
+import { MODELS, recordUsage, usageOf } from './usage.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const CHECKS_FILE = join(ROOT, 'archive/checks.jsonl');
@@ -116,10 +117,11 @@ export const RESEARCH_FLAGS = [
 export const researchDir = () => mkdtempSync(join(tmpdir(), 'probe-research-'));
 
 /** Run one check through Claude Code and return its structured report. */
-export function runCheck({ ref, kind, prompt, mechanical = [] }) {
+export function runCheck({ ref, kind, prompt, mechanical = [], model = MODELS.check, onUsage = (usage) => recordUsage({ at: new Date().toISOString(), ref, q: prompt?.question, step: 'check', ...usage }) }) {
   return new Promise((resolve, reject) => {
     const args = [
       '-p', brief(kind, prompt, mechanical),
+      '--model', model,
       '--output-format', 'json',
       '--json-schema', JSON.stringify(SCHEMA),
       ...RESEARCH_FLAGS,
@@ -133,8 +135,13 @@ export function runCheck({ ref, kind, prompt, mechanical = [] }) {
     child.on('error', (e) => { clearTimeout(timer); reject(new Error(`could not run claude: ${e.message}`)); });
     child.on('close', (code) => {
       clearTimeout(timer);
+      let reply;
       try {
-        const reply = JSON.parse(out);
+        reply = JSON.parse(out);
+        if (reply.total_cost_usd || reply.usage?.output_tokens) onUsage(usageOf(reply));
+      } catch { /* no reply to read */ }
+      if (reply?.is_error) return reject(new Error(`${ref}: ${String(reply.result).trim().slice(0, 300)}`));
+      try {
         const report = reply.structured_output ?? JSON.parse(String(reply.result).replace(/^[^{]*/, '').replace(/[^}]*$/, ''));
         if (!['pass', 'fail'].includes(report.verdict)) throw new Error('no verdict');
         if (mechanical.length) report.verdict = 'fail';

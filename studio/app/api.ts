@@ -210,6 +210,9 @@ export interface Writing {
   step: WriteStep;
   text: string;
   startedAt: number;
+  /** What its Claude runs have used so far, at API prices. */
+  costUsd?: number;
+  tokens?: number;
 }
 export interface Written {
   id: string;
@@ -222,9 +225,19 @@ export interface Written {
   text: string;
   /** Days this prompt's arrival filled. */
   filled?: string[];
+  costUsd?: number;
+  tokens?: number;
 }
+export interface UsageSum { runs: number; costUsd: number; tokens: number }
+/** One Claude run: writing a puzzle, fixing its draft, or fact-checking it. */
+export interface UsageRow { at: string; idea?: string; ref?: string; q?: string; step: 'write' | 'fix' | 'check'; model: string; costUsd: number; inputTokens: number; outputTokens: number; searches: number; seconds: number }
+/** What the Claude runs have used. Dollars are API prices: a measure of weight, not a bill. */
+export interface UsageTotals { today: UsageSum; week: UsageSum; all: UsageSum; perPuzzle: number | null; tokensPerPuzzle: number | null; models: { write: string; check: string }; recent: UsageRow[] }
 export interface WriterState {
   paused: boolean;
+  /** Why the queue paused itself, if it did. */
+  notice?: string | null;
+  usage?: UsageTotals;
   parallel: number;
   active: Writing[];
   waiting: string[];

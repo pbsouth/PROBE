@@ -6,11 +6,10 @@
  *
  *   node studio/server/index.mjs          random port and token; prints STUDIO_READY <url>
  *   node studio/server/index.mjs --port 5180 --token dev   a fixed port and token, for the Browser pane
- *   ... --paused                          start with write-ups paused, whatever was saved (for testing the screens)
  */
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -20,10 +19,6 @@ import { createStudio, StudioError } from './studio.mjs';
 import { createWriter } from './writer.mjs';
 
 const APP_ROOT = fileURLToPath(new URL('../app', import.meta.url));
-/** This Mac's own Studio settings (*.local is not in git): whether write-ups are paused. */
-const SETTINGS_FILE = join(ROOT, 'studio/settings.local');
-const readSettings = () => { try { return JSON.parse(readFileSync(SETTINGS_FILE, 'utf8')); } catch { return {}; } };
-const saveSettings = (fields) => { try { writeFileSync(SETTINGS_FILE, `${JSON.stringify({ ...readSettings(), ...fields }, null, 2)}\n`); } catch (error) { console.error(error); } };
 const MAX_BODY = 1_000_000;
 
 /**
@@ -116,32 +111,29 @@ export function createHandler({ studio, jobs, token, port, writer = NO_WRITER, l
     ['POST', /^\/api\/fill$/, () => studio.fill()],
     ['POST', /^\/api\/lexicon$/, (_, __, b) => studio.addNames(b.category, b.names ?? [])],
     ['GET', /^\/api\/ideas$/, (_, q) => studio.ideas(q.get('status'))],
-    // Every yes goes straight to the write-up queue; a no or an undo takes it back out.
-    ['POST', /^\/api\/ideas$/, (_, __, b) => {
-      const idea = studio.addIdea(b.q);
-      writer.enqueue(idea.id);
-      return idea;
-    }],
+    // A yes only puts an idea in line. Nothing is written until the editor picks it (/api/writer/run).
+    ['POST', /^\/api\/ideas$/, (_, __, b) => studio.addIdea(b.q)],
+    // Yeses already in the queue count toward the day, so picking twice does not double up.
     ['POST', /^\/api\/ideas\/pick$/, async () => {
-      const picked = await studio.pickIdeas({ inflight: writer.pending() });
-      for (const idea of picked) writer.enqueue(idea.id, { delay: 0 });
-      return { picked };
+      const queued = studio.ideas('keep').filter((i) => !i.failed).map((i) => i.id);
+      return { picked: await studio.pickIdeas({ inflight: [...new Set([...queued, ...writer.pending()])] }) };
     }],
     ['PATCH', /^\/api\/ideas\/([\w.~:@+-]+)$/, (m, _, b) => {
       const idea = studio.decide(m[1], b);
-      if (idea.status === 'keep') writer.enqueue(idea.id);
-      else writer.drop(idea.id);
+      if (idea.status !== 'keep') writer.drop(idea.id);
       return idea;
     }],
     ['GET', /^\/api\/writer$/, () => writer.state()],
-    ['POST', /^\/api\/writer$/, (_, __, b) => {
-      writer.setPaused(b.paused === true);
+    // Write up the kept ideas the editor picked, in that order; a failed one gets a fresh try.
+    ['POST', /^\/api\/writer\/run$/, (_, __, b) => {
+      const ids = Array.isArray(b.ids) ? b.ids.map(String) : [String(b.id ?? '')];
+      if (ids.length > 200) throw new StudioError('That is too many at once.');
+      for (const id of ids) writer.runNow(studio.decide(id, { status: 'keep' }).id);
       return writer.state();
     }],
-    // Write one kept idea up now, paused or not; a failed one gets a fresh try.
-    ['POST', /^\/api\/writer\/run$/, (_, __, b) => {
-      const idea = studio.decide(String(b.id ?? ''), { status: 'keep' });
-      writer.runNow(idea.id);
+    // Take picked ideas that have not started back out of line. They stay yeses.
+    ['POST', /^\/api\/writer\/cancel$/, (_, __, b) => {
+      for (const id of Array.isArray(b.ids) ? b.ids : []) writer.drop(String(id));
       return writer.state();
     }],
     // A deploy starts between saves, never in the middle of one (the same lock the write-ups save under).
@@ -207,8 +199,8 @@ async function main() {
     studio,
     game,
     lock: save,
-    paused: process.argv.includes('--paused') || readSettings().paused === true,
-    onPause: (paused) => saveSettings({ paused }),
+    // Nothing is written until the editor picks it: every run costs Claude usage.
+    paused: true,
     // A verified prompt goes onto the next open day by itself.
     onLanded: async (done) => (done.outcome === 'ready' ? { filled: (await fillDays()).picked } : {}),
   });
@@ -238,8 +230,8 @@ async function main() {
   server.listen(port, '127.0.0.1', () => {
     port = server.address().port;
     console.log(`STUDIO_READY http://127.0.0.1:${port}/?t=${token}`);
-    // Pick up where the last session stopped: place what is ready, then write up every yes still waiting.
-    fillDays().then(() => writer.resumeKept());
+    // Place what is already verified. Yeses wait for the editor to pick them.
+    fillDays();
   });
   const stop = async () => {
     server.close();

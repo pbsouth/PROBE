@@ -151,7 +151,7 @@ export function Week({ overview, setOverview, openPrompt, version }: {
         <div>
           <h1>This week</h1>
           <p>
-            Days fill by themselves as your yeses are written up and verified. To change one, drag prompts from Ready into its open slots, onto a prompt to replace it, or between days. A day can be published once it holds 3 rank prompts and 4 estimates; until then the game shows Closed for maintenance that day.
+            Days fill by themselves as the ideas you write up are verified. To change one, drag prompts from Ready into its open slots, onto a prompt to replace it, or between days. A day can be published once it holds 3 rank prompts and 4 estimates; until then the game shows Closed for maintenance that day.
             {changed > 0 && ` ${changed} day${changed === 1 ? ' is' : 's are'} filled but not published.`}
           </p>
         </div>
