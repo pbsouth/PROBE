@@ -117,7 +117,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 192,
-    question: "Nolan's highest-grossing films, worldwide",
+    question: "According to Box Office Mojo, Christopher Nolan's top films by worldwide gross",
     qualifier: 'worldwide lifetime box office gross',
     unit: 'USD',
     category: 'film',
@@ -135,7 +135,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 193,
-    question: 'Most Catholics by country, 2010',
+    question: 'According to Pew Research, the countries with the most Catholics in 2010',
     qualifier: 'Catholic population, Pew 2010',
     unit: 'people',
     category: 'country',
@@ -153,7 +153,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 194,
-    question: 'Most populous US states in 1900',
+    question: 'According to the US Census Bureau, the most populous US states in 1900',
     qualifier: 'by 1900 census population',
     unit: 'people',
     category: 'us-state',
@@ -171,7 +171,7 @@ export const SURVEYS: readonly Survey[] = [
   },
   {
     id: 195,
-    question: 'Richest fictional characters, Forbes 2013',
+    question: 'According to Forbes, the richest fictional characters in 2013',
     qualifier: 'by net worth, Forbes Fictional 15',
     unit: 'USD',
     category: 'character',
@@ -182,7 +182,7 @@ export const SURVEYS: readonly Survey[] = [
       { name: 'Smaug', aliases: ['Smaug the dragon', 'Smaug the Golden'], value: '$54.1B' },
       { name: 'Carlisle Cullen', aliases: ['Carlisle', 'Dr. Cullen', 'Dr. Carlisle Cullen'], value: '$46B' },
       { name: 'Tony Stark', aliases: ['Iron Man', 'Anthony Stark', 'Anthony Edward Stark'], value: '$12.4B' },
-      { name: 'Charles Foster Kane', aliases: ['Citizen Kane', 'Kane', 'Charles Kane'], value: '$11B' },
+      { name: 'Charles Foster Kane', aliases: ['Citizen Kane', 'Kane', 'Charles Kane'], value: '$11.2B' },
     ],
     source: 'Forbes Fictional 15 (2013)',
     asOf: '2013',
