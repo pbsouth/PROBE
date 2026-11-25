@@ -203,6 +203,12 @@ describe('Studio edits', () => {
     expect(problems.join(' ')).toMatch(/must open "According to/);
   });
 
+  it('asks an unplayed prompt to keep its According to opening when edited', async () => {
+    const e271 = estimates.ESTIMATES.find((e) => e.id === 271)!;
+    const { problems } = await studio.checkDraft('e271', { ...e271, question: 'How many rotisserie chickens did Costco sell worldwide in fiscal 2025?' });
+    expect(problems.join(' ')).toMatch(/must open "According to/);
+  });
+
   it('does not ask an existing prompt to open According to', async () => {
     const e264 = estimates.ESTIMATES.find((e) => e.id === 264)!;
     const { problems } = await studio.checkDraft('e264', { ...e264 });

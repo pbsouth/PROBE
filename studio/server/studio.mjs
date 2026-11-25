@@ -415,7 +415,11 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
   async function checkDraft(ref, input) {
     const ctx = await load();
     const kind = kindOf(ref);
-    return check(ctx, kind, clean(kind, idOf(ref), input));
+    const p = clean(kind, idOf(ref), input);
+    const result = check(ctx, kind, p);
+    // Prompts players have had are locked; every other prompt names its source up front.
+    if (!ctx.seen.has(ref) && p.question) result.problems.push(...openingProblems(p.question));
+    return result;
   }
 
   async function savePrompt(ref, input, { addNames = false } = {}) {
@@ -427,6 +431,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     if (locked) throw new StudioError(locked, 409);
     const p = clean(spec.kind, idOf(ref), input);
     const { problems, missingNames } = check(ctx, spec.kind, p);
+    // Past the lock, so never played: it names its source up front like any new prompt.
+    if (p.question) problems.push(...openingProblems(p.question));
     if (problems.length) throw new StudioError(`Not saved: ${problems.join(' ')}`, 422);
     if (missingNames.length) {
       if (!addNames) throw new StudioError(`Not saved: add ${missingNames.join(', ')} to the lexicon first.`, 422);
