@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { openingProblems, splitAccording } from './according.mjs';
+import { listQuestion, openingProblems, splitAccording } from './according.mjs';
 
 describe('the According to opening', () => {
   it('splits at the first comma', () => {
@@ -23,5 +23,14 @@ describe('the According to opening', () => {
     [`According to ${'x'.repeat(41)}, something`, /40 characters/],
   ])('flags %s', (q, msg) => {
     expect(openingProblems(q).join(' ')).toMatch(msg);
+  });
+});
+
+describe('a question in a one-line list', () => {
+  it('leads with what is asked and ends with the source', () => {
+    expect(listQuestion('According to Box Office Mojo, the top films by worldwide gross')).toBe('The top films by worldwide gross \u00b7 Box Office Mojo');
+  });
+  it('leaves a question without the opening as it is', () => {
+    expect(listQuestion('How many saunas are in Finland?')).toBe('How many saunas are in Finland?');
   });
 });

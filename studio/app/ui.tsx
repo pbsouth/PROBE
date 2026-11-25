@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, answerText, type CheckState, type Job, type Summary } from './api';
+import { listQuestion } from '../../scripts/according.mjs';
 
 export function KindBadge({ kind }: { kind: string }) {
   const label = kind === 'rank' ? 'Rank' : kind === 'estimate' ? 'Estimate' : 'Your idea';
@@ -109,7 +110,7 @@ export function PromptCard({ prompt, onOpen, onRemove, removeLabel = 'Back to Re
           <button type="button" className="card-x" aria-label={removeLabel} title={removeLabel} onClick={(e) => { e.stopPropagation(); onRemove(); }}>×</button>
         )}
       </div>
-      <div className="card-q">{prompt.question}</div>
+      <div className="card-q" title={prompt.question}>{listQuestion(prompt.question)}</div>
       <div className="card-a" title={answerText(prompt)}>{answerText(prompt)}</div>
     </div>
   );

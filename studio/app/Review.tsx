@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type UsageRow, type WriterState, type WriteStep } from './api';
 import { CheckBadge, KindBadge, useToast } from './ui';
+import { listQuestion } from '../../scripts/according.mjs';
 
 /**
  * The one job left to the editor: say yes or no to ideas. Every yes is
@@ -353,7 +354,7 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
                   <label className="mini-row pick-row" style={{ flex: 1 }}>
                     <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} />
                     <span className={`badge ${i.kind}`}>{i.kind === 'rank' ? 'Rank' : i.kind === 'estimate' ? 'Estimate' : 'Yours'}</span>
-                    <span className="mini-q" title={i.q}>{i.q}</span>
+                    <span className="mini-q" title={i.q}>{listQuestion(i.q)}</span>
                   </label>
                   <button type="button" className="card-x" aria-label={`Say no to ${i.q}`} title="Say no after all" onClick={() => save(i.id, 'nope')}>×</button>
                 </div>
@@ -374,14 +375,14 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
           {active.map((a) => (
             <div key={a.id} className="mini-row">
               <span className={`badge ${STEP_LABEL[a.step][0]}`} title={a.text}>{STEP_LABEL[a.step][1]}</span>
-              <span className="mini-q" title={a.q}>{a.q}</span>
+              <span className="mini-q" title={a.q}>{listQuestion(a.q)}</span>
               {a.tokens ? <span className="muted run-num" title="Tokens used so far">{tokens(a.tokens)}</span> : null}
             </div>
           ))}
           {next.map((i) => (
             <div key={i.id} className="mini-row">
               <span className="badge">Next</span>
-              <span className="mini-q" title={i.q}>{i.q}</span>
+              <span className="mini-q" title={i.q}>{listQuestion(i.q)}</span>
               <button type="button" className="card-x" aria-label={`Take ${i.q} back out of line`} title="Back to the queue" onClick={() => call('/api/writer/cancel', { ids: [i.id] })}>×</button>
             </div>
           ))}
@@ -394,7 +395,7 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
           {landed.map((r) => (
             <div key={`${r.id}:${r.at}`} className="mini-row click" role="button" tabIndex={0} onClick={() => r.ref && openPrompt(r.ref)} onKeyDown={(e) => { if (e.key === 'Enter' && r.ref) openPrompt(r.ref); }} title={r.text}>
               <span className={`badge ${r.outcome === 'ready' ? 'good' : 'warn'}`}>{r.outcome === 'ready' ? 'Verified' : 'Check failed'}</span>
-              <span className="mini-q">{r.q}</span>
+              <span className="mini-q" title={r.q}>{listQuestion(r.q)}</span>
               {r.filled?.map((d) => <span key={d} className="badge accent">Filled {shortDate(d)}</span>)}
               {r.tokens ? <span className="muted run-num" title={`${r.tokens.toLocaleString('en-US')} tokens`}>{tokens(r.tokens)}</span> : null}
             </div>
@@ -416,7 +417,7 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
               <div className="run-row muted"><span>Run</span><span>Tokens</span><span>Searches</span></div>
               {writer.usage.recent.map((r) => (
                 <div key={`${r.at}:${r.idea ?? r.ref}:${r.step}`} className="run-row" title={`${r.model}, ${r.seconds}s, ${r.inputTokens.toLocaleString('en-US')} in and ${r.outputTokens.toLocaleString('en-US')} out`}>
-                  <span className="mini-q"><span className="muted">{RUN_STEP[r.step]}:</span> {r.q ?? r.ref ?? r.idea}</span>
+                  <span className="mini-q" title={r.q}><span className="muted">{RUN_STEP[r.step]}:</span> {r.q ? listQuestion(r.q) : r.ref ?? r.idea}</span>
                   <span>{tokens(r.inputTokens + r.outputTokens)}</span>
                   <span>{r.searches}</span>
                 </div>
@@ -436,7 +437,7 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
           {unverified.map((p) => (
             <div key={p.ref} className="mini-row click" role="button" tabIndex={0} onClick={() => openPrompt(p.ref)} onKeyDown={(e) => { if (e.key === 'Enter') openPrompt(p.ref); }} title={p.checkSummary}>
               <CheckBadge state={p.check} summary={p.checkSummary} />
-              <span className="mini-q">{p.question}</span>
+              <span className="mini-q" title={p.question}>{listQuestion(p.question)}</span>
             </div>
           ))}
         </section>
@@ -448,7 +449,7 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
           <span className="muted" style={{ fontSize: 12.5 }}>These could not be written, with the reason. Try one again, or drop it.</span>
           {failed.map((i) => (
             <div key={i.id} className="fail-row">
-              <div className="mini-q" title={i.q}>{i.q}</div>
+              <div className="mini-q" title={i.q}>{listQuestion(i.q)}</div>
               <div className="fail-why" title={i.failed}>{i.failed}</div>
               <div className="row">
                 <button type="button" className="btn small" onClick={() => call('/api/writer/run', { ids: [i.id] })}>Try again</button>

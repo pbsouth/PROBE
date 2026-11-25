@@ -28,3 +28,10 @@ export function openingProblems(q) {
   if (split.source.length > SOURCE_MAX) problems.push(`Keep the source name to ${SOURCE_MAX} characters or fewer.`);
   return problems;
 }
+
+/** A question for a one-line list in the Studio: what is asked first, then the source, so lines that all open "According to" still tell apart. */
+export function listQuestion(q) {
+  const split = splitAccording(q);
+  if (!split) return q;
+  return `${split.rest.charAt(0).toUpperCase()}${split.rest.slice(1)} · ${split.source}`;
+}
