@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import SCHEDULE from '../src/data/schedule.json';
 import { formatSchedule } from './archive.mjs';
-import { blockingChanges, keepToday } from './ship.mjs';
+import { blockingChanges, buildEnv, keepToday } from './ship.mjs';
 
 describe('the ship guard', () => {
   it('lets puzzle data, the archive and tooling through', () => {
@@ -13,6 +13,13 @@ describe('the ship guard', () => {
   it('stops on anything that would change the build', () => {
     const porcelain = [' M src/app/App.tsx', '?? scripts/new.mjs', 'R  src/data/a.ts -> src/game/b.ts', ' M package.json'].join('\n');
     expect(blockingChanges(porcelain)).toEqual(['src/app/App.tsx', 'scripts/new.mjs', 'src/game/b.ts', 'package.json']);
+  });
+});
+
+describe('the build', () => {
+  it('is always a production build, whatever NODE_ENV the Studio or Vite left behind', () => {
+    expect(buildEnv({ NODE_ENV: 'development', PATH: '/bin' })).toEqual({ NODE_ENV: 'production', PATH: '/bin' });
+    expect(buildEnv({}).NODE_ENV).toBe('production');
   });
 });
 

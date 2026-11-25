@@ -40,6 +40,17 @@ export function keepToday(schedule, today, playing) {
   return !schedule[today] && playing.length ? { ...schedule, [today]: [...playing] } : schedule;
 }
 
+/**
+ * The environment the site is built in: always production. Loading the game
+ * through Vite (`openGame`, here or in the Studio that runs this) sets
+ * NODE_ENV to development, and Vite builds whatever mode NODE_ENV names, so an
+ * inherited value would ship the dev review screens and the dev-only
+ * `?day=` preview of any date.
+ */
+export function buildEnv(env) {
+  return { ...env, NODE_ENV: 'production' };
+}
+
 /** Paths from `git status --porcelain` that would make a ship unsafe. */
 export function blockingChanges(porcelain) {
   return porcelain.split('\n').filter(Boolean).map((line) => line.slice(3).split(' -> ').at(-1).replace(/^"|"$/g, ''))
@@ -53,16 +64,16 @@ function option(name) {
 
 const step = (text) => console.log(`\n== ${text}`);
 
-function run(command, args, { capture = false } = {}) {
-  const result = spawnSync(command, args, { cwd: ROOT, stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', encoding: 'utf8' });
+function run(command, args, { capture = false, env = process.env } = {}) {
+  const result = spawnSync(command, args, { cwd: ROOT, env, stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', encoding: 'utf8' });
   if (result.error) throw new Error(`${command} could not start: ${result.error.message}`);
   if (capture && result.status !== 0) process.stderr.write(result.stderr ?? '');
   // Only the end is trimmed: `git status --porcelain` lines start with a meaningful space.
   return { ok: result.status === 0, out: (result.stdout ?? '').trimEnd() };
 }
 
-function must(command, args, what) {
-  if (!run(command, args).ok) throw new Error(`${what} failed. Nothing was deployed.`);
+function must(command, args, what, options = {}) {
+  if (!run(command, args, options).ok) throw new Error(`${what} failed. Nothing was deployed.`);
 }
 
 const git = (...args) => run('git', args, { capture: true }).out;
@@ -156,7 +167,7 @@ async function main() {
   step('Running the tests');
   must('npm', ['test', '--silent'], 'The tests');
   step('Building the site');
-  must('npm', ['run', '--silent', 'build'], 'The build');
+  must('npm', ['run', '--silent', 'build'], 'The build', { env: buildEnv(process.env) });
 
   if (dry) {
     step('Dry run finished: checks pass and the build is ready. Nothing was committed or deployed.');
