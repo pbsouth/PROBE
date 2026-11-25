@@ -162,6 +162,59 @@
   --cactus-hi: #8db36b;
   --bloom: #f08aa0;
   --scrub: #8f8a62;
+  /*
+    The evening (src/motion/site/light.ts). A round runs from sunset through
+    blue hour into night, and at night the desert wears the tokens above,
+    unchanged. For the two lights before it:
+    sky-*-0..4   the sky from its top down to the horizon
+    shadow-*     what the desert sinks into, as void-3 does at night
+    deep-*       the darkest ground and the hills' rims, as void-0 does
+    haze-*, ridge-*, ridge-hi-*, hill-*   as their night tokens
+    tint-*       the light the cast stands in
+  */
+  --sky-golden-0: #1c1a4a;
+  --sky-golden-1: #3b2a6b;
+  --sky-golden-2: #7a3b7a;
+  --sky-golden-3: #c8586a;
+  --sky-golden-4: #f29a4e;
+  --shadow-golden: #4a2a4c;
+  --deep-golden: #1d1230;
+  --haze-golden: #e0855e;
+  --ridge-golden: #6a3a6a;
+  --ridge-hi-golden: #f0a060;
+  --hill-golden: #2c1a3a;
+  --tint-golden: #f29a4e;
+  --sky-blue-0: #0b0a2c;
+  --sky-blue-1: #161445;
+  --sky-blue-2: #251f5e;
+  --sky-blue-3: #3d3478;
+  --sky-blue-4: #7a5288;
+  --shadow-blue: #261f52;
+  --deep-blue: #0b0920;
+  --haze-blue: #5a4a82;
+  --ridge-blue: #2c2558;
+  --ridge-hi-blue: #5e4f96;
+  --hill-blue: #15112f;
+  --tint-blue: #4a4a8c;
+  /*
+    The ship (src/motion/cast/ship.ts), lit from the upper left:
+    hull-0..3   its four greys, lit to deep; hull-edge its outline
+    dome-*      the glass dome, its shine and its deep shade
+    ramp-light  the warm light inside the open ramp
+    lamp-off    a lamp that is off, on the rim or the belly
+    hazard      the outer rim lamps, blinking between prompts after sunset
+  */
+  --hull-0: #c9d3ea;
+  --hull-1: #8e9cc4;
+  --hull-2: #5b6896;
+  --hull-3: #353d66;
+  --hull-edge: #12142e;
+  --dome: #3fd0c9;
+  --dome-shine: #c8fff4;
+  --dome-deep: #1b6f7a;
+  --ramp-light: #ffe9a8;
+  --lamp-off: #2a2f55;
+  --hazard: #ffb454;
 
   /* The veil drawn over the world while a dialog is open. */
   --veil: rgb(5 4 15 / 0.7);

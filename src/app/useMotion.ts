@@ -18,6 +18,7 @@ import { MAX_STRIKES, type Rank } from '../game/types';
 import { estimateMood, pickedFlourish } from '../motion/flourishes';
 import { useReducedMotion } from '../motion/reducedMotion';
 import type { Scene } from '../motion/scene';
+import { lightPhase } from '../motion/site/light';
 import {
   playArrival,
   playCompletion,
@@ -38,6 +39,7 @@ import {
 import { finishAll } from '../motion/registry';
 import { SALUTE_ABOVE } from '../motion/tokens';
 import { currentPrompt, type Action, type AppState } from './reducer';
+import { selectProgressLamps } from './selectors';
 
 export interface MotionRefs {
   readonly pad: RefObject<HTMLElement | null>;
@@ -64,6 +66,9 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
     // A finished day reopens on its results: the visitor has already gone.
     else if (state.phase === 'results') s?.scene?.settleCompletion();
     else s?.scene?.settle();
+    // The evening as far on as the round is: settling never touches the light.
+    s?.scene?.setPhase(lightPhase(state.index, state.phase), { cut: true });
+    s?.scene?.setProgress(selectProgressLamps(state));
     // Before the browser's first paint: never a frame of the unplaced default world.
     s?.scene?.paint();
     // Mount only.
@@ -149,7 +154,7 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
         dispatch({ type: 'introDone', now: Date.now() });
         return;
       }
-      void playPromptIn(s).then(() => {
+      void playPromptIn(s, { phase: lightPhase(state.index, 'intro') }).then(() => {
         if (live) dispatch({ type: 'introDone', now: Date.now() });
       });
     }
@@ -182,6 +187,9 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
         });
     }
 
+    // The ship leaves, and the results stand, under the night.
+    if (state.phase === 'finish' || state.phase === 'results') s?.scene?.setPhase('night', { cut: true });
+
     if (state.phase === 'finish') {
       if (!s) {
         dispatch({ type: 'finishDone' });
@@ -212,6 +220,11 @@ export function useMotion(state: AppState, dispatch: Dispatch<Action>, refs: Mot
     };
     // Keyed on the phase and the prompt: the same phase on the next prompt is a new beat.
   }, [state.phase, state.index]);
+
+  // The ship's rim keeps the round's score.
+  useEffect(() => {
+    refs.scene.current?.setProgress(selectProgressLamps(state));
+  }, [state.results.length, state.index, state.phase]);
 
   // Keep the saucer's lamps true to the pad's on a new rank prompt.
   useEffect(() => {

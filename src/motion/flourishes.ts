@@ -471,7 +471,7 @@ function hop(fx: Fx): void {
   fx.stage.scene?.rimMode('party', fx.at + T.lift);
   fx.stage.scene?.bounce(fx.at + T.lift, T.land - T.lift);
   fx.stage.scene?.react('wave', fx.at + T.lift);
-  fx.stage.scene?.rimMode('chase', fx.at + T.done);
+  fx.stage.scene?.rimMode('progress', fx.at + T.done);
   // The answer floats up with the ship and drops back as it lands.
   const n = frameCount(T.land - T.lift);
   const list = Array.from({ length: n + 1 }, (_, f) => ({ transform: `translateY(${-Math.round(Math.sin((Math.PI * f) / n) * 3) * u}px)` }));
@@ -639,7 +639,7 @@ function marquee(fx: Fx): void {
     frames(fx, bulb, [on, on, ...chase, on, { opacity: 0 }, on, { opacity: 0 }], T.lightsOn);
   });
   fx.stage.scene?.rimMode('party', fx.at + T.chase);
-  fx.stage.scene?.rimMode('chase', fx.at + T.done);
+  fx.stage.scene?.rimMode('progress', fx.at + T.done);
   fx.stage.scene?.react('celebrate', fx.at + T.chase);
 }
 

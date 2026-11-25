@@ -136,6 +136,10 @@ export const AMBIENT = {
   flybySpeed: 0.045,
   /** Its engine glow pulses on this beat, like the departing saucer's. */
   flybyPulse: 66,
+  /** The ship's roof dish turns to its next frame. */
+  dishStep: 500,
+  /** Between prompts after sunset, the two outer rim lamps blink amber on this beat. */
+  hazardBlink: 600,
 } as const;
 
 export type Timeline = Readonly<Record<string, number>>;
@@ -146,21 +150,25 @@ export const ARRIVAL = {
   starsUp: 0,
   /** The planet starts to rise, one pixel row at a time. */
   planetRise: FRAME * 5,
-  /** The saucer drops in from above the frame, rocking slightly. */
+  /** The saucer drops in from above the frame, rocking slightly, its legs tucked up. */
   saucerEnter: FRAME * 15,
   /** The planet is up. */
   planetRisen: FRAME * 39,
+  /** The legs fold down, a row at a time, over the last six frames before touchdown. */
+  legsDown: FRAME * 45,
   /** Touchdown: a two-frame squash and a puff of dust. */
   touchdown: FRAME * 51,
   /** The hull settles after the squash. */
   settle: FRAME * 53,
-  /** Running lights stop flickering and fall into a steady chase. */
+  /** The hatch's warm light opens across the belly. */
+  hatchOpen: FRAME * 58,
+  /** Running lights stop flickering and settle into the round's score. */
   lightsSteady: FRAME * 60,
-  /** The hatch starts to slide open. */
-  hatchOpen: FRAME * 65,
-  /** The alien climbs through the hatch, revealing its head and then its body. */
-  alienRise: FRAME * 70,
-  /** The alien steps out onto the ground. */
+  /** The ramp drops from the hatch to the ground, a row a frame for four frames. */
+  rampDown: FRAME * 60,
+  /** The alien rises through the hatch onto the top of the ramp, head first. */
+  alienRise: FRAME * 64,
+  /** It has come down the ramp and steps out onto the ground. */
   alienOut: FRAME * 74,
   /** It turns toward you. */
   alienTurn: FRAME * 89,
@@ -216,7 +224,7 @@ export const LOCK = {
 
 /** All five verified: the saucer re-reads the whole form. From the fifth lock's last beat. */
 export const FULL_SCAN = {
-  /** The wide beam opens over the glass and the saucer lifts off its skids. */
+  /** The wide beam opens over the glass and the saucer lifts off its legs. */
   beamOn: 0,
   /** A scanline steps down the glass, flashing each row as it crosses it. */
   scan: FRAME * 4,
@@ -288,12 +296,19 @@ export const COMPLETION = {
   /** A comic farewell gets its own quiet beat after the glass has cleared. */
   thanks: 660,
   farewellDone: 1700,
+  /** It walks back to the foot of the ramp, and climbs it to stand in the hatch by `board`. */
   walkBack: 1800,
+  /** It sinks in through the hatch... */
   board: 2450,
+  /** ...and is aboard; the hatch light blinks once as it goes. */
   hatchClose: 2650,
+  /** The ramp folds up, a row a frame for four frames, and the hatch light closes behind it. */
+  rampUp: FRAME * 81,
   /** The running lights gather and the engine comes to life. */
   powerUp: 2900,
   liftOff: 3520,
+  /** The first frame of the lift-off: the legs fold up under it. */
+  legsUp: FRAME * 107,
   /** The ship contracts into a final point of light. */
   gone: 5080,
   /** A breath of empty sky before the score appears. */
@@ -305,7 +320,7 @@ export const SALUTE_ABOVE = 5000;
 
 /** The ship's salute, from the glass clearing (COMPLETION.thanks). The farewell waits for it. */
 export const SALUTE = {
-  /** The saucer lifts off its skids and its running lights chase in four colours. */
+  /** The saucer lifts off its legs and its running lights chase in four colours. */
   lift: 0,
   /** The first flare leaves the hull... */
   launch: FRAME * 3,
@@ -313,7 +328,7 @@ export const SALUTE = {
   flareStagger: 200,
   /** Each flare climbs this long, then bursts. The surveyor cheers at the first. */
   burst: FRAME * 3 + 330,
-  /** The ship settles back onto its skids. */
+  /** The ship settles back onto its legs. */
   settle: 1100,
   /** The last sparks are out. */
   done: 1500,
@@ -371,6 +386,18 @@ export const PROMPT_IN = {
   dockStagger: FRAME,
   /** The prompt is live and the clock runs. */
   done: 760,
+} as const satisfies Timeline;
+
+/**
+ * The evening turning to its next light, in three held steps: the old light,
+ * a palette half way between, then the new light. From the shift's start,
+ * which is the prompt intro's question beat.
+ */
+export const PHASE_SHIFT = {
+  /** The halfway palette. */
+  half: FRAME * 6,
+  /** The new light. */
+  done: FRAME * 12,
 } as const satisfies Timeline;
 
 /** The clock hits zero on a rank prompt. From the zero. */
@@ -442,7 +469,7 @@ export const CHEER = {
   starfall: { streak: 0, streakStagger: FRAME * 3, flare: FRAME * 4, done: FRAME * 26 },
   /** The surveyor dances, arm up on one side and then the other, and the answer hops along. */
   jig: { dance: 0, hop: FRAME * 2, hopAgain: FRAME * 10, done: FRAME * 24 },
-  /** The saucer hops off its skids, rocking with its lights in four colours, and lands in a puff. */
+  /** The saucer hops off its legs, rocking with its lights in four colours, and lands in a puff. */
   hop: { lift: 0, land: FRAME * 14, done: FRAME * 20 },
   /** Pixel hearts float up off the answer, swaying as they rise. */
   hearts: { rise: 0, riseStagger: FRAME * 2, done: FRAME * 26 },
@@ -472,7 +499,7 @@ export const GROAN = {
   crack: { split: 0, fade: FRAME * 14, done: FRAME * 20 },
   /** Puffs of smoke rise off the answer as it fizzles; the surveyor coughs. */
   fizzle: { puff: 0, puffStagger: FRAME * 2, done: FRAME * 24 },
-  /** The saucer's lights stutter, its hull coughs smoke, and it sags on its skids. */
+  /** The saucer's lights stutter, its hull coughs smoke, and it sags on its legs. */
   sputter: { cough: 0, coughAgain: FRAME * 8, done: FRAME * 22 },
   /** The surveyor shakes its head, and the answer wags along with it. */
   headshake: { shake: 0, done: FRAME * 20 },

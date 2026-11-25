@@ -8,12 +8,13 @@
  * lock sequence holds it back until its beat. Fast-forwarding therefore
  * always lands on exactly what the state says.
  */
-import type { GameStatus, Rank } from '../game/types';
+import { MAX_STRIKES, type GameStatus, type Rank } from '../game/types';
 import { animate, arcKeyframes, frameCount, held, stepIn, stepInOut, stepOut, stepsOver, token, unitOf } from './animate';
 import { playFlourish, type Flourish } from './flourishes';
 import { prefersReducedMotion } from './reducedMotion';
 import { after, finishAll, onEnd, openScope, type Scope } from './registry';
 import type { Scene } from './scene';
+import type { LightPhase } from './site/light';
 import {
   ARRIVAL,
   CLOCK,
@@ -591,6 +592,8 @@ export function playFullScan(stage: Stage): Promise<void> {
   scene?.react('celebrate', T.beamOff);
   scene?.flareStars(T.beamOff);
   scene?.rimMode('party', T.beamOff);
+  // The ship is the scoreboard: the rim goes back to the round's lamps once the party is over.
+  scene?.rimMode('progress', T.done);
   printHint(scope, hint, T.verified);
   return done(scope, T.done);
 }
@@ -650,10 +653,12 @@ export function playMiss(stage: Stage, { typed, lamp, flourish = null }: StrikeI
   });
   lampDies(scope, lampEl, T.lampFlicker);
   stage.scene?.lampOut(lamp, T.saucerLamp);
-  if (!flourish) stage.scene?.react('recoil', T.recoil);
   printHint(scope, hint, T.hint);
   const field = q(stage.pad, '[data-field]')?.parentElement ?? null;
   const end = flourish ? playFlourish(scope, stage, flourish, field, FLOURISH_AT.miss) : 0;
+  // The third strike (its lamp the last of three) earns a facepalm, over a groan's own recoil too; a flourish brings its own reaction to the others.
+  if (lamp >= MAX_STRIKES - 1) stage.scene?.react('facepalm', T.recoil);
+  else if (!flourish) stage.scene?.react('recoil', T.recoil);
   return done(scope, Math.max(T.done, end));
 }
 
@@ -864,16 +869,20 @@ function slideIn(scope: Scope, el: Element | null, delay: number, u: number): vo
 }
 
 /** A prompt printing onto the pad. Resolves when it is live and the clock should start. */
-export function playPromptIn(stage: Stage): Promise<void> {
+export function playPromptIn(stage: Stage, opts: { phase?: LightPhase } = {}): Promise<void> {
   const scope = openScope('intro');
   const { pad, scene } = stage;
   scene?.calm();
+  // The evening turns with the question: three held steps, or one cut under reduced motion.
+  const turn = opts.phase && scene && opts.phase !== scene.phase ? opts.phase : null;
   if (prefersReducedMotion()) {
+    if (turn) scene?.setPhase(turn, { cut: true });
     fadeIn(scope, q(pad, '[data-glass]'), REDUCED.PROMPT_IN);
     return done(scope, REDUCED.PROMPT_IN);
   }
   const u = unitOf();
   const T = PROMPT_IN;
+  if (turn) scene?.setPhase(turn, { delay: T.question });
   typeIn(scope, q(pad, '[data-question] h2'), T.question);
   holdBack(scope, q(pad, '[data-question] p'), T.body);
   qa(pad, '[data-slot]').forEach((el, i) => slideIn(scope, el, T.body + i * T.slotStagger, u));

@@ -7,7 +7,7 @@ import type { Scene } from '../motion/scene';
 import { useClockBeat } from './useClockBeat';
 
 function scene() {
-  return { rimMode: vi.fn(), dimStars: vi.fn(), react: vi.fn() };
+  return { rimMode: vi.fn(), dimStars: vi.fn(), react: vi.fn(), tapFoot: vi.fn() };
 }
 
 let host: HTMLElement;
@@ -45,12 +45,22 @@ describe('the final seconds', () => {
     expect(world.dimStars).not.toHaveBeenCalled();
   });
 
+  it('has the alien tap its foot through the last five, and stop when the prompt ends', async () => {
+    await show(6, true);
+    expect(world.tapFoot).not.toHaveBeenCalled();
+    await show(5, true);
+    await show(4, true);
+    expect(world.tapFoot).toHaveBeenLastCalledWith(true);
+    await show(3, false);
+    expect(world.tapFoot).toHaveBeenLastCalledWith(false);
+  });
+
   it('flickers the rim and dims the stars, and puts both back when the prompt ends in time', async () => {
     await show(5, true);
     expect(world.rimMode).toHaveBeenCalledExactlyOnceWith('flicker');
     expect(world.dimStars).toHaveBeenCalledExactlyOnceWith(true);
     await show(3, false);
-    expect(world.rimMode).toHaveBeenLastCalledWith('chase');
+    expect(world.rimMode).toHaveBeenLastCalledWith('progress');
     expect(world.dimStars).toHaveBeenLastCalledWith(false);
   });
 

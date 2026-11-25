@@ -1,64 +1,47 @@
 /**
  * The cast, as pixel sprites. Each sprite is rows of palette keys; '.' is
- * empty. Built by small drawing operations so every frame of a sprite has
- * the same size and the differences between frames read as poses.
+ * empty. Built by small drawing operations (`Grid`) so every frame of a
+ * sprite has the same size and the differences between frames read as poses.
+ * The ship lives in `cast/ship.ts` and is re-exported here.
  *
  * Palette keys:
  *   k outline      s skin        S skin shade   e eye       w eye glint
  *   b suit         B suit shade  p held pad     q pad glass
- *   d dome glass   D dome shine  g dome foot    h hull top  l hull highlight
- *   m hull         M hull shade  n underside
+ *   l hull, lit    h hull        m hull, shaded M hull, deep
+ *   n underside    d dome glass  D dome shine   g dome, deep
+ *   r ramp light
  */
+import { Grid, type Sprite } from './grid';
 
-export type Sprite = readonly string[];
-
-class Grid {
-  readonly rows: string[][];
-  constructor(
-    readonly w: number,
-    readonly h: number,
-  ) {
-    this.rows = Array.from({ length: h }, () => Array<string>(w).fill('.'));
-  }
-  put(x: number, y: number, c: string): this {
-    const row = this.rows[y];
-    if (row && x >= 0 && x < this.w) row[x] = c;
-    return this;
-  }
-  span(x0: number, x1: number, y: number, c: string): this {
-    for (let x = x0; x <= x1; x++) this.put(x, y, c);
-    return this;
-  }
-  /** A row with an outline pixel at each end and a fill between. */
-  band(x0: number, x1: number, y: number, fill: string, edge = 'k'): this {
-    return this.span(x0 + 1, x1 - 1, y, fill).put(x0, y, edge).put(x1, y, edge);
-  }
-  shiftRows(dy: number): this {
-    const blank = () => Array<string>(this.w).fill('.');
-    const moved = this.rows.map((_, y) => this.rows[y - dy]?.slice() ?? blank());
-    moved.forEach((r, y) => (this.rows[y] = r));
-    return this;
-  }
-  /** Moves rows y0-y1 down by `dy`, over whatever is there; what they leave behind is empty. */
-  moveRows(y0: number, y1: number, dy: number): this {
-    const block = this.rows.slice(y0, y1 + 1).map((r) => r.slice());
-    for (let y = y0; y <= y1; y++) this.rows[y] = Array<string>(this.w).fill('.');
-    block.forEach((row, i) => row.forEach((c, x) => c !== '.' && this.put(x, y0 + i + dy, c)));
-    return this;
-  }
-  /** Moves the same rows sideways by `dx`. */
-  moveCols(y0: number, y1: number, dx: number): this {
-    for (let y = y0; y <= y1; y++) {
-      const row = this.rows[y]?.slice() ?? [];
-      this.rows[y] = Array<string>(this.w).fill('.');
-      row.forEach((c, x) => c !== '.' && this.put(x + dx, y, c));
-    }
-    return this;
-  }
-  done(): Sprite {
-    return this.rows.map((r) => r.join(''));
-  }
-}
+export { Grid, type Sprite } from './grid';
+export {
+  BELLY_LAMPS,
+  BELLY_Y,
+  DISH,
+  DISH_FRAMES,
+  EMITTER,
+  HATCH_W,
+  HATCH_X,
+  HATCH_Y0,
+  HATCH_Y1,
+  LAMP_W,
+  LEGS,
+  MINI_ENGINE,
+  MINI_H,
+  MINI_RIM,
+  MINI_RIM_Y,
+  MINI_W,
+  RAMP,
+  RIM_LIGHTS,
+  RIM_Y,
+  SAUCER,
+  SAUCER_H,
+  SAUCER_MINI,
+  SAUCER_SQUASH,
+  SAUCER_STRETCH,
+  SAUCER_W,
+  STRETCH_RISE,
+} from './cast/ship';
 
 /* ------------------------------------------------------------------ alien */
 
@@ -68,8 +51,8 @@ export const ALIEN_H = 27;
 export const ALIEN_HANDS = { x: 9, y: 20 } as const;
 /** The top of its head, from the sprite's top-left: the rows above are room for raised hands. */
 export const ALIEN_HEAD_Y = 4;
-/** How far it sinks through the hatch to be gone from view. */
-export const ALIEN_SINK = 16;
+/** How far it sinks through the hatch to be gone from view: its whole height from the top of its head. */
+export const ALIEN_SINK = ALIEN_H - ALIEN_HEAD_Y;
 
 /** Each row of the head: y, first and last column. */
 const HEAD_ROWS = [[5, 4, 13], [6, 3, 14], [7, 2, 15], [8, 2, 15], [9, 2, 15], [10, 2, 15], [11, 3, 14], [12, 4, 13]] as const;
@@ -176,11 +159,67 @@ function passing(g: Grid, leading: 'left' | 'right'): Grid {
   return g;
 }
 
+/** A knee raised: that leg's boot comes `n` rows off the ground and its shin shortens under the suit. */
+function liftLeg(g: Grid, side: 'left' | 'right', n: number): Grid {
+  const [x0, x1] = side === 'left' ? [4, 8] : [9, 13];
+  for (let y = 22; y <= 26; y++) for (let x = x0; x <= x1; x++) g.put(x, y, y + n <= 26 ? (g.rows[y + n]?.[x] ?? '.') : '.');
+  return g;
+}
+
+/** Its left hand on its hip, the elbow out to the side. */
+function handOnHip(g: Grid): Grid {
+  clearArm(g, 'left');
+  g.put(1, 16, 'k').span(2, 3, 16, 'b');
+  g.put(0, 17, 'k').span(1, 2, 17, 'b').put(3, 17, 'k');
+  g.put(0, 18, 'k').put(1, 18, 'b').put(2, 18, 'k');
+  g.put(0, 19, 'k').put(1, 19, 'b').put(2, 19, 'b').put(3, 19, 'k');
+  g.put(1, 20, 'k').put(2, 20, 'b').put(3, 20, 's');
+  g.put(2, 21, 'k').put(3, 21, 's');
+  return g.put(3, 22, 'k');
+}
+
+/**
+ * Its right hand up at its chin: the forearm rises past the shoulder from an
+ * elbow held out at its side. Columns 11-17 from row 12 down, '.' untouched.
+ */
+const CHIN_HAND = [
+  '...k...',
+  'kSSk...',
+  'SSSk...',
+  'kBBk...',
+  'kBBkBBk',
+  'kBBkBBk',
+  'kBBBBBk',
+  'Bkkkkk.',
+] as const;
+
+function handToChin(g: Grid): Grid {
+  clearArm(g, 'right');
+  CHIN_HAND.forEach((row, i) => [...row].forEach((c, dx) => c !== '.' && g.put(11 + dx, 12 + i, c)));
+  return g;
+}
+
+/** Its left hand over its left eye, the arm folded up from the shoulder. Drawn after the head has dropped `drop` rows. */
+function palmOverEye(g: Grid, drop: number): Grid {
+  clearArm(g, 'left');
+  const top = 8 + drop;
+  // The palm, in the shade it casts on its face, outlined where it leaves the face.
+  for (let y = top; y <= top + 3; y++) g.span(3, 7, y, 'S');
+  g.span(3, 7, top - 1, 'k').put(2, top, 'k').put(2, top + 1, 'k').put(8, top + 1, 'k').put(8, top + 2, 'k').span(4, 7, top + 4, 'k');
+  // The wrist and forearm down to the elbow, then the upper arm back to the shoulder.
+  for (let y = top + 2; y <= 16; y++) g.put(1, y, 'k').span(2, 3, y, 'b').put(4, y, y >= 16 ? 'k' : (g.rows[y]?.[4] ?? '.'));
+  return g.span(1, 3, 17, 'k');
+}
+
 export const ALIEN = {
   /** Breathing out. */
   idleA: alienBase().done(),
-  /** Breathing in: the shoulders fill out. */
-  idleB: alienBase().band(5, 12, 15, 'b').done(),
+  /** Breathing in: the shoulders fill out and the hands rise with them. */
+  idleB: (() => {
+    const g = clearArms(alienBase());
+    armsDown(g, -1, -1);
+    return g.band(5, 12, 15, 'b').done();
+  })(),
   /** A blink: one breath in a while, seeded. */
   blink: alienBase(shutEyes).done(),
   /** A four-frame stride. The left boot leads, and the arms swing against it. */
@@ -256,91 +295,32 @@ export const ALIEN = {
     armsDown(g, 1, 1);
     return g.done();
   })(),
+  /** Celebration, one arm thrown up, the other fist pumped by its cheek, a boot kicked up. */
+  cheerC: liftLeg(armUp(armUp(clearArms(alienBase(gladEyes)), 'left'), 'right', 10), 'right', 1).done(),
+  /** It makes a note of it: a hand up at its chin, eyes up and to the side. */
+  note: handToChin(alienBase(openEyes(-1, -1))).done(),
+  /** The third strike: the head drops, lids half down, its left hand over its eye. */
+  facepalm: palmOverEye(dropHead(alienBase(lowEyes), 2), 2).done(),
+  /** Watching the clock: a hand on its hip, eyes down at the pad, the right boot up... */
+  tapA: liftLeg(handOnHip(alienBase(openEyes(1, 1))), 'right', 1).done(),
+  /** ...and down. */
+  tapB: handOnHip(alienBase(openEyes(1, 1))).done(),
+  /** Up a ramp: the left knee high, the right hand swinging forward, eyes on its feet. */
+  climbA: (() => {
+    const g = clearArms(alienBase(openEyes(0, 1)));
+    armsDown(g, 0, -2);
+    return liftLeg(g, 'left', 2).done();
+  })(),
+  /** ...then the right knee, the left hand. */
+  climbB: (() => {
+    const g = clearArms(alienBase(openEyes(0, 1)));
+    armsDown(g, -2, 0);
+    return liftLeg(g, 'right', 2).done();
+  })(),
 } as const satisfies Record<string, Sprite>;
 
 export type AlienFrame = keyof typeof ALIEN;
 
-/* ----------------------------------------------------------------- saucer */
-
-export const SAUCER_W = 56;
-export const SAUCER_H = 19;
-/** Running lights along the rim, two pixels wide: x positions on RIM_Y. */
-export const RIM_LIGHTS = [3, 9, 15, 21, 27, 33, 39, 45, 51] as const;
-export const RIM_Y = 9;
-/** The three underside lamps, two pixels wide, twins of the strike lamps on the pad. */
-export const BELLY_LAMPS = [15, 27, 39] as const;
-export const BELLY_Y = 14;
-/** Hatch: centred on HATCH_X, rows HATCH_Y0-HATCH_Y1, up to HATCH_W wide. */
-export const HATCH_X = 28;
-export const HATCH_Y0 = 7;
-export const HATCH_Y1 = 14;
-export const HATCH_W = 8;
-/** Where the beam leaves the hull. */
-export const EMITTER = { x: 28, y: 15 } as const;
-/** The two skids: first and last column, on the bottom row. */
-export const SKIDS = [[9, 19], [36, 46]] as const;
-
-export const SAUCER: Sprite = (() => {
-  const g = new Grid(SAUCER_W, SAUCER_H);
-  // The dome: two shine pixels up on the lit side, a second low on the far one, a reflection along its foot.
-  g.span(20, 35, 0, 'k');
-  g.band(18, 37, 1, 'd').span(21, 22, 1, 'D');
-  g.band(16, 39, 2, 'd').put(19, 2, 'D');
-  g.band(15, 40, 3, 'd').put(36, 3, 'D');
-  g.band(14, 41, 4, 'g');
-  // The hull, lit along its upper left.
-  g.span(9, 46, 5, 'k');
-  g.band(6, 49, 6, 'h').span(9, 22, 6, 'l');
-  g.band(4, 51, 7, 'h').span(6, 12, 7, 'l');
-  g.band(2, 53, 8, 'h').span(3, 6, 8, 'l');
-  g.band(1, 54, RIM_Y, 'm');
-  g.band(0, 55, 10, 'm');
-  g.band(0, 55, 11, 'M');
-  g.band(1, 54, 12, 'M');
-  g.band(3, 52, 13, 'n');
-  g.band(6, 49, 14, 'n');
-  // A housing under each running light.
-  for (const x of RIM_LIGHTS) g.span(x - 1, x + 2, RIM_Y + 1, 'n');
-  g.span(9, 46, 15, 'k');
-  // Struts and skids.
-  g.span(14, 15, 16, 'k').span(40, 41, 16, 'k').span(13, 14, 17, 'k').span(41, 42, 17, 'k');
-  for (const [x0, x1] of SKIDS) g.span(x0, x1, 18, 'k');
-  return g.done();
-})();
-
-/** The hull a pixel shorter at touchdown: the dome's middle row is pressed out. */
-export const SAUCER_SQUASH: Sprite = ['.'.repeat(SAUCER_W), ...SAUCER.filter((_, y) => y !== 2)];
-
-/** The frame before contact: a row taller, as if reaching for the ground. Drawn a row higher. */
-export const SAUCER_STRETCH: Sprite = [...SAUCER.slice(0, 3), SAUCER[2] as string, ...SAUCER.slice(3)];
-
-/* ----------------------------------------------------------- passing ship */
-
-/**
- * Another saucer of the fleet, far off: the same dome, hull and running
- * lights as SAUCER, drawn small by hand so it stays readable at a distance.
- */
-export const MINI_W = 21;
-export const MINI_H = 9;
-/** Running lights along its rim: x positions on MINI_RIM_Y. */
-export const MINI_RIM = [3, 6, 9, 11, 14, 17] as const;
-export const MINI_RIM_Y = 5;
-/** Where its engine glows, from the sprite's top-left: just under the hull. */
-export const MINI_ENGINE = { x: 10, y: 9 } as const;
-
-export const SAUCER_MINI: Sprite = (() => {
-  const g = new Grid(MINI_W, MINI_H);
-  g.span(8, 12, 0, 'k');
-  g.band(7, 13, 1, 'd').span(8, 9, 1, 'D');
-  g.band(6, 14, 2, 'd').put(7, 2, 'D');
-  g.span(3, 17, 3, 'k');
-  g.band(2, 18, 4, 'h');
-  g.band(1, 19, 5, 'h');
-  g.band(0, 20, 6, 'm');
-  g.band(1, 19, 7, 'M');
-  g.span(5, 15, 8, 'k');
-  return g.done();
-})();
 
 /* ------------------------------------------------------------------ props */
 

@@ -130,19 +130,19 @@ describe('scene rendering', () => {
         [
           {
             "height": 384,
-            "pixels": "ec7cc50ee2df1407c5366c5d66ba6228014889537dbb1d004a6393c08153acef",
+            "pixels": "5fbdb7d1c43c0e25fb5c82f7503e2b747850222264ba2b22894e89aed5af4f27",
             "seed": 0,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "0790dfe3feb50131a2db280e04bd01a656fbede468d62107be2512cd93d81d8a",
+            "pixels": "5a35baa25d29057a92ad0d20dfb911b5ac3f3058754631f70819e69b045f7dc8",
             "seed": 42,
             "width": 512,
           },
           {
             "height": 384,
-            "pixels": "6cbe75657165e70a73a56ffc2684b249ca7dfc90d36af74d239a59aa805f5577",
+            "pixels": "385e57c60a4b4a4e923d104b691da0167aea92ef2ed73e389a08442c1dac5672",
             "seed": 4294967295,
             "width": 512,
           },
@@ -218,7 +218,7 @@ describe('scene rendering', () => {
       scene.setLayout(new DOMRect(padX, 150, 476, 300), new DOMRect(padX, 8, 476, 90));
       const world = scene as unknown as { layout: string; saucer: { x: number }; alien: { homeX: number } };
       expect(world.layout).toBe('side');
-      expect(world.saucer.x).toBeGreaterThanOrEqual(-20);
+      expect(world.saucer.x).toBeGreaterThanOrEqual(-Math.round(SAUCER_W * 0.45));
       expect(world.alien.homeX).toBeGreaterThan(world.saucer.x + SAUCER_W);
     } finally {
       if (previousStyle === null) document.documentElement.removeAttribute('style');
@@ -270,9 +270,10 @@ describe('scene rendering', () => {
       scene.setLayout(new DOMRect(8, 120, 284, 70), new DOMRect(8, 8, 284, 82));
       scene.settle();
       scene.paint();
-      const world = scene as unknown as { actorsFit: boolean; b32: Uint32Array; sprite: Record<string, number>; W: number };
+      const world = scene as unknown as { actorsFit: boolean; b32: Uint32Array; ship: Record<string, number>; W: number };
       expect(world.actorsFit).toBe(false);
-      expect([...world.b32].includes(world.sprite.d as number)).toBe(true);
+      // Its dome, in the ship's own glass.
+      expect([...world.b32].includes(world.ship.d as number)).toBe(true);
     } finally {
       if (previousStyle === null) document.documentElement.removeAttribute('style');
       else document.documentElement.setAttribute('style', previousStyle);
@@ -616,7 +617,7 @@ describe('completion world', () => {
     expect(world.farewell).toBe(0);
     await until(COMPLETION_SALUTE.thanks + 150);
     expect(world.farewell).toBe(1);
-    expect(world.rim).toBe('chase');
+    expect(world.rim).toBe('progress');
     expect(world.particles).toHaveLength(0);
     await until(COMPLETION_SALUTE.handoff + 100);
     expectCompletion(scene);
@@ -756,7 +757,7 @@ describe('flourish effects', () => {
     groundY: number;
   }
   const rest = (w: Stagecraft) => [w.saucer.hover, w.saucer.wobble, w.saucer.squash, w.alien.lift, w.rim, w.reaction];
-  const RESTING = [0, 0, false, 0, 'chase', null];
+  const RESTING = [0, 0, false, 0, 'progress', null];
 
   function busyScene() {
     const { scene } = makeScene();

@@ -11,8 +11,14 @@
  * only when an animation is live or an ambient loop reaches its next tick,
  * and it stops while the tab is hidden. The starfield, planets and horizon are
  * seeded per day, so everyone sees the same landing site.
+ *
+ * A round runs from sunset through blue hour into night (`site/light.ts`):
+ * the desert is baked once for each light, and for the step half way between
+ * two, and the night is the old night, unchanged.
  */
+import type { ProgressLamp } from '../app/selectors';
 import { mulberry32 } from '../game/random';
+import { blendLight, readLights, type Light, type LightPhase } from './site/light';
 import {
   ALIEN,
   ALIEN_H,
@@ -24,11 +30,15 @@ import {
   BELLY_LAMPS,
   BELLY_Y,
   BRUSH,
+  DISH,
+  DISH_FRAMES,
   EMITTER,
   HATCH_W,
   HATCH_X,
   HATCH_Y0,
   HATCH_Y1,
+  LAMP_W,
+  LEGS,
   MAST,
   MINI_ENGINE,
   MINI_H,
@@ -36,6 +46,7 @@ import {
   MINI_RIM_Y,
   MINI_W,
   NEAR_STONES,
+  RAMP,
   RIM_LIGHTS,
   RIM_Y,
   SAUCER,
@@ -44,13 +55,13 @@ import {
   SAUCER_STRETCH,
   SAUCER_MINI,
   SAUCER_W,
-  SKIDS,
   STONES,
+  STRETCH_RISE,
   saguaro,
   type AlienFrame,
   type Sprite,
 } from './sprites';
-import { ABANDON, AMBIENT, ARRIVAL, COMPLETION, COMPLETION_SALUTE, DURATION, FRAME, SALUTE } from './tokens';
+import { ABANDON, AMBIENT, ARRIVAL, COMPLETION, COMPLETION_SALUTE, DURATION, FRAME, PHASE_SHIFT, SALUTE } from './tokens';
 
 /* ------------------------------------------------------------- utilities */
 
@@ -100,18 +111,20 @@ function dithered(r: number, g: number, b: number, x: number, y: number): RGBA {
 const GROUND_SHARE = 0.36;
 
 /**
- * The desert floor: how much of the soil shows through the night at the horizon
- * and at the foot of its detailed strip, how deep that strip is (all the ground
- * a wide screen has), and how far below it the soil takes to ease into the dark
- * on a tall one.
+ * The desert floor: how deep its detailed strip is (all the ground a wide
+ * screen has), and how far below it the soil takes to ease into the dark on a
+ * tall one. How much soil shows over the shadow is the light's (`Light.soil`).
  */
-const FIELD = { far: 0.27, near: 0.45, rows: 12, fadeShort: 48 } as const;
+const FIELD = { rows: 12, fadeShort: 48 } as const;
 
 /** How far to the side the saucer starts its swoop down, in world pixels. */
 const SWOOP = 40;
 
-/** The departing ship's sprite, by its width: the hull above `mini`, the small hull above `dot`, then a point. */
-const DISTANCE = { mini: 40, dot: 8 } as const;
+/**
+ * The departing ship's sprite, by its width: the hull above `mini`, the small
+ * hull above `dot`, then a point. Tuned on a 19-row hull and scaled with it.
+ */
+const DISTANCE = { mini: Math.round((40 * SAUCER_H) / 19), dot: 8 } as const;
 
 /** The stride, a frame at a time. */
 const WALK: readonly AlienFrame[] = ['walkA', 'walkB', 'walkC', 'walkD'];
@@ -119,16 +132,65 @@ const WALK: readonly AlienFrame[] = ['walkA', 'walkB', 'walkC', 'walkD'];
 /** The left room that makes a landing site side-on. Frozen: a larger cast runs off the edge instead of hiding behind the pad. */
 const SIDE_ROOM = 66;
 
-/** The ending camera looks at this height above the ground: about the middle of the cast. */
-const CAMERA_LIFT = 30;
+/** The ending camera looks at this height above the ground: about the middle of the cast. Tuned on a 19-row hull and scaled with it. */
+const CAMERA_LIFT = Math.round((30 * SAUCER_H) / 19);
+
+/** The column the alien centres on to go up or down the ramp, from the ship's left edge. */
+const HATCH_MID = HATCH_X + HATCH_W / 2;
+
+/** The ship's outer feet, first and last column from its left edge: where it raises dust and leaves its ring. */
+const FEET = { x0: LEGS[0][0], x1: LEGS[2][1] } as const;
+
+/** The first row of the ship's legs, under the belly's outline: struts, then foot pads on the bottom row. */
+const LEG_TOP = 23;
+/** How many rows its legs reach below the belly, fully down. */
+const LEG_ROWS = SAUCER_H - LEG_TOP;
+
+/**
+ * The hull with its legs `out` rows down (0 to LEG_ROWS): they grow from the
+ * belly a row at a time, struts first and the foot pads last, and fold back
+ * up the same way.
+ */
+const HULL_LEGS: readonly Sprite[] = Array.from({ length: LEG_ROWS + 1 }, (_, out) =>
+  SAUCER.map((row, y) => (y < LEG_TOP + out ? row : '.'.repeat(SAUCER_W))),
+);
+
+/** Folding down over the last six frames before touchdown: the rows out on each of the first five (the sixth is the stretch). */
+const LEGS_DOWN = [1, 1, 2, 2, 3] as const;
+
+/** How many rows the ramp climbs from the ground to the hatch: one for each of its rows. */
+const RAMP_RISE = RAMP.length;
+
+/** Going up or down the ramp: two steps of two frames each, `climbA` and `climbB`, each standing this many rows up it. */
+const CLIMB = { dur: FRAME * 4, low: 1, high: 3 } as const;
+
+/** How many rim lamps the ship carries: one for each prompt of the round. */
+const ROUND_LAMPS = RIM_LIGHTS.length;
+
+/** A rim lamp keeping the score: the token for each prompt's state. A live lamp blinks between phosphor and off. */
+const PROGRESS_TONE: Readonly<Record<Exclude<ProgressLamp, 'live'>, string>> = { off: 'lamp-off', zero: 'warn-soft', low: 'ok', mid: 'ok', max: 'rare' };
+
+/**
+ * Sprite keys that make their own light, so the evening never tints them: the
+ * eyes and their glint, the dome's glass, the held pad's glass, the warn red
+ * and the warm light in the ship's ramp.
+ */
+const CAST_EMISSIVE: readonly string[] = ['e', 'w', 'd', 'D', 'g', 'q', '#', 'r'];
+
+/** How long each swapped frame of a reaction holds, in ms. */
+const REACTION_BEAT = 150;
 
 /** The floor a wide screen raises under the cast: this share of its height, within these rows. */
 const FLOOR = { share: 0.14, min: 12, max: 64 } as const;
 
-/** The faint glow off the top left: its peak mix, its centre row, and the rows it stays out of at the very top. */
-const GLOW = { peak: 0.3, y: 40, clearTop: 24 } as const;
+/** The faint glow off the top left: its centre row, and the rows it stays out of at the very top. Its peak is the light's. */
+const GLOW = { y: 40, clearTop: 24 } as const;
 
-/** How much of the desert's daytime colour survives the moonlight. */
+/**
+ * How much of the desert's daytime colour survives the moonlight. Each mix
+ * the desert is baked with is tuned at this, and scaled by the light's own
+ * `lit` (which at night is this), so the night is the old night exactly.
+ */
 const MOONLIT = 0.5;
 
 /** The ending camera's furthest push: the largest whole device-pixel size under this zoom. */
@@ -192,7 +254,12 @@ interface Tween {
   step: (p: number) => void;
 }
 
-type RimMode = 'off' | 'flicker' | 'chase' | 'fast' | 'dim' | 'party';
+/**
+ * What the rim lamps show. 'progress', the resting mode, is the round's
+ * scoreboard (see `setProgress`); the others play over all seven lamps for a
+ * moment and hand back to it.
+ */
+type RimMode = 'progress' | 'off' | 'flicker' | 'chase' | 'fast' | 'dim' | 'party';
 
 /** The salute's running lights: each light steps through these in turn. */
 const PARTY = ['ok', 'phos', 'scan', 'ink-bright'] as const;
@@ -210,6 +277,29 @@ interface Beam {
 }
 
 type Palette = Record<string, RGBA>;
+
+/**
+ * Everything the light decides, for one held step of the evening: the baked
+ * sky and desert, the cast's and the ship's colours, how many stars are out
+ * and how strongly the planets show, and the ground's own tints.
+ */
+interface Look {
+  readonly sky: Uint32Array;
+  readonly sprite: Palette;
+  readonly ship: Palette;
+  readonly stars: number;
+  readonly planets: number;
+  /** The belly lamps' light on the ground, solid and at its edge. */
+  readonly landing: RGBA;
+  readonly landingEdge: RGBA;
+  /** The darkest ground: contact shadows and the scorch. */
+  readonly deep: RGBA;
+  readonly hill: RGBA;
+  /** The grains the wind blows along the ripples. */
+  readonly grain: RGBA;
+  /** A lamp that is off, on the rim or the belly. */
+  readonly lampOff: RGBA;
+}
 
 /** A sprite planted in the desert: its left edge, and the row its base stands on. */
 interface Planted {
@@ -285,7 +375,19 @@ const THANKS: Sprite = [
 
 /* ------------------------------------------------------------------ scene */
 
-export type Reaction = 'nod' | 'recoil' | 'shrug' | 'tilt' | 'glance' | 'celebrate' | 'dance' | 'wave' | 'headshake' | 'slump';
+export type Reaction =
+  | 'nod'
+  | 'recoil'
+  | 'shrug'
+  | 'tilt'
+  | 'glance'
+  | 'celebrate'
+  | 'dance'
+  | 'wave'
+  | 'headshake'
+  | 'slump'
+  | 'facepalm'
+  | 'note';
 
 /** Canvas is decorative; callers can keep the game playable when 2D rendering is unavailable. */
 export class CanvasUnavailableError extends Error {
@@ -306,7 +408,6 @@ export class Scene {
   private front!: ImageData;
   private b32 = new Uint32Array(0);
   private f32 = new Uint32Array(0);
-  private sky = new Uint32Array(0);
 
   private W = 1;
   private H = 1;
@@ -315,7 +416,17 @@ export class Scene {
 
   private colors: Palette = {};
   private sprite: Palette = {};
-  private desertColors: Palette = {};
+  private ship: Palette = {};
+  /** The evening's three lights. */
+  private lights!: Readonly<Record<LightPhase, Light>>;
+  /** The light the desert is in, or is turning to. Night until a round says otherwise. */
+  private light: LightPhase = 'night';
+  /** A turn of the light under way: the light it leaves, and when its halfway and final steps show. */
+  private shift: { from: LightPhase; half: number; done: number } | null = null;
+  /** Each held step's look, keyed by its light (or `from>to` for a halfway step); dropped when the world is rebuilt. */
+  private looks = new Map<string, Look>();
+  /** What is on screen now. */
+  private look!: Look;
 
   private stars: Star[] = [];
   private planet: Planet = { x: 0, y: 0, r: 0, back: [], body: [], front: [] };
@@ -341,11 +452,29 @@ export class Scene {
   private starFade = 1;
   private planetRise = 0;
   private starBoost = 0;
-  private saucer = { x: 0, y: 0, restY: 0, visible: true, squash: false, stretch: false, hatch: 1, hover: 0, wobble: 0 };
-  private alien = { x: 0, y: 0, homeX: 0, visible: true, frame: 'idleA' as AlienFrame | 'auto', flip: false, walking: false, lift: 0 };
-  /** A pose held until `until`; with `alternate` it swaps poses on a beat, and `mirror` flips the alternate. */
-  private reaction: { frame: AlienFrame; flip: boolean; until: number; alternate?: AlienFrame; mirror?: boolean } | null = null;
-  private rim: RimMode = 'chase';
+  /** `hatch` is how far its light is open (0-1), `ramp` how many rows of the ramp are down, `legs` how many rows of the legs. */
+  private saucer = { x: 0, y: 0, restY: 0, visible: true, squash: false, stretch: false, hatch: 1, ramp: RAMP_RISE, legs: LEG_ROWS, hover: 0, wobble: 0 };
+  /** `lift` is a hop off the ground; `ramp` how many rows up the ramp it stands. */
+  private alien = { x: 0, y: 0, homeX: 0, visible: true, frame: 'idleA' as AlienFrame | 'auto', flip: false, walking: false, lift: 0, ramp: 0 };
+  /**
+   * A pose held until `until`. With `alternate` it swaps poses on a beat, and
+   * `mirror` flips the alternate; with `cycle` it steps through those poses on
+   * a beat instead; with `then` it changes to a second pose at that time.
+   */
+  private reaction: {
+    frame: AlienFrame;
+    flip: boolean;
+    until: number;
+    alternate?: AlienFrame;
+    mirror?: boolean;
+    cycle?: readonly AlienFrame[];
+    then?: { frame: AlienFrame; at: number };
+  } | null = null;
+  /** The alien taps its foot, watching the clock's last seconds. */
+  private tapping = false;
+  private rim: RimMode = 'progress';
+  /** The round's prompts as the rim shows them: as `selectProgressLamps`. */
+  private progress: ProgressLamp[] = Array<ProgressLamp>(ROUND_LAMPS).fill('off');
   private belly = [true, true, true];
   private bellyFlicker: Array<number | null> = [null, null, null];
   private beam: Beam | null = null;
@@ -457,7 +586,8 @@ export class Scene {
       'planet-2', 'planet-3', 'planet-4', 'planet-storm', 'planet-dark', 'planet-glow', 'planet-ring', 'planet-ring-dim',
       'companion-ocean', 'companion-cloud', 'companion-lit', 'companion-dark', 'companion-glow',
       'star-warm', 'star-cool', 'alien-skin', 'alien-shade', 'hill', 'ridge', 'ridge-hi', 'horizon', 'haze', 'dirt', 'dirt-hi', 'cactus', 'cactus-hi',
-      'bloom', 'scrub',
+      'bloom', 'scrub', 'warn-soft', 'hull-0', 'hull-1', 'hull-2', 'hull-3', 'hull-edge', 'dome', 'dome-shine', 'dome-deep',
+      'ramp-light', 'lamp-off', 'hazard',
     ];
     this.colors = Object.fromEntries(names.map((n) => [n, pack(c(`--${n}`))]));
     const k = this.colors;
@@ -472,15 +602,20 @@ export class Scene {
       B: p('pad'),
       p: p('pad-hi-2'),
       q: p('phos-soft'),
-      d: p('scan-soft'),
-      D: p('scan'),
-      g: mix(p('scan-soft'), p('scan'), 0.3),
-      h: p('pad-hi-2'),
-      l: p('pad-hi-3'),
-      m: p('pad-hi'),
-      M: p('pad'),
-      n: p('pad-lo'),
       '#': p('warn'),
+    };
+    // The ship, its far-off fleet and its roof dish, in their own steel.
+    this.ship = {
+      k: p('hull-edge'),
+      l: p('hull-0'),
+      h: p('hull-1'),
+      m: p('hull-2'),
+      M: p('hull-3'),
+      n: p('pad-lo'),
+      d: p('dome'),
+      D: p('dome-shine'),
+      g: p('dome-deep'),
+      r: p('ramp-light'),
     };
     this.colors.beam = pack(c('--scan'), 0.22);
     this.colors.beamEdge = pack(c('--scan'), 0.5);
@@ -489,24 +624,8 @@ export class Scene {
     this.colors.okSpark = pack(c('--ok'));
     this.colors.okBeam = pack(c('--ok'), 0.16);
     this.colors.okEdge = pack(c('--ok'), 0.4);
-    // The field at the horizon: soil laid thinly over the night.
-    this.colors.field = mix(p('void-3'), p('dirt'), FIELD.far);
-    // The belly lamps tint the ground in broad, sparse pixels, not a blur.
-    this.colors.landing = mix(p('field'), p('phos-soft'), 0.2);
-    this.colors.landingEdge = mix(p('field'), p('phos-soft'), 0.1);
-    // The desert by moonlight, its shadow sides sinking further into the night.
-    const moon = (n: string, amount = MOONLIT) => mix(p('void-3'), p(n), amount);
-    this.desertColors = {
-      C: moon('cactus-hi'),
-      c: moon('cactus'),
-      K: moon('cactus', MOONLIT * 0.6),
-      f: moon('bloom', 0.7),
-      h: moon('dirt-hi', 0.55),
-      r: mix(p('void-0'), p('dirt'), 0.35),
-      s: mix(p('void-0'), p('dirt'), 0.2),
-      B: moon('scrub', 0.6),
-      b: moon('scrub', 0.4),
-    };
+    this.lights = readLights((token) => pack(c(`--${token}`)));
+    this.looks.clear();
     this.colors.engineGlow = mix(p('void-2'), p('scan'), 0.3);
     this.colors.engineCore = mix(p('scan'), p('ink-bright'), 0.6);
   }
@@ -602,43 +721,14 @@ export class Scene {
     // Where the ground is, and which side the landing site is on.
     const leftRoom = this.pad.x;
     this.layout = leftRoom >= SIDE_ROOM ? 'side' : 'top';
+    const natural = Math.round(H * GROUND_SHARE);
+    const shipRoom = this.topLimit + SAUCER_H + 12;
     this.groundY =
       this.layout === 'side'
         ? H - Math.max(FLOOR.min, Math.min(FLOOR.max, Math.round(H * FLOOR.share)))
-        : Math.min(H - 16, Math.max(this.topLimit + SAUCER_H + 12, Math.round(H * GROUND_SHARE)));
-    this.actorsFit = this.layout === 'side' || this.groundY - this.topLimit >= ALIEN_H + 6;
-
-    // Sky: one continuous gradient through the night's tones down to the horizon,
-    // ordered-dithered below a whole channel step so no row of it reads as a band.
-    // High on the left, out of frame, something faint explains the light on everything.
-    this.sky = new Uint32Array(W * H);
-    const tones = ['void-0', 'void-1', 'void-2', 'void-3', 'horizon'].map((k) => rgb(this.col(k)));
-    const stops = [0, 0.45, 0.7, 0.88, 1].map((s) => s * Math.max(1, this.groundY));
-    const glowTone = rgb(this.col('ink-faint'));
-    const glowReach = (0.34 + mulberry32(this.seed ^ 0x51a7c0de)() * 0.1) * W;
-    const last = stops.length - 1;
-    for (let y = 0; y < H; y++) {
-      let i = 0;
-      while (i < last - 1 && y >= (stops[i + 1] ?? 0)) i++;
-      const a = tones[i] ?? [0, 0, 0];
-      const b = tones[i + 1] ?? a;
-      const s0 = stops[i] ?? 0;
-      const s1 = stops[i + 1] ?? s0 + 1;
-      const t = clamp01((y - s0) / (s1 - s0));
-      const r = a[0] + (b[0] - a[0]) * t;
-      const g = a[1] + (b[1] - a[1]) * t;
-      const bl = a[2] + (b[2] - a[2]) * t;
-      for (let x = 0; x < W; x++) {
-        const glow = GLOW.peak * clamp01(y / GLOW.clearTop) * clamp01(1 - Math.hypot(x / glowReach, (y - GLOW.y) / (glowReach * 0.6))) ** 2;
-        this.sky[y * W + x] = dithered(
-          r + ((glowTone[0] ?? r) - r) * glow,
-          g + ((glowTone[1] ?? g) - g) * glow,
-          bl + ((glowTone[2] ?? bl) - bl) * glow,
-          x,
-          y,
-        );
-      }
-    }
+        : Math.min(H - 16, Math.max(shipRoom, natural));
+    // Above the pad, a sky too short to land the ship under the header has its ground pushed down behind the pad: a small visitor stands in.
+    this.actorsFit = this.layout === 'side' || (this.groundY - this.topLimit >= ALIEN_H + 6 && natural >= shipRoom);
 
     // Stars in three depths, never below the horizon.
     // Most fall where they will; the rest gather into a tilted band and a few clusters.
@@ -707,7 +797,7 @@ export class Scene {
     if (this.layout === 'side') {
       alienX = this.pad.x - ALIEN_W - 8;
       // A narrow screen lets the ship run off the left edge rather than lose the alien.
-      saucerX = Math.max(-20, alienX - SAUCER_W - 10);
+      saucerX = Math.max(-Math.round(SAUCER_W * 0.45), alienX - SAUCER_W - 10);
       this.propX = this.prop === 'mast' ? Math.min(W - 8, this.pad.x + this.pad.w + 12) : 2;
     } else {
       saucerX = W - SAUCER_W - 14;
@@ -715,14 +805,133 @@ export class Scene {
       this.propX = this.prop === 'mast' ? 4 : 0;
     }
     this.cacti = this.plantCacti(saucerX, alienX);
-    this.bakeGround();
-    if (this.layout === 'side') this.bakeForeground(saucerX, alienX);
     this.saucer.x = saucerX;
     this.saucer.restY = restY;
     if (!this.tweens.length) this.saucer.y = restY;
     this.alien.homeX = alienX;
     if (!this.alien.walking) this.alien.x = alienX;
     this.alien.y = this.groundY - ALIEN_H + 1;
+    // The desert is baked for each light as it is first shown; this one now, so the skyline is known.
+    this.looks.clear();
+    this.look = this.lookAt(performance.now());
+  }
+
+  /* ---------------------------------------------------------------- light */
+
+  /** The light the evening is in, or is turning to. */
+  get phase(): LightPhase {
+    return this.light;
+  }
+
+  /**
+   * Turns the evening to `phase`. With `cut`, or under reduced motion, the next
+   * frame is in the new light. Otherwise the old light holds, the halfway step
+   * shows at `delay + PHASE_SHIFT.half` and the new light at `delay + PHASE_SHIFT.done`.
+   * Nothing that settles the world touches the light: only this does.
+   */
+  setPhase(phase: LightPhase, opts: { cut?: boolean; delay?: number } = {}): void {
+    const now = performance.now();
+    // A turn already past its halfway step counts as arrived.
+    const from = this.shift && now < this.shift.half ? this.shift.from : this.light;
+    this.light = phase;
+    this.shift = null;
+    if (!opts.cut && !this.reduced && from !== phase) {
+      const t0 = now + Math.max(0, opts.delay ?? 0);
+      this.shift = { from, half: t0 + PHASE_SHIFT.half, done: t0 + PHASE_SHIFT.done };
+      // Bake its steps now, so each one shows on its frame.
+      this.lookOf(from, phase);
+      this.lookOf(phase, phase);
+    }
+    // Night: the first shooting star and passing ship wait their seeded while after it shows,
+    // as after a landing, so timers that ran out over the evening never fire at once.
+    if (phase === 'night' && from !== 'night') {
+      const dark = this.shift ? this.shift.half : now;
+      this.nextMeteor = Math.max(this.nextMeteor, dark + AMBIENT.meteorGap * (0.5 + this.rand()));
+      this.nextFlyby = Math.max(this.nextFlyby, dark + AMBIENT.flybyFirst * (0.6 + this.rand() * 0.8));
+    }
+    this.wake();
+  }
+
+  /** The light the sky is showing at `now`: the old one until a turn's halfway step. */
+  private lightAt(now: number): LightPhase {
+    return this.shift && now < this.shift.half ? this.shift.from : this.light;
+  }
+
+  /** The held step on screen at `now`. */
+  private lookAt(now: number): Look {
+    const s = this.shift;
+    if (!s || now >= s.done) return this.lookOf(this.light, this.light);
+    return now >= s.half ? this.lookOf(s.from, this.light) : this.lookOf(s.from, s.from);
+  }
+
+  /** One light's look, or the halfway step between two; baked once per world. */
+  private lookOf(from: LightPhase, to: LightPhase): Look {
+    const key = from === to ? from : `${from}>${to}`;
+    const cached = this.looks.get(key);
+    if (cached) return cached;
+    const light = from === to ? this.lights[from] : blendLight(this.lights[from], this.lights[to], 0.5);
+    const sky = new Uint32Array(this.W * this.H);
+    this.paintSky(sky, light);
+    const grain = this.bakeGround(sky, light);
+    if (this.layout === 'side') this.bakeForeground(sky, light);
+    // The cast stands in the light: every colour but the self-lit ones leans a little toward it.
+    const lean = (palette: Palette): Palette =>
+      light.tintBy ? Object.fromEntries(Object.entries(palette).map(([k, c]) => [k, CAST_EMISSIVE.includes(k) ? c : mix(c, light.tint, light.tintBy)])) : palette;
+    // The field at the horizon: soil laid thinly over the shadow. The belly lamps tint it in broad, sparse pixels, not a blur.
+    const field = mix(light.shadow, this.col('dirt'), light.soil[0]);
+    const glow = this.col('phos-soft');
+    const look: Look = {
+      sky,
+      sprite: lean(this.sprite),
+      ship: lean(this.ship),
+      stars: light.stars,
+      planets: light.planets,
+      landing: mix(field, glow, 0.2),
+      landingEdge: mix(field, glow, 0.1),
+      deep: light.deep,
+      hill: light.hill,
+      grain,
+      lampOff: light.tintBy ? mix(this.col('lamp-off'), light.tint, light.tintBy) : this.col('lamp-off'),
+    };
+    this.looks.set(key, look);
+    return look;
+  }
+
+  /**
+   * The sky: one continuous gradient through the light's tones down to the
+   * horizon, ordered-dithered below a whole channel step so no row of it reads
+   * as a band. High on the left, out of frame, something faint explains the
+   * light on everything after dark.
+   */
+  private paintSky(into: Uint32Array, light: Light): void {
+    const { W, H } = this;
+    const tones = light.sky.map((c) => rgb(c));
+    const stops = [0, 0.45, 0.7, 0.88, 1].map((s) => s * Math.max(1, this.groundY));
+    const glowTone = rgb(light.glowTone);
+    const glowReach = (0.34 + mulberry32(this.seed ^ 0x51a7c0de)() * 0.1) * W;
+    const last = stops.length - 1;
+    for (let y = 0; y < H; y++) {
+      let i = 0;
+      while (i < last - 1 && y >= (stops[i + 1] ?? 0)) i++;
+      const a = tones[i] ?? [0, 0, 0];
+      const b = tones[i + 1] ?? a;
+      const s0 = stops[i] ?? 0;
+      const s1 = stops[i + 1] ?? s0 + 1;
+      const t = clamp01((y - s0) / (s1 - s0));
+      const r = a[0] + (b[0] - a[0]) * t;
+      const g = a[1] + (b[1] - a[1]) * t;
+      const bl = a[2] + (b[2] - a[2]) * t;
+      for (let x = 0; x < W; x++) {
+        const glow = light.glow * clamp01(y / GLOW.clearTop) * clamp01(1 - Math.hypot(x / glowReach, (y - GLOW.y) / (glowReach * 0.6))) ** 2;
+        into[y * W + x] = dithered(
+          r + ((glowTone[0] ?? r) - r) * glow,
+          g + ((glowTone[1] ?? g) - g) * glow,
+          bl + ((glowTone[2] ?? bl) - bl) * glow,
+          x,
+          y,
+        );
+      }
+    }
   }
 
   /**
@@ -886,6 +1095,7 @@ export class Scene {
     this.reaction = null;
     this.alien.walking = false;
     this.bellyFlicker = [null, null, null];
+    this.shift = null;
     if (this.completion) this.applyCompletion();
     this.dirty = true;
     this.wake();
@@ -950,17 +1160,21 @@ export class Scene {
   private nextTick(now: number): number {
     const pending = this.tweens.map((t) => Math.max(1, t.t0 - now));
     if (this.reaction) pending.push(Math.max(1, this.reaction.until - now));
+    if (this.shift) pending.push(Math.max(1, (now < this.shift.half ? this.shift.half : this.shift.done) - now));
     if (!this.reduced) {
       const periods: number[] = [AMBIENT.twinkle, AMBIENT.breath, ...AMBIENT.drift];
       if (this.alien.visible) periods.push(AMBIENT.blink, AMBIENT.glanceBeat);
+      if (this.alien.visible && this.tapping) periods.push(AMBIENT.breath / 2);
       if (this.companion.r) periods.push(AMBIENT.planetStep);
       const rimStep = this.rimPeriod();
       if (rimStep) periods.push(rimStep);
+      if (this.dishTurns()) periods.push(AMBIENT.dishStep);
+      if (this.hazard(now)) periods.push(AMBIENT.hazardBlink);
       if (this.prop === 'mast') periods.push(AMBIENT.mastBlink);
       pending.push(...periods.map((period) => period - (now % period)));
-      if (this.meteorsAllowed()) pending.push(Math.max(1, this.nextMeteor - now));
+      if (this.meteorsAllowed(now)) pending.push(Math.max(1, this.nextMeteor - now));
       if (this.sandAllowed()) pending.push(Math.max(1, this.nextSand - now));
-      if (!this.completion && this.starFade >= 1) pending.push(Math.max(1, this.nextFlyby - now));
+      if (this.flybysAllowed(now)) pending.push(Math.max(1, this.nextFlyby - now));
     }
     return Math.min(...pending);
   }
@@ -968,6 +1182,7 @@ export class Scene {
   /** Advances tweens and particles; true while anything is moving. */
   private tick(now: number): boolean {
     let live = false;
+    if (this.shift && now >= this.shift.done) this.shift = null;
     if (this.tweens.length) {
       const still: Tween[] = [];
       for (const t of this.tweens) {
@@ -994,13 +1209,13 @@ export class Scene {
       this.reaction = null;
       live = true;
     }
-    if (this.reaction?.alternate) live = true;
+    if (this.reaction?.alternate || this.reaction?.cycle || this.reaction?.then) live = true;
     if (this.bellyFlicker.some((f) => f !== null)) live = true;
     if (this.sandAllowed() && now >= this.nextSand) {
       this.blowSand(now);
       this.nextSand = now + AMBIENT.sandGap + this.sandRand() * AMBIENT.sandSpread;
     }
-    if (this.meteorsAllowed() && now >= this.nextMeteor && !this.meteor) {
+    if (this.meteorsAllowed(now) && now >= this.nextMeteor && !this.meteor) {
       this.meteor = this.shootingStar(now);
       this.nextMeteor = now + AMBIENT.meteorGap * (1 + this.rand());
     }
@@ -1008,7 +1223,7 @@ export class Scene {
       if (now - this.meteor.t0 > this.meteor.dur) this.meteor = null;
       live = true;
     }
-    if (!this.reduced && !this.completion && !this.flyby && now >= this.nextFlyby && this.starFade >= 1) {
+    if (this.flybysAllowed(now) && !this.flyby && now >= this.nextFlyby) {
       const dur = (this.W + MINI_W * 2) / AMBIENT.flybySpeed;
       // Under the header, and above the mesa tops at the end of its climb.
       const lane = Math.max(1, this.groundY - Math.max(...this.skyline) - this.topLimit - MINI_H - 16);
@@ -1038,27 +1253,49 @@ export class Scene {
     const rows = Math.min(FIELD.rows, this.H - this.groundY - 2);
     const y = this.groundY + 2 + Math.floor(this.sandRand() * rows);
     const x = Math.floor(this.sandRand() * this.W);
-    const color = this.desertColors.h ?? 0;
+    const color = this.look.grain;
     for (let i = 2 + Math.floor(this.sandRand() * 2); i > 0; i--) {
       const vx = 0.035 + this.sandRand() * 0.03;
       this.particles.push({ x: x - i * 3, y, vx, vy: 0, gravity: 0, t0: now + i * FRAME, life: 700, color, front: false, steady: true });
     }
   }
 
-  /** The frame of a still surveyor: breathing, with a blink and a look at the pad now and then. */
+  /** The frame of a still alien: breathing, with a blink, and now and then a look at the pad or a hand at its chin. */
   private restFrame(now: number): AlienFrame {
     if (this.reduced) return 'idleA';
-    if (now % AMBIENT.glance < AMBIENT.glanceBeat) return 'lookDown';
+    // Watching the clock, it taps its foot on every half breath.
+    if (this.tapping) return Math.floor(now / (AMBIENT.breath / 2)) % 2 ? 'tapB' : 'tapA';
+    if (now % AMBIENT.glance < AMBIENT.glanceBeat) return Math.floor(now / AMBIENT.glance) % 2 ? 'note' : 'lookDown';
     if (Math.floor(now / AMBIENT.blink) % this.blinkEvery === 0) return 'blink';
     return Math.floor(now / AMBIENT.breath) % 2 ? 'idleB' : 'idleA';
   }
 
   /**
-   * Shooting stars come every so often, but never with reduced motion, and not
-   * while the visitor departs: only once the ship has gone from the sky.
+   * Shooting stars come every so often, but only once the night shows (not
+   * while a turn to it still shows the blue hour), never with reduced motion,
+   * and not while the visitor departs: only once the ship has gone.
    */
-  private meteorsAllowed(): boolean {
-    return !this.reduced && this.starFade >= 1 && (!this.completion || this.flight >= 1);
+  private meteorsAllowed(now: number): boolean {
+    return !this.reduced && this.lightAt(now) === 'night' && this.starFade >= 1 && (!this.completion || this.flight >= 1);
+  }
+
+  /** Another ship of the fleet crosses now and then after dark, but not while the visitor departs. */
+  private flybysAllowed(now: number): boolean {
+    return !this.reduced && this.lightAt(now) === 'night' && !this.completion && this.starFade >= 1;
+  }
+
+  /** Whether the roof dish is turning: whenever the ship is in view, but never under reduced motion. */
+  private dishTurns(): boolean {
+    return !this.reduced && this.actorsFit && this.saucer.visible;
+  }
+
+  /**
+   * Whether the hazard lamps are blinking: the two outer rim lamps, after
+   * sunset, while the rim keeps the score and no prompt is live (between
+   * prompts). Never under reduced motion.
+   */
+  private hazard(now: number): boolean {
+    return !this.reduced && this.rim === 'progress' && this.actorsFit && this.saucer.visible && this.lightAt(now) !== 'golden' && !this.progress.includes('live');
   }
 
   /** A new shooting star somewhere in the open sky (or in the ending camera's view), clear of the header. */
@@ -1091,7 +1328,10 @@ export class Scene {
     if (this.reduced) return 'still';
     const rimStep = this.rimPeriod();
     return [
+      this.shift ? (now < this.shift.half ? 'from' : 'half') : '',
       rimStep ? Math.floor(now / rimStep) : 0,
+      this.dishTurns() ? Math.floor(now / AMBIENT.dishStep) : '',
+      this.hazard(now) ? Math.floor(now / AMBIENT.hazardBlink) : '',
       Math.floor(now / AMBIENT.twinkle),
       Math.floor(now / AMBIENT.breath),
       this.alien.visible ? this.restFrame(now) : '',
@@ -1103,6 +1343,8 @@ export class Scene {
 
   /** How often the running lights step, or null while they hold still. */
   private rimPeriod(): number | null {
+    // The scoreboard holds still but for the live prompt's lamp, which blinks (and holds lit under reduced motion).
+    if (this.rim === 'progress') return !this.reduced && this.progress.includes('live') ? AMBIENT.rimStep * 4 : null;
     if (this.rim === 'fast' || this.rim === 'party') return AMBIENT.rimStepFast;
     if (this.rim === 'chase' || this.rim === 'flicker') return AMBIENT.rimStep;
     return null;
@@ -1131,6 +1373,8 @@ export class Scene {
     this.saucer.y = this.saucer.restY;
     this.saucer.visible = true;
     this.saucer.hatch = 1;
+    this.saucer.ramp = RAMP_RISE;
+    this.saucer.legs = LEG_ROWS;
     this.saucer.squash = false;
     this.saucer.stretch = false;
     this.saucer.hover = 0;
@@ -1147,7 +1391,8 @@ export class Scene {
     this.alien.flip = false;
     this.alien.walking = false;
     this.alien.lift = 0;
-    this.rim = 'chase';
+    this.alien.ramp = 0;
+    this.rim = 'progress';
     this.dirty = true;
     this.wake();
   }
@@ -1164,13 +1409,13 @@ export class Scene {
     this.wake();
   }
 
-  /** Between prompts: lights back to their steady chase, stars back to normal, beam off. */
+  /** Between prompts: the rim back to the score, stars back to normal, beam off. */
   calm(): void {
     if (this.completion) {
       this.settle();
       return;
     }
-    this.rim = this.saucer.visible ? 'chase' : 'off';
+    this.rim = this.saucer.visible ? 'progress' : 'off';
     this.starBoost = 0;
     this.starsDim = false;
     this.beam = null;
@@ -1212,6 +1457,8 @@ export class Scene {
     this.saucer.visible = false;
     this.saucer.y = this.saucer.restY;
     this.saucer.hatch = 0;
+    this.saucer.ramp = 0;
+    this.saucer.legs = 0;
     this.saucer.hover = 0;
     this.saucer.wobble = 0;
     this.saucer.squash = false;
@@ -1222,6 +1469,7 @@ export class Scene {
     this.alien.flip = false;
     this.alien.frame = 'auto';
     this.alien.lift = 0;
+    this.alien.ramp = 0;
     this.rim = 'off';
     this.starBoost = 0.4;
   }
@@ -1243,6 +1491,8 @@ export class Scene {
     this.saucer.visible = true;
     this.saucer.y = -SAUCER_H - 4;
     this.saucer.hatch = 0;
+    this.saucer.ramp = 0;
+    this.saucer.legs = 0;
     this.alien.visible = false;
     this.rim = 'flicker';
 
@@ -1257,29 +1507,48 @@ export class Scene {
       this.saucer.y = Math.round(top + (this.saucer.restY - top) * e);
       this.saucer.wobble = Math.round(swoop * (1 - e) + Math.sin(p * 9) * 2 * (1 - p));
     });
-    this.at(delay + A.touchdown - FRAME, FRAME, (p) => (this.saucer.stretch = p < 1));
+    // Its legs fold down, struts first and then the feet, and reach for the ground on the stretch.
+    this.at(delay + A.legsDown, FRAME * (LEGS_DOWN.length - 1), (p) => (this.saucer.legs = LEGS_DOWN[Math.round(p * (LEGS_DOWN.length - 1))] ?? LEG_ROWS));
+    this.at(delay + A.touchdown - FRAME, FRAME, (p) => {
+      this.saucer.stretch = p < 1;
+      if (p === 1) this.saucer.legs = LEG_ROWS;
+    });
     this.at(delay + A.touchdown, A.settle - A.touchdown, (p) => (this.saucer.squash = p < 1));
     this.at(delay + A.touchdown, 1, (p) => {
       if (p === 1) this.dust();
     });
-    // It rebounds a pixel off the skids, and sets down for good in a smaller puff.
+    // It rebounds a pixel off its feet, and sets down for good in a smaller puff.
     this.at(delay + A.settle, FRAME * 2, (p) => (this.saucer.hover = p < 1 ? 1 : 0));
     this.at(delay + A.settle + FRAME * 2, 1, (p) => {
-      if (p === 1) this.puffs({ x: this.saucer.x + 10, y: this.groundY - 1, w: SAUCER_W - 20, h: 1 }, 6, false);
+      if (p === 1) this.puffs({ x: this.saucer.x + FEET.x0, y: this.groundY - 1, w: FEET.x1 - FEET.x0, h: 1 }, 6, false);
     });
-    this.at(delay + A.lightsSteady, 1, () => (this.rim = 'chase'));
-    this.at(delay + A.hatchOpen, A.alienOut - A.hatchOpen, (p) => (this.saucer.hatch = p));
-    const hatchX = this.saucer.x + HATCH_X - Math.floor(ALIEN_W / 2);
-    // Rise through the hatch, revealing the body progressively as it steps out.
-    this.at(delay + A.alienRise, A.alienOut - A.alienRise, (p) => {
+    this.at(delay + A.lightsSteady, 1, () => (this.rim = 'progress'));
+    // The hatch's light opens across the belly over three frames, then the ramp drops from it a row a frame.
+    this.at(delay + A.hatchOpen, FRAME * 2, (p) => (this.saucer.hatch = (Math.round(p * 2) + 1) / 3));
+    this.at(delay + A.rampDown, FRAME * (RAMP_RISE - 1), (p) => (this.saucer.ramp = 1 + Math.round(p * (RAMP_RISE - 1))));
+    const hatchX = Math.round(this.saucer.x + HATCH_MID - ALIEN_W / 2);
+    const facing = this.alien.homeX < hatchX;
+    const climb = A.alienOut - CLIMB.dur;
+    // It rises through the hatch onto the top of the ramp, head first, a row at a time.
+    this.at(delay + A.alienRise, climb - A.alienRise, (p) => {
       this.alien.visible = true;
       this.alien.x = hatchX;
+      this.alien.flip = facing;
+      this.alien.ramp = RAMP_RISE;
+      this.alien.frame = 'idleA';
       this.boarding = 1 - p;
+    });
+    // Down the ramp in two steps, then onto the ground.
+    this.at(delay + climb, CLIMB.dur, (p) => {
+      const second = p >= 0.5;
+      this.alien.frame = second ? 'climbA' : 'climbB';
+      this.alien.ramp = second ? CLIMB.low : CLIMB.high;
     });
     this.at(delay + A.alienOut, A.alienTurn - A.alienOut, (p) => {
       this.alien.visible = true;
       this.alien.walking = p < 1;
-      this.alien.flip = this.alien.homeX < hatchX;
+      this.alien.ramp = 0;
+      this.alien.flip = facing;
       this.alien.x = Math.round(hatchX + (this.alien.homeX - hatchX) * p);
     });
     this.at(delay + A.alienTurn, A.padRaised - A.alienTurn, (p) => {
@@ -1291,14 +1560,16 @@ export class Scene {
   }
 
   /**
-   * A short pose: nod, recoil, shrug, tilt (a mirrored nod), glance, the
-   * two-frame celebration, a dance (one arm up, then the other), a wave, a
-   * head shake, or a slump.
+   * A short pose: a nod and then a hand at its chin, recoil, shrug, tilt (a
+   * mirrored nod), glance, the three-frame celebration, a dance (one arm up,
+   * then the other), a wave, a head shake, a slump, a facepalm, or the hand
+   * at its chin on its own.
    */
   react(kind: Reaction, delay = 0): void {
     if (this.reduced || !this.alien.visible) return;
+    const nodFor = 260;
     const hold: Record<Reaction, number> = {
-      nod: 260,
+      nod: nodFor + FRAME * 10,
       recoil: FRAME * 4,
       shrug: 340,
       tilt: 280,
@@ -1308,10 +1579,14 @@ export class Scene {
       wave: 150 * 4,
       headshake: 150 * 4,
       slump: 640,
+      facepalm: 640,
+      note: FRAME * 10,
     };
     this.at(delay, 1, () => {
-      const until = performance.now() + hold[kind];
-      if (kind === 'celebrate') this.reaction = { frame: 'cheerA', alternate: 'cheerB', flip: false, until };
+      const now = performance.now();
+      const until = now + hold[kind];
+      if (kind === 'celebrate') this.reaction = { frame: 'cheerA', cycle: ['cheerA', 'cheerB', 'cheerC'], flip: false, until };
+      else if (kind === 'nod') this.reaction = { frame: 'nod', then: { frame: 'note', at: now + nodFor }, flip: false, until };
       else if (kind === 'dance') this.reaction = { frame: 'waveA', alternate: 'waveA', mirror: true, flip: false, until };
       else if (kind === 'wave') this.reaction = { frame: 'waveA', alternate: 'waveB', flip: false, until };
       else if (kind === 'headshake') this.reaction = { frame: 'lookL', alternate: 'lookR', flip: false, until };
@@ -1321,13 +1596,30 @@ export class Scene {
     });
   }
 
-  /** The surveyor jumps `height` world pixels and lands again. */
+  /** Watching the clock (`on`), the alien taps its foot until it stops. Nothing under reduced motion. */
+  tapFoot(on: boolean): void {
+    if (on && this.reduced) return;
+    this.tapping = on;
+    this.wake();
+  }
+
+  /**
+   * The round's seven prompts, as `selectProgressLamps` gives them. The rim
+   * shows them whenever it is in its resting 'progress' mode: off ahead, the
+   * live prompt blinking phosphor, each finished prompt in its tier's colour.
+   */
+  setProgress(lamps: readonly ProgressLamp[]): void {
+    this.progress = Array.from({ length: ROUND_LAMPS }, (_, i) => lamps[i] ?? 'off');
+    this.wake();
+  }
+
+  /** The alien jumps `height` world pixels and lands again. */
   hop(delay = 0, height = 3): void {
     if (this.reduced) return;
     this.at(delay, FRAME * 6, (p) => (this.alien.lift = Math.round(Math.sin(Math.PI * p) * height)));
   }
 
-  /** The saucer hops off its skids, rocking as it goes, and lands in a puff of dust. */
+  /** The saucer hops off its legs, rocking as it goes, and lands in a puff of dust. */
   bounce(delay = 0, dur = FRAME * 14): void {
     if (this.reduced) return;
     this.at(delay, dur, (p) => {
@@ -1337,13 +1629,13 @@ export class Scene {
     this.at(delay + dur, 1, () => this.dust());
   }
 
-  /** The saucer coughs: its lights stutter, the hull squashes onto its skids and puffs smoke. */
+  /** The saucer coughs: its lights stutter, the hull squashes onto its legs and puffs smoke. */
   sputter(delay = 0): void {
     if (this.reduced) return;
     this.rimMode('flicker', delay);
     this.at(delay, FRAME * 4, (p) => (this.saucer.squash = p < 1 && Math.floor(p * 4) % 2 === 0));
     this.at(delay, 1, () => this.puffs({ x: this.saucer.x + 6, y: this.saucer.y + 1, w: SAUCER_W - 12, h: 2 }, 10, false));
-    this.rimMode('chase', delay + FRAME * 14);
+    this.rimMode('progress', delay + FRAME * 14);
   }
 
   /** Grey smoke rising off a rect (CSS px), drifting as it thins. */
@@ -1421,7 +1713,7 @@ export class Scene {
     this.at(delay, 1, () => {
       this.beam = { kind, target: t, t0: performance.now(), dur, color, arrow: options.arrow ?? null, cell };
     });
-    // The saucer lifts off its skids a little while it scans.
+    // The saucer lifts off its legs a little while it scans.
     this.at(delay, dur, (p) => (this.saucer.hover = p < 0.15 ? Math.round(p / 0.05) : p > 0.85 ? Math.round((1 - p) / 0.05) : 3));
   }
 
@@ -1513,7 +1805,7 @@ export class Scene {
     for (let i = 0; i < 18; i++) {
       const left = i % 2 === 0;
       this.particles.push({
-        x: this.saucer.x + (left ? 4 : SAUCER_W - 4),
+        x: this.saucer.x + (left ? FEET.x0 : FEET.x1),
         y: baseY - 1,
         vx: (left ? -1 : 1) * (0.012 + this.rand() * 0.03),
         vy: -0.01 - this.rand() * 0.02,
@@ -1548,22 +1840,38 @@ export class Scene {
     });
     if (salute) this.salute(delay + COMPLETION.thanks);
     this.at(delay + T.thanks, FRAME * 2, (p) => (this.farewell = p));
+    // It waves its thanks where it stands, facing you as it did all round, until the balloon closes.
+    this.at(delay + T.thanks, 1, () => {
+      this.reaction = { frame: 'waveA', alternate: 'waveB', flip: false, until: performance.now() + T.farewellDone - T.thanks };
+    });
     this.at(delay + T.farewellDone, T.walkBack - T.farewellDone, (p) => (this.farewell = 1 - smooth(p)));
     this.at(delay + T.walkBack, 1, () => {
-      this.alien.flip = this.saucer.x + HATCH_X > this.alien.homeX + ALIEN_W / 2;
+      this.alien.flip = this.saucer.x + HATCH_MID > this.alien.homeX + ALIEN_W / 2;
     });
-    this.at(delay + T.walkBack, T.board - T.walkBack, (p) => {
-      const hatchX = this.saucer.x + HATCH_X - Math.floor(ALIEN_W / 2);
+    const climb = T.board - CLIMB.dur;
+    this.at(delay + T.walkBack, climb - T.walkBack, (p) => {
+      const hatchX = Math.round(this.saucer.x + HATCH_MID - ALIEN_W / 2);
       this.alien.walking = p < 1;
       this.alien.x = Math.round(this.alien.homeX + (hatchX - this.alien.homeX) * smooth(p));
       this.alien.frame = 'idleA';
     });
+    // Up the ramp in two steps, to stand in the hatch.
+    this.at(delay + climb, CLIMB.dur, (p) => {
+      const second = p >= 0.5;
+      this.alien.walking = false;
+      this.alien.frame = second ? 'climbB' : 'climbA';
+      this.alien.ramp = second ? CLIMB.high : CLIMB.low;
+    });
     this.at(delay + T.board, T.hatchClose - T.board, (p) => {
+      this.alien.ramp = RAMP_RISE;
+      this.alien.frame = 'idleA';
       this.boarding = p;
       if (p === 1) this.alien.visible = false;
     });
     this.at(delay + T.hatchClose - FRAME * 3, FRAME * 3, (p) => (this.hatchDark = p > 0.33 && p < 0.67));
-    this.at(delay + T.hatchClose, T.powerUp - T.hatchClose, (p) => (this.saucer.hatch = 1 - smooth(p)));
+    // Aboard: the ramp folds up a row a frame, and the hatch's light closes behind it.
+    this.at(delay + T.rampUp, FRAME * (RAMP_RISE - 1), (p) => (this.saucer.ramp = RAMP_RISE - 1 - Math.round(p * (RAMP_RISE - 1))));
+    this.at(delay + T.rampUp + FRAME * (RAMP_RISE - 1), FRAME * 2, (p) => (this.saucer.hatch = 1 - p));
     this.rimMode('fast', delay + T.powerUp);
     this.at(delay + T.powerUp, T.liftOff - T.powerUp, (p) => {
       this.engine = easeOut(p);
@@ -1573,6 +1881,8 @@ export class Scene {
     });
     this.at(delay + T.liftOff, 1, () => this.dust());
     this.at(delay + T.liftOff, FRAME * 2, (p) => (this.shakeY = p < 1 ? -1 : 0));
+    // The legs fold up under it as it leaves the ground.
+    this.at(delay + T.legsUp, FRAME * (LEG_ROWS - 1), (p) => (this.saucer.legs = LEG_ROWS - 1 - Math.round(p * (LEG_ROWS - 1))));
     this.at(delay + T.gone, T.handoff - T.gone, (p) => (this.cameraRest = p));
     this.at(delay + T.liftOff, T.gone - T.liftOff, (p) => {
       this.flight = p;
@@ -1593,7 +1903,7 @@ export class Scene {
     this.rimMode('party', delay + S.lift);
     this.at(delay + S.lift, FRAME * 3, (p) => (this.saucer.hover = Math.round(p * 2)));
     this.at(delay + S.settle, FRAME * 3, (p) => (this.saucer.hover = Math.round((1 - p) * 2)));
-    this.rimMode('chase', delay + S.settle);
+    this.rimMode('progress', delay + S.settle);
     this.react('celebrate', delay + S.burst);
     // Burst high in the final shot's frame, so the sparks stay in view as the camera pushes in.
     const view = this.cameraView(1);
@@ -1615,7 +1925,8 @@ export class Scene {
   private flare(i: number, x: number, y: number, color: string): void {
     const t0 = performance.now();
     const climb = SALUTE.burst - SALUTE.launch;
-    const x0 = this.saucer.x + 8 + i * 8;
+    // Off the rim, from the second, third and fourth lamps.
+    const x0 = this.saucer.x + (RIM_LIGHTS[1 + i] ?? SAUCER_W / 2);
     const y0 = this.saucer.y - this.saucer.hover + RIM_Y;
     // Thrown at twice the average speed and slowed evenly, it stops exactly at the top.
     const vx = (x - x0) / climb;
@@ -1662,7 +1973,8 @@ export class Scene {
     const { W, H, b32, f32 } = this;
     this.lastDrawAt = now;
     const hasFront = Boolean(this.beam && this.actorsFit) || this.particles.some((p) => p.front);
-    b32.set(this.sky);
+    this.look = this.lookAt(now);
+    b32.set(this.look.sky);
     if (hasFront || this.frontVisible) f32.fill(0);
 
     this.drawStars(now);
@@ -1756,43 +2068,54 @@ export class Scene {
           for (let dx = -radius - 4; dx <= radius + 4; dx++) {
             const q = (dx / (radius + 4)) ** 2 + (dy / 3) ** 2;
             if (q > 1 || bayer(cx + dx, this.groundY + dy) > strength * (1 - q * 0.7)) continue;
-            const c = q < 0.35 ? this.col('landing') : this.col('landingEdge');
+            const c = q < 0.35 ? this.look.landing : this.look.landingEdge;
             this.set(this.b32, cx + dx, this.groundY + 2 + dy, c);
           }
         }
         for (let dx = -radius; dx <= radius; dx++) {
           if (bayer(cx + dx, this.groundY + 2) < strength * 0.8) {
-            this.set(this.b32, cx + dx, this.groundY + 2, this.col('void-0'));
+            this.set(this.b32, cx + dx, this.groundY + 2, this.look.deep);
           }
         }
       }
     }
     if (this.completion && !s.visible) this.drawScorch();
-    if (this.alien.visible) {
+    // Only under feet on the ground that show: none while it is on the ramp or tucked into the hatch.
+    const { dip, maxY } = this.hatchClip();
+    if (this.alien.visible && this.alien.ramp === 0 && this.alien.y + ALIEN_H - 1 + dip <= maxY) {
       const cx = this.alien.x + Math.floor(ALIEN_W / 2) + 1;
       for (let dx = -6; dx <= 6; dx++) {
-        this.set(this.b32, cx + dx, this.groundY + 2, this.col('void-0'));
-        if (Math.abs(dx) < 4 && (cx + dx) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 3, this.col('hill'));
+        this.set(this.b32, cx + dx, this.groundY + 2, this.look.deep);
+        if (Math.abs(dx) < 4 && (cx + dx) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 3, this.look.hill);
       }
     }
   }
 
-  /** What the ship leaves: scorched sand where it stood, and the marks of its two skids. */
+  /**
+   * What the ship leaves: scorched sand where it stood, and a one-pixel ring
+   * burnt through the outer points of its three feet.
+   */
   private drawScorch(): void {
-    const left = this.saucer.x;
-    const cx = left + Math.floor(SAUCER_W / 2) + 1;
+    // Both centre on the ship's middle, between its two middle columns, and mirror about it.
+    const mid = this.saucer.x + (SAUCER_W - 1) / 2;
     const rx = Math.round(SAUCER_W * 0.44);
-    const burnt = this.col('void-0');
+    const burnt = this.look.deep;
     for (let dy = -2; dy <= 2; dy++) {
-      for (let dx = -rx; dx <= rx; dx++) {
+      for (let x = Math.ceil(mid - rx); x <= Math.floor(mid + rx); x++) {
+        const dx = x - mid;
         const q = (dx / rx) ** 2 + (dy / 3) ** 2;
         const y = this.groundY + 3 + dy;
-        if (q > 1 || bayer(cx + dx, y) > 0.7 * (1 - q * 0.6)) continue;
-        this.set(this.b32, cx + dx, y, mix(this.b32[y * this.W + cx + dx] ?? 0, burnt, 0.6));
+        // The dither counts out from the middle both ways, so the burn is its own mirror image.
+        if (q > 1 || bayer(Math.abs(dx) - 0.5, y) > 0.7 * (1 - q * 0.6)) continue;
+        this.set(this.b32, x, y, mix(this.b32[y * this.W + x] ?? 0, burnt, 0.6));
       }
     }
-    for (const [from, to] of SKIDS) {
-      for (let x = left + from; x <= left + to; x++) if (x % 3) this.set(this.b32, x, this.groundY + 2, burnt);
+    // The ring: as wide as the outer feet, flattened onto the ground, a pixel thick. Its far side runs under the rear foot.
+    const ring = { y: this.groundY + 2, rx: (FEET.x1 - FEET.x0) / 2, ry: 2 };
+    for (let x = this.saucer.x + FEET.x0; x <= this.saucer.x + FEET.x1; x++) {
+      const reach = ring.ry * Math.sqrt(Math.max(0, 1 - ((x - mid) / ring.rx) ** 2));
+      this.set(this.b32, x, Math.round(ring.y - reach), burnt);
+      this.set(this.b32, x, Math.round(ring.y + reach), burnt);
     }
   }
 
@@ -1802,10 +2125,10 @@ export class Scene {
     const tail = this.col('scan-soft');
     const steps = 32;
     const near = this.saucerPose(0);
-    let from = { x: near.x + Math.floor(near.w / 2), y: near.y + near.h };
+    let from = { x: near.x + Math.floor(near.w / 2), y: this.hullBottom(near) };
     for (let i = 1; i <= steps; i++) {
       const pose = this.saucerPose((this.flight * i) / steps);
-      const to = { x: pose.x + Math.floor(pose.w / 2), y: pose.y + pose.h };
+      const to = { x: pose.x + Math.floor(pose.w / 2), y: this.hullBottom(pose) };
       const keep = (i / steps) * (1 - this.flight * 0.5);
       for (let y = from.y; y > to.y; y--) {
         const x = Math.round(from.x + ((to.x - from.x) * (from.y - y)) / Math.max(1, from.y - to.y));
@@ -1826,7 +2149,8 @@ export class Scene {
     const tones = [this.col('ink-faint'), this.col('ink-dim'), this.col('ink-bright')];
     const boost = this.starBoost;
     for (const s of this.stars) {
-      if (s.order > this.starFade) continue;
+      // As the night comes up star by star, and as the evening darkens.
+      if (s.order > this.starFade * this.look.stars) continue;
       const drift = this.reduced ? 0 : Math.floor(now / (AMBIENT.drift[s.depth] ?? 1));
       const x = (((s.x - drift) % this.W) + this.W) % this.W;
       if (s.y >= this.groundY - (this.skyline[x] ?? 0)) continue;
@@ -1855,9 +2179,16 @@ export class Scene {
       for (const [dx, dy, c] of layer) {
         const py = y + dy + rise;
         if (py >= this.groundY - (this.skyline[x + dx] ?? 0)) continue;
-        this.set(this.b32, x + dx, py, c);
+        this.setFaint(x + dx, py, c);
       }
     }
+  }
+
+  /** A planet's pixel, pale against a sky that is still light: as strong as the light lets the planets show. */
+  private setFaint(x: number, y: number, c: RGBA): void {
+    const show = this.look.planets;
+    if (show >= 1) this.set(this.b32, x, y, c);
+    else if (x >= 0 && y >= 0 && x < this.W && y < this.H) this.set(this.b32, x, y, mix(this.b32[y * this.W + x] ?? 0, c, show));
   }
 
   private drawCompanion(now: number): void {
@@ -1869,7 +2200,7 @@ export class Scene {
     for (const layer of [planet.halo, planet.frames[frame] ?? []]) {
       for (const [dx, dy, color] of layer) {
         if (y + dy >= this.groundY - (this.skyline[x + dx] ?? 0)) continue;
-        this.set(this.b32, x + dx, y + dy, color);
+        this.setFaint(x + dx, y + dy, color);
       }
     }
   }
@@ -1879,7 +2210,7 @@ export class Scene {
     if (!this.saucer.visible) return;
     const pose = this.saucerPose();
     const cx = pose.x + Math.floor(pose.w / 2);
-    const bottom = pose.y + pose.h;
+    const bottom = this.hullBottom(pose);
     if (this.engine <= 0) {
       if (this.saucer.hatch > 0 && this.boarding < 1 && !this.hatchDark) {
         // A quiet spill while the visitor is out; the full light once it heads home.
@@ -1892,7 +2223,7 @@ export class Scene {
         }
         const spill = half + 2;
         for (let dx = -spill; dx <= spill; dx++) {
-          if ((dx + this.groundY) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 1, this.col('landing'));
+          if ((dx + this.groundY) % 2 === 0) this.set(this.b32, cx + dx, this.groundY + 1, this.look.landing);
         }
       }
       return;
@@ -1917,7 +2248,7 @@ export class Scene {
       for (let dy = 0; dy < 4; dy++) {
         for (let dx = -radius; dx <= radius; dx++) {
           const amount = this.engine * (1 - Math.abs(dx) / radius) * (1 - dy / 5) * 0.6;
-          if (bayer(cx + dx, this.groundY + dy) < amount) this.set(this.b32, cx + dx, this.groundY + dy, this.col('landing'));
+          if (bayer(cx + dx, this.groundY + dy) < amount) this.set(this.b32, cx + dx, this.groundY + dy, this.look.landing);
         }
       }
     }
@@ -1928,11 +2259,11 @@ export class Scene {
     if (!this.saucer.visible || this.completion) return;
     const x = this.W - MINI_W - 14;
     const y = this.groundY - MINI_H - 3;
-    this.blit(this.b32, SAUCER_MINI, x, y, this.sprite, false);
+    this.blit(this.b32, SAUCER_MINI, x, y, this.look.ship, false);
     const n = MINI_RIM.length;
     const lead = this.reduced ? 0 : Math.floor(now / AMBIENT.rimStep) % n;
     MINI_RIM.forEach((lx, i) => {
-      const c = i === lead ? this.col('phos') : (i + 1) % n === lead ? this.col('phos-soft') : this.col('pad');
+      const c = i === lead ? this.col('phos') : (i + 1) % n === lead ? this.col('phos-soft') : this.look.lampOff;
       this.set(this.b32, x + lx, y + MINI_RIM_Y, c);
     });
   }
@@ -1958,7 +2289,7 @@ export class Scene {
     });
     if (pulse) this.set(this.b32, back - f.dir * tail.length, ty, this.col('engineGlow'));
 
-    this.blit(this.b32, SAUCER_MINI, x, y, this.sprite, false);
+    this.blit(this.b32, SAUCER_MINI, x, y, this.look.ship, false);
 
     // Its belly glows like the main ship's engine: a bright core, a dithered skirt that pulses.
     const ex = x + MINI_ENGINE.x;
@@ -1973,7 +2304,7 @@ export class Scene {
     const lead = Math.floor(now / AMBIENT.rimStep) % n;
     MINI_RIM.forEach((lx, i) => {
       const k = f.dir > 0 ? i : n - 1 - i;
-      const c = k === lead ? this.col('phos') : (k + 1) % n === lead ? this.col('phos-soft') : this.col('pad');
+      const c = k === lead ? this.col('phos') : (k + 1) % n === lead ? this.col('phos-soft') : this.look.lampOff;
       this.set(this.b32, x + lx, y + MINI_RIM_Y, c);
     });
   }
@@ -2072,26 +2403,45 @@ export class Scene {
     return cacti;
   }
 
-  /** The range, hills, desert floor, cacti and the day's prop never move, so they are drawn once into the sky buffer. */
-  private bakeGround(): void {
+  /**
+   * The range, hills, desert floor, cacti and the day's prop never move, so they
+   * are drawn once into a light's sky buffer, in that light. Returns the colour
+   * of the grains the wind blows along the ripples.
+   */
+  private bakeGround(sky: Uint32Array, light: Light): RGBA {
     const { W, H, groundY } = this;
-    const hill = this.col('hill');
-    const hillRim = this.col('void-0');
+    const hill = light.hill;
+    const hillRim = light.deep;
     const put = (x: number, y: number, c: RGBA) => {
-      if (x >= 0 && y >= 0 && x < W && y < H) this.sky[y * W + x] = c;
+      if (x >= 0 && y >= 0 && x < W && y < H) sky[y * W + x] = c;
+    };
+    // The desert in this light, its shadow sides sinking further into the shadow. Each
+    // mix is tuned by moonlight and scaled by the light's own, so the night is unchanged.
+    const amount = (a: number) => Math.min(1, (a * light.lit) / MOONLIT);
+    const dusk = (n: string, a = MOONLIT) => mix(light.shadow, this.col(n), amount(a));
+    const desert: Palette = {
+      C: dusk('cactus-hi'),
+      c: dusk('cactus'),
+      K: dusk('cactus', MOONLIT * 0.6),
+      f: dusk('bloom', 0.7),
+      h: dusk('dirt-hi', 0.55),
+      r: mix(light.deep, this.col('dirt'), amount(0.35)),
+      s: mix(light.deep, this.col('dirt'), amount(0.2)),
+      B: dusk('scrub', 0.6),
+      b: dusk('scrub', 0.4),
     };
     // The dusty air the range stands in front of, thickening toward the horizon.
     const hazeRows = Math.max(2, Math.max(...this.ridge) + 2);
-    const haze = this.col('haze');
+    const haze = light.haze;
     for (let y = groundY - hazeRows; y < groundY; y++) {
       const thick = 0.4 * clamp01(1 - (groundY - y) / hazeRows);
-      for (let x = 0; x < W; x++) put(x, y, mix(this.sky[y * W + x] ?? 0, haze, thick));
+      for (let x = 0; x < W; x++) put(x, y, mix(sky[y * W + x] ?? 0, haze, thick));
     }
     // The far range, paler with distance. Its rim catches the moonlight on the slopes
     // facing the upper left, and each mesa face carries two faint, broken bands of
     // strata (solid ones read as a building's windows).
-    const ridge = this.col('ridge');
-    const rim = this.col('ridge-hi');
+    const ridge = light.ridge;
+    const rim = light.ridgeHi;
     const strata = mix(ridge, rim, 0.3);
     for (let x = 0; x < W; x++) {
       const h = this.ridge[x] ?? 0;
@@ -2105,18 +2455,19 @@ export class Scene {
         for (const d of [3, 6]) if (d < m.top - 1 && (x * 7 + d * 3) % 5 > 1) put(x, groundY - m.top + d, strata);
       }
     }
-    // The desert floor: soil laid over the night, thin at the horizon and fuller toward
+    // The desert floor: soil laid over the shadow, thin at the horizon and fuller toward
     // the viewer, dithered like the sky so it deepens without a seam. Only a strip under
     // the horizon carries detail; on a tall phone screen the ground below it eases off
     // into the dark, so the landing site stays the focus.
-    const night = rgb(this.col('void-3'));
+    const night = rgb(light.shadow);
     const soil = rgb(this.col('dirt'));
     // A wide screen's floor runs all the way down into the dark, reaching it at the bottom edge.
     const short = this.layout === 'top';
-    const dark = rgb(mix(this.col('void-0'), this.col('dirt'), 0.03));
+    const dark = rgb(mix(light.deep, this.col('dirt'), 0.03));
     const fade = short ? FIELD.fadeShort : Math.max(1, H - groundY - FIELD.rows);
     const fall = (y: number) => clamp01((y - groundY - FIELD.rows) / fade);
-    const lip = mix(this.col('void-3'), this.col('dirt-hi'), 0.4);
+    const lip = mix(light.shadow, this.col('dirt-hi'), amount(0.4));
+    const [far, near] = light.soil;
     for (let x = 0; x < W; x++) {
       const h = this.hills[x] ?? 0;
       for (let y = groundY - h; y < groundY; y++) put(x, y, hill);
@@ -2124,7 +2475,7 @@ export class Scene {
       put(x, groundY, lip);
     }
     for (let y = groundY + 1; y < H; y++) {
-      const a = FIELD.far + (FIELD.near - FIELD.far) * clamp01((y - groundY) / FIELD.rows);
+      const a = far + (near - far) * clamp01((y - groundY) / FIELD.rows);
       const lit = night.map((n, i) => n + ((soil[i] ?? n) - n) * a);
       const sink = smooth(fall(y));
       const [r, g, b] = lit.map((c, i) => c + ((dark[i] ?? c) - c) * sink);
@@ -2134,7 +2485,7 @@ export class Scene {
     // gently wavering shadow line each. Below the strip they fade out with the floor.
     // Seeded, so the same every visit today.
     const rand = mulberry32(this.seed * 40503 + 7);
-    const shade = this.col('void-0');
+    const shade = light.deep;
     let y = groundY + 2;
     let gap = 2;
     // On a phone they start solider and run closer together toward the pad.
@@ -2145,7 +2496,7 @@ export class Scene {
       for (let x = 0; x < W; x++) {
         if (rand() < skip) continue;
         const ry = y + Math.round(Math.sin(x * (0.9 / gap) + row * 2.1) * sway);
-        if (ry > groundY && ry < H) put(x, ry, mix(this.sky[ry * W + x] ?? 0, shade, depth));
+        if (ry > groundY && ry < H) put(x, ry, mix(sky[ry * W + x] ?? 0, shade, depth));
       }
       y += Math.round(gap);
       gap += 0.9;
@@ -2167,12 +2518,12 @@ export class Scene {
     sow(BRUSH, 55);
     sow(BARRELS, 110);
     scatter.sort((a, b) => a.base - b.base);
-    for (const { sprite, x, base } of scatter) this.blit(this.sky, sprite, x, base - sprite.length + 1, this.desertColors, false);
+    for (const { sprite, x, base } of scatter) this.blit(sky, sprite, x, base - sprite.length + 1, desert, false);
     // Saguaros stand on the horizon and, like the range and the hills, hide the sky behind them.
     this.skyline = this.hills.map((h, x) => Math.max(h, this.ridge[x] ?? 0));
     for (const { sprite, x, base } of this.cacti) {
       const y0 = base - sprite.length + 1;
-      this.blit(this.sky, sprite, x, y0, this.desertColors, false);
+      this.blit(sky, sprite, x, y0, desert, false);
       for (let i = 0; i < (sprite[0]?.length ?? 0); i++) {
         const top = sprite.findIndex((r) => r[i] !== '.');
         if (top >= 0) this.skyline[x + i] = Math.max(this.skyline[x + i] ?? 0, groundY - (y0 + top));
@@ -2191,18 +2542,21 @@ export class Scene {
         for (let i = 0; i < row.length; i++) if (row[i] !== '.') put(this.propX + i, groundY - MAST.length + y, hill);
       });
     }
+    return desert.h ?? 0;
   }
 
   /**
    * The near plane of a wide screen, in silhouette: two or three large stones and
    * one tall saguaro, all clear of the cast and the pad, standing in the floor's dark.
    */
-  private bakeForeground(saucerX: number, alienX: number): void {
+  private bakeForeground(sky: Uint32Array, light: Light): void {
     const { W, H, groundY } = this;
     if (H - groundY < FLOOR.min + 4) return;
     const rand = mulberry32(this.seed * 1597 + 11);
-    const hill = this.col('hill');
-    const rim = mix(hill, this.col('ridge-hi'), 0.5);
+    const hill = light.hill;
+    const rim = mix(hill, light.ridgeHi, 0.5);
+    const saucerX = this.saucer.x;
+    const alienX = this.alien.homeX;
     const clear = [
       [Math.min(saucerX, alienX), Math.max(saucerX + SAUCER_W, alienX + ALIEN_W)],
       [this.pad.x, this.pad.x + this.pad.w],
@@ -2224,7 +2578,7 @@ export class Scene {
     const at = spot(width);
     if (at !== null) {
       const y0 = H - tall;
-      this.blit(this.sky, cactus, at, y0, { C: rim, c: hill, K: hill }, false);
+      this.blit(sky, cactus, at, y0, { C: rim, c: hill, K: hill }, false);
       for (let i = 0; i < width; i++) {
         const top = cactus.findIndex((r) => r[i] !== '.');
         if (top >= 0) this.skyline[at + i] = Math.max(this.skyline[at + i] ?? 0, groundY - (y0 + top));
@@ -2233,7 +2587,7 @@ export class Scene {
     for (let i = 2 + Math.floor(rand() * 2); i > 0; i--) {
       const stone = NEAR_STONES[i % NEAR_STONES.length] as Sprite;
       const x = spot(stone[0]?.length ?? 0);
-      if (x !== null) this.blit(this.sky, stone, x, H - stone.length, { h: rim, r: hill }, false);
+      if (x !== null) this.blit(sky, stone, x, H - stone.length, { h: rim, r: hill }, false);
     }
   }
 
@@ -2288,45 +2642,66 @@ export class Scene {
       }
       return;
     }
-    if (s.stretch) this.blitSized(this.b32, SAUCER_STRETCH, x, y - 1, w, h + 1, this.sprite);
-    else if (w <= DISTANCE.mini) this.blitSized(this.b32, SAUCER_MINI, x, y, w, Math.max(1, Math.round((w * MINI_H) / MINI_W)), this.sprite);
-    else this.blitSized(this.b32, s.squash ? SAUCER_SQUASH : SAUCER, x, y, w, h, this.sprite);
+    const full = w === SAUCER_W;
+    const mini = w <= DISTANCE.mini;
+    const ship = this.look.ship;
+    // The stretch carries its own reach: the hull a row higher on longer legs, drawn one to one like the others.
+    if (mini) this.blitSized(this.b32, SAUCER_MINI, x, y, w, Math.max(1, Math.round((w * MINI_H) / MINI_W)), ship);
+    else this.blitSized(this.b32, this.hullSprite(), x, y, w, h, ship);
 
-    // Hatch: a dark slot widening from the middle of the hull.
-    const hw = Math.round(s.hatch * HATCH_W);
-    if (hw > 0) {
-      const hx = sx(HATCH_X) - Math.floor(hw / 2);
-      for (let yy = sy(HATCH_Y0); yy <= sy(HATCH_Y1); yy++) for (let i = 0; i < hw; i++) this.set(this.b32, hx + i, yy, this.col('void-0'));
-      if (this.completion && this.boarding < 1) {
-        for (let i = 0; i < hw; i++) this.set(this.b32, hx + i, sy(HATCH_Y1), this.col('scan'));
-      } else if (this.boarding < 1) {
-        // At rest, a two-pixel lit sill.
-        const sill = hx + Math.floor((hw - 2) / 2);
-        this.set(this.b32, sill, sy(HATCH_Y1), this.col('scan-soft'));
-        this.set(this.b32, sill + 1, sy(HATCH_Y1), this.col('scan-soft'));
-      }
+    // The hull's rows ride a row higher on the stretch: its lamps and hatch go with them.
+    const rise = s.stretch ? STRETCH_RISE : 0;
+    const hy = (value: number) => sy(value - rise);
+
+    // The roof dish, on its mast. It rides the dome's top down when the hull squashes; the stretch keeps the dome's top where it was.
+    const dish = DISH_FRAMES[this.dishTurns() ? Math.floor(now / AMBIENT.dishStep) % DISH_FRAMES.length : 0];
+    if (dish && !mini) {
+      const lift = s.squash ? 1 : 0;
+      const dw = Math.max(1, Math.round(((dish[0]?.length ?? 0) * w) / SAUCER_W));
+      const dh = Math.max(1, Math.round((dish.length * h) / SAUCER_H));
+      this.blitSized(this.b32, dish, sx(DISH.x), sy(DISH.y) + lift, dw, dh, ship);
     }
 
-    // Running lights.
+    // The hatch: warm light widening from the middle of the belly, and the ramp let down from it to the ground.
+    const hw = Math.round(s.hatch * HATCH_W);
+    if (hw > 0) {
+      // Its light blinks out once as the alien goes in.
+      const palette = this.hatchDark ? { ...ship, r: ship.k ?? 0 } : ship;
+      const warm = palette.r ?? 0;
+      const hx = sx(HATCH_MID) - Math.floor(hw / 2);
+      for (let yy = hy(HATCH_Y0); yy <= hy(HATCH_Y1); yy++) for (let i = 0; i < hw; i++) this.set(this.b32, hx + i, yy, warm);
+      // It drops a row a frame once the light is open, and folds back up before it closes.
+      const rows = full ? s.ramp : 0;
+      if (rows > 0) this.blit(this.b32, RAMP.slice(0, rows), x, hy(HATCH_Y1) + 1, palette, false);
+    }
+
+    // The rim lamps: the round's scoreboard, or a show over all seven.
     const n = RIM_LIGHTS.length;
     const step = this.rimPeriod() ?? AMBIENT.rimStep;
     const lead = this.reduced ? 0 : Math.floor(now / step) % n;
-    const lamp = w === SAUCER_W ? 2 : 1;
+    const lamp = full ? LAMP_W : 1;
+    const off = this.look.lampOff;
+    // Between prompts after sunset the outer two are hazard lamps, amber and then dark.
+    const hazard = this.hazard(now);
+    const amber = Math.floor(now / AMBIENT.hazardBlink) % 2 === 0;
     RIM_LIGHTS.forEach((lx, i) => {
-      // The light in the middle goes dark while the hatch stands open beneath it.
-      if (hw > 0 && Math.abs(lx + 0.5 - (HATCH_X - 0.5)) <= hw / 2) return;
-      let c = this.col('pad');
-      if (this.rim === 'chase' || this.rim === 'fast') {
+      let c = off;
+      if (this.rim === 'progress') {
+        const state = this.progress[i] ?? 'off';
+        if (hazard && (i === 0 || i === n - 1)) c = amber ? this.col('hazard') : off;
+        else if (state === 'live') c = this.reduced || Math.floor(now / step) % 2 === 0 ? this.col('phos') : off;
+        else if (state !== 'off') c = this.col(PROGRESS_TONE[state]);
+      } else if (this.rim === 'chase' || this.rim === 'fast') {
         if (i === lead) c = this.col('phos');
         else if ((i + 1) % n === lead) c = this.col('phos-soft');
       } else if (this.rim === 'party') {
         c = this.col(PARTY[(i + Math.floor(now / step)) % PARTY.length] ?? 'phos');
       } else if (this.rim === 'flicker') {
-        c = (Math.floor(now / 90) + i * 3) % 5 === 0 ? this.col('phos') : this.col('pad');
+        c = (Math.floor(now / 90) + i * 3) % 5 === 0 ? this.col('phos') : off;
       } else if (this.rim === 'dim') {
         c = this.col('pad-lo');
       }
-      for (let k = 0; k < lamp; k++) this.set(this.b32, sx(lx) + k, sy(RIM_Y), c);
+      for (let k = 0; k < lamp; k++) this.set(this.b32, sx(lx) + k, hy(RIM_Y), c);
     });
 
     // Belly lamps: the strike lamps' twins.
@@ -2335,8 +2710,43 @@ export class Scene {
       let lit = this.belly[i] ?? false;
       if (flicker !== null && flicker !== undefined) lit = Math.floor(flicker * 8) % 2 === 0;
       const hot = this.engine > 0 || this.bellyPulse;
-      for (let k = 0; k < lamp; k++) this.set(this.b32, sx(lx) + k, sy(BELLY_Y), lit ? this.col(hot ? 'engineCore' : 'phos') : this.col('pad-edge'));
+      for (let k = 0; k < lamp; k++) this.set(this.b32, sx(lx) + k, hy(BELLY_Y), lit ? this.col(hot ? 'engineCore' : 'phos') : off);
     });
+  }
+
+  /**
+   * How far the alien has sunk into the hatch, and the last row of it that
+   * shows. It keeps the same layer throughout: its lower edge reveals the body
+   * a row at a time instead of the hull hiding the whole torso until boarding
+   * reaches exactly zero.
+   */
+  private hatchClip(): { dip: number; maxY: number } {
+    const tucked = smooth(this.boarding);
+    return {
+      dip: Math.round(tucked * ALIEN_SINK),
+      // The row it stands on: in the hatch, at the top of the ramp, as it goes in or comes out.
+      maxY: this.boarding > 0 ? this.alien.y + ALIEN_H - 1 - this.alien.ramp : Infinity,
+    };
+  }
+
+  /**
+   * The first row under the hull drawn at `pose`: under its feet while its legs
+   * are down, under the belly once they fold. The small far-off hull keeps its
+   * old base, the pose's height.
+   */
+  private hullBottom(pose: WRect): number {
+    const s = this.saucer;
+    if (pose.w <= DISTANCE.mini || s.squash || s.stretch) return pose.y + pose.h;
+    // blitSized shows sprite row r on the pose's rows y with floor(y * SAUCER_H / h) = r.
+    return pose.y + Math.ceil(((LEG_TOP + s.legs) * pose.h) / SAUCER_H);
+  }
+
+  /** The hull as it stands now: pressed down at touchdown, reaching on the stretch, otherwise with its legs as far down as they are. */
+  private hullSprite(): Sprite {
+    const s = this.saucer;
+    if (s.squash) return SAUCER_SQUASH;
+    if (s.stretch) return SAUCER_STRETCH;
+    return HULL_LEGS[s.legs] ?? SAUCER;
   }
 
   private drawAlien(now: number): void {
@@ -2345,8 +2755,14 @@ export class Scene {
     let frame: AlienFrame;
     let flip = a.flip;
     const r = this.reaction;
-    if (r) {
-      const second = Boolean(r.alternate) && Math.floor(now / 150) % 2 === 1;
+    if (r?.cycle) {
+      frame = r.cycle[Math.floor(now / REACTION_BEAT) % r.cycle.length] ?? r.frame;
+      flip = r.flip;
+    } else if (r?.then && now >= r.then.at) {
+      frame = r.then.frame;
+      flip = r.flip;
+    } else if (r) {
+      const second = Boolean(r.alternate) && Math.floor(now / REACTION_BEAT) % 2 === 1;
       frame = second && r.alternate ? r.alternate : r.frame;
       flip = second && r.mirror ? !r.flip : r.flip;
     } else if (a.walking) {
@@ -2355,21 +2771,14 @@ export class Scene {
       frame = this.restFrame(now);
     } else frame = a.frame;
     const hop = a.walking && Math.floor(now / 120) % 2 ? -1 : 0; // the passing frames ride high
-    const tucked = smooth(this.boarding);
-    const boardDip = Math.round(tucked * ALIEN_SINK);
-    const y = a.y + hop + boardDip - a.lift;
-    // Keep the same layer throughout the hatch transition. Its lower edge
-    // reveals the body a row at a time instead of the hull hiding the whole
-    // torso until boarding reaches exactly zero.
-    const maxY = this.boarding > 0
-      ? this.groundY - Math.round(tucked * (this.groundY - (this.saucer.y + HATCH_Y0)))
-      : Infinity;
+    const { dip, maxY } = this.hatchClip();
+    const y = a.y + hop + dip - a.lift - a.ramp;
     this.rimOverShip(ALIEN[frame], a.x, y, flip, maxY);
-    this.blit(this.b32, ALIEN[frame], a.x, y, this.sprite, flip, maxY);
+    this.blit(this.b32, ALIEN[frame], a.x, y, this.look.sprite, flip, maxY);
   }
 
   /**
-   * The surveyor's suit is the hull's own colour. Standing in front of the
+   * The alien's suit is close to the hull's steel. Standing in front of the
    * ship it would melt into it, so wherever the sprite borders the hull it
    * gets a one-pixel dark rim and stays a solid figure. Against the sky
    * nothing changes.
@@ -2377,7 +2786,7 @@ export class Scene {
   private rimOverShip(sprite: Sprite, x0: number, y0: number, flip: boolean, maxY: number): void {
     const s = this.saucer;
     if (!s.visible || this.flight > 0) return;
-    const hull = s.squash ? SAUCER_SQUASH : SAUCER;
+    const hull = this.hullSprite();
     const pose = this.saucerPose();
     const onHull = (x: number, y: number) => (hull[y - pose.y]?.[x - pose.x] ?? '.') !== '.';
     const w = sprite[0]?.length ?? 0;
@@ -2388,7 +2797,7 @@ export class Scene {
     for (let y = y0 - 1; y <= y0 + sprite.length; y++) {
       for (let x = x0 - 1; x <= x0 + w; x++) {
         if (solid(x, y) || !onHull(x, y)) continue;
-        if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) this.set(this.b32, x, y, this.col('pad-edge'));
+        if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) this.set(this.b32, x, y, this.look.sprite.k ?? 0);
       }
     }
   }

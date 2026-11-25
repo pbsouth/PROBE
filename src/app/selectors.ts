@@ -296,6 +296,21 @@ export function selectScoreCard(state: AppState): ScoreCardView | null {
   return null;
 }
 
+/* ------------------------------------------------------------- progress */
+
+/** One lamp per prompt on the ship's rim: unlit ahead, blinking on the prompt in play, and its score's tier once filed. */
+export type ProgressLamp = 'off' | 'live' | ScoreTier;
+
+const LIVE_PHASES: ReadonlySet<AppState['phase']> = new Set(['intro', 'prompt', 'ending']);
+
+export function selectProgressLamps(state: AppState): readonly ProgressLamp[] {
+  return Array.from({ length: ROUND_SIZE }, (_, i): ProgressLamp => {
+    const result = state.results[i];
+    if (result) return scoreTier(result.points, PROMPT_MAX);
+    return i === state.index && LIVE_PHASES.has(state.phase) ? 'live' : 'off';
+  });
+}
+
 /* --------------------------------------------------------- round results */
 
 export type ResultDetail =

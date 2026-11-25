@@ -31,6 +31,8 @@ function stubScene() {
     prepareArrival: vi.fn(),
     settle: vi.fn(),
     settleCompletion: vi.fn(),
+    setPhase: vi.fn(),
+    setProgress: vi.fn(),
     paint: vi.fn(),
     finish: vi.fn(),
   };
