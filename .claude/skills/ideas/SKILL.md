@@ -29,18 +29,20 @@ node scripts/ideas.mjs list keep            # the kept ideas, as JSON
 | `shaky` | the writer was unsure of the facts |
 | `ref` | set on promotion: the prompt it became, e.g. `r201` |
 
+Since 25 November 2026 every idea's question opens "According to <source>, " and says where, when, whether money is adjusted for inflation, and the exact measure (see [brief.md](brief.md)). The pile was cleared that day apart from the yeses then waiting and the ideas behind prompts still in the catalog, so older ideas without the opening may still be in the queue: the write-up adds it.
+
 Answers in the pile are unverified sketches. Nothing reaches players without being written up and fact-checked (see **Write up** below).
 
 ## Refill
 
 1. Read the taste signal first: `node scripts/ideas.mjs list keep` and `list nope`. Note which lenses, shapes and subjects get kept and which get passed on.
-2. Choose the lenses. Give most of the batch to what is being kept, and add one or two new angles each time so the pile keeps surprising the user. Drop a lens that keeps getting passed on.
+2. Choose the lenses. Lenses are subjects, and themes stay the game's ten: animals go under nature, economy and money under everyday, history or geography, tech under science or everyday, pop culture under culture. The 25 November refill used animals, economy-money, tech-internet, pop-culture, sports-games, food-brands, space-science, human-body and history-places. Give most of the batch to what is being kept, and add one or two new angles each time so the pile keeps surprising the user. Drop a lens that keeps getting passed on.
 3. List what exists, so writers do not repeat it:
    ```bash
    node .claude/skills/ideas/prepare.mjs existing <scratchpad>/existing.txt
    ```
 4. Write `<scratchpad>/idea-brief.md` from [brief.md](brief.md), filling in the two paths and adding a short "the editor likes / dislikes" section with real examples from step 1. Then spawn one subagent per lens, each pointed at the brief and given its lens, a count (about 80) and the output file `<scratchpad>/ideas/<lens>.json`. Rank lists of top countries collide with each other in the next step, so tell writers to avoid them and ask for extra ranks.
-5. When they finish, add them to the pile. This drops malformed ideas and anything close to the game's prompts or to an idea already in the pile. Run it with `--dry` first to see the counts:
+5. When they finish, add them to the pile. This drops malformed ideas (including a question without the "According to <source>, " opening, or over 80 characters for rank or 110 for estimates) and anything close to the game's prompts, to a question players have had, or to an idea already in the pile. It compares questions without their opening, so a shared source never makes two ideas look alike. Run it with `--dry` first to see the counts:
    ```bash
    node .claude/skills/ideas/prepare.mjs add <scratchpad>/ideas
    ```

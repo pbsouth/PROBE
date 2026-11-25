@@ -14,6 +14,18 @@ The owner is reviewing ideas by hand, on a phone, quickly. Your job is NOT to wr
 - A normal person can get at least two of the five on a rank list without being a specialist.
 - It reads as curiosity about Earth and people, not a school test.
 
+## Name the source, and leave nothing open
+
+Every question opens "According to <source>, ", naming the one original authority whose figure or list is the answer: "According to Box Office Mojo, Christopher Nolan's top films by worldwide gross", "According to the USDA, how many pounds of beef does the average Argentine eat a year?". Use the source you would actually look it up in, with a short name a player would recognise (the World Bank, the IMF, Guinness World Records, NOAA, the US Census Bureau, Billboard, Spotify, Forbes). Never Wikipedia, never two sources. If you are unsure which source settles it, still name your best guess and set `"shaky": true`; a later step checks it and may swap it.
+
+Then say everything the answer depends on, so nobody could read the question two ways:
+- **Where:** worldwide, one country, one city.
+- **When:** the year, or "as of" a year, for anything that changes.
+- **Money:** in that year's dollars ("in 1969 dollars") or adjusted for inflation to a named year ("in 2025 dollars, adjusted for inflation").
+- **The exact measure:** nominal GDP or PPP, by population or by area, worldwide or US gross, peak or average.
+
+"Biggest economies in Africa" is not specific. "According to the IMF, Africa's biggest economies by nominal GDP in 2025" is.
+
 ## What to avoid
 
 The existing pool is already heavy on encyclopedia trivia (bones in the body, tallest buildings, longest rivers, keys on a piano, planets). Do not add more of that. Read `existing.txt` (path below) and do not repeat or closely echo anything in it.
@@ -23,7 +35,7 @@ Also avoid:
 - Lists where nobody could name more than one item.
 - Lists where the order is arbitrary, or the data is so contested that no source could settle it.
 - Anything grim as a game: disasters by death toll, crimes, disease mortality, wars by casualties, suicide. Also anything sneering at a group of people, or politically charged.
-- Opening most of your ideas the same way. At most a quarter of your ideas may start with "Biggest", "Most" or "Highest". Vary the shape of the question.
+- Shaping most of your ideas the same way. Every question opens "According to <source>, ", but after that, at most a quarter may go on with "the biggest", "the most" or "the highest". Vary the shape of the question.
 
 ## Facts
 
@@ -36,25 +48,29 @@ Prefer things that do not change month to month, but do not throw out a great id
 Write one JSON file: an array of objects. Each object is one of:
 
 ```json
-{"kind":"rank","q":"Pizza toppings Americans order most","five":["Pepperoni","Sausage","Mushrooms","Extra cheese","Onions"],"hook":"Everyone is sure about #1. The fight is over #2.","theme":"everyday","difficulty":"easy","shaky":true}
+{"kind":"rank","q":"According to Slice, the pizza toppings Americans ordered most in 2024","five":["Pepperoni","Sausage","Mushrooms","Extra cheese","Onions"],"hook":"Everyone is sure about #1. The fight is over #2.","theme":"everyday","difficulty":"easy","shaky":true,"source":"Slice, annual pizza report"}
 ```
 
 ```json
-{"kind":"estimate","q":"How many hours does the average person spend on the toilet in a lifetime?","answer":"3 months","hook":"An alien would find this baffling.","theme":"body","difficulty":"medium","shaky":true}
+{"kind":"estimate","q":"According to Guinness World Records, how fast is the fastest bird in a dive, in mph?","answer":"242 mph","hook":"Faster than a Formula 1 car down the straight.","theme":"nature","difficulty":"medium","shaky":true,"source":"Guinness World Records, fastest bird (peregrine falcon)"}
 ```
 
 Fields:
 - `kind`: "rank" or "estimate".
-- `q`: the question as a player would read it. Rank: at most 44 characters, plain ASCII, and it must say what #1 is. Estimate: at most 72 characters, plain ASCII.
+- `q`: the question as a player would read it, opening "According to <source>, ". Rank: at most 80 characters, plain ASCII, and it must say what #1 is. Estimate: at most 110 characters, plain ASCII.
 - `five`: rank only. Exactly five names in rank order.
 - `answer`: estimate only. A short string with the number and unit.
 - `hook`: one short line, under 90 characters, saying why it is fun or what the surprise is. Write like a person. No "This one's a banger". No em dashes.
 - `theme`: one of geography, space, science, nature, body, history, culture, sports, everyday, records.
 - `difficulty`: easy, medium, hard.
-- `shaky`: true when you are unsure of the facts. Omit otherwise.
-- `source`: optional. A URL or a named source, if you actually have one.
+- `shaky`: true when you are unsure of the facts or of the source. Omit otherwise.
+- `source`: the source named in the question, with more detail if you have it (a report, a table, a URL).
 
-Validate your file parses as JSON before you finish: `python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(len(d))" <file>`.
+Validate your file before you finish. This prints how many ideas parse, then any question that misses the opening or the length limit:
+
+```bash
+python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(len(d)); [print('FIX', i['q']) for i in d if not i['q'].startswith('According to ') or ', ' not in i['q'] or len(i['q']) > (80 if i['kind']=='rank' else 110)]" <file>
+```
 
 Your final message is one line: how many ideas you wrote and the rank/estimate split.
 

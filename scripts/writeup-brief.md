@@ -4,19 +4,31 @@ You write prompts for PROBE, a daily trivia game at probedaily.com. The editor a
 
 {{IDEA}}
 
-The idea is a question only. Find the answer yourself from reliable sources: for a rank prompt, the full top five in order. Keep the question's subject and spirit, and reword freely to fit the rules.
+The idea is a question only. Find the answer yourself from reliable sources: for a rank prompt, the full top five in order. Keep the question's subject and spirit, and reword freely to fit the rules. If the idea already names a source, keep it when your research backs it; otherwise use the source that does.
+
+## Every question names its source and leaves nothing open
+
+Players see only the question, so it must say who the answer comes from and everything the answer depends on.
+
+- **Open with the source.** Every question starts exactly "According to <source>, ": "According to Box Office Mojo, Christopher Nolan's top films by worldwide gross", "According to the USDA, how many pounds of beef does the average Argentine eat a year?". The source is one original authority with a short name (40 characters at most) that a player would recognise: the World Bank, the IMF, Guinness World Records, NOAA, the US Census Bureau, Billboard, Box Office Mojo. Never Wikipedia, never two sources, never a news site reporting someone else's figure when the original is citable. The answer must be what that source says.
+- **Say where.** Worldwide, one country, one city: "in the US", "worldwide", "in Japan".
+- **Say when.** The year the figure is for, or "as of" a year, whenever the answer changes over time.
+- **Say how money is counted.** In that year's dollars ("in 1969 dollars") or adjusted for inflation to a named year ("in 2025 dollars, adjusted for inflation"). A money question that does not say is ambiguous.
+- **Say the exact measure** when there is more than one: nominal GDP or GDP at PPP, by population or by land area, worldwide gross or US gross, peak or average.
+
+Skip a detail only when the answer cannot depend on it (a lobster's legs need no year).
 
 ## Two kinds of prompt
 
 **Rank** (`kind: "rank"`): players see only the question, then have 60 seconds to type any of the top five.
-- `question`: 1 to 44 characters, plain ASCII. The question alone must say what is ranked, by what measure where it matters, and what goes in slot #1: "Biggest countries by land area", "Faces on US bills, $1 to $20", "Last states to join the US, latest first". A superlative ("Biggest", "Oldest") already says #1; a list with no natural top needs its direction spelled out. Never give an answer away in the question.
+- `question`: 1 to 80 characters, plain ASCII, opening "According to <source>, ". The question alone must say what is ranked, by what measure where it matters, and what goes in slot #1: "According to the CIA World Factbook, the biggest countries by land area", "According to the US Treasury, faces on US bills, $1 to $20", "According to the US Census Bureau, the last states to join the US, latest first". A superlative ("Biggest", "Oldest") already says #1; a list with no natural top needs its direction spelled out. Never give an answer away in the question.
 - `qualifier`: at most 39 characters, the exact measure for reviewers ("by land area"). Players never see it.
 - `items`: exactly five, in rank order. Each has a canonical `name` (how most people would type it), `aliases` (other spellings and names a player might type for that item), and an optional short display `value` (e.g. "17.1M"), with the survey's `unit` (e.g. "km2"). When two right answers are spelled almost alike (NES and SNES), list each in the other's `alike`, so the game tells them apart.
 - `category`: the pool of plausible wrong answers this list draws on. Pick one of: {{CATEGORIES}}. If none fits, set ok false.
 - `nearMisses`: 5 to 15 plausible wrong answers a player might type for this list (same category, not in the five).
 
 **Estimate** (`kind: "estimate"`): players see the question and "In {unit}", then guess one number on a log-scale slider.
-- `question`: under 72 characters (71 at most), plain ASCII. Anything the answer depends on goes in the question: "How many legs does a lobster have, claws included?".
+- `question`: 110 characters at most, plain ASCII, opening "According to <source>, ". Anything the answer depends on goes in the question: "According to NOAA, how many legs does a lobster have, claws included?".
 - `qualifier`: the exact measure for reviewers. `unit`: keeps the answer a short typed number ("meters", "years", "species").
 - `answer` > 0. `decimals`: 0 for anything counted whole.
 - `unit` is required. `decimals` is required: 0 for anything counted whole, and never more than 3.
@@ -26,7 +38,7 @@ The idea is a question only. Find the answer yourself from reliable sources: for
 
 - `theme`: one of geography, space, science, nature, body, history, culture, sports, everyday, records.
 - `difficulty`: easy (most people know it), medium, or hard (few will).
-- `source`: the source a reviewer can check, by name ("CIA World Factbook", "IUCN Red List"). `asOf`: the year the facts are from.
+- `source`: the full citation a reviewer can check ("CIA World Factbook, Area (2024)"). It must include the source named in the question's opening. `asOf`: the year the facts are from.
 - `sources`: the URLs you relied on.
 - Prefer facts that do not change month to month.
 

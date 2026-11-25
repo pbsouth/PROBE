@@ -4,6 +4,7 @@ export interface CheckReport {
   slider: { ok: boolean; note: string; suggestion?: string }; summary: string; sources: string[];
 }
 export const CHECKS_FILE: string;
+export function checkBrief(kind: 'rank' | 'estimate', prompt: unknown, mechanical: readonly string[]): string;
 export function promptHash(prompt: unknown): string;
 export function readChecks(file?: string): CheckReport[];
 export function latestChecks(checks?: readonly CheckReport[]): Map<string, CheckReport>;

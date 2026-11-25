@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ESTIMATES } from '../src/test/fixtures';
-import { checkState, latestChecks, promptHash, unverified, type CheckReport } from './verify.mjs';
+import { checkBrief, checkState, latestChecks, promptHash, unverified, type CheckReport } from './verify.mjs';
 
 const e1 = ESTIMATES[0]!;
 const report = (over: Partial<CheckReport>): CheckReport => ({
@@ -9,6 +9,12 @@ const report = (over: Partial<CheckReport>): CheckReport => ({
 });
 
 describe('fact checks', () => {
+  it('ask whether the named source backs the answer and the question pins down inflation', () => {
+    const brief = checkBrief('estimate', ESTIMATES[0], []);
+    expect(brief).toMatch(/According to/);
+    expect(brief).toMatch(/inflation/);
+  });
+
   it('fingerprint a prompt by its content, not its key order', () => {
     const reordered = Object.fromEntries(Object.entries(e1).reverse());
     expect(promptHash(reordered)).toBe(promptHash(e1));

@@ -61,6 +61,14 @@ describe('writing up an idea', () => {
 });
 
 describe('the writer brief', () => {
+  it('asks the writer to open According to and pin down where, when and inflation', () => {
+    const brief = writeBrief({ idea: { id: 'i1', kind: 'estimate', q: 'How tall is Everest?', status: 'keep' }, categories: ['country'], existing: [], retired: {} });
+    expect(brief).toMatch(/According to/);
+    expect(brief).toMatch(/inflation/);
+    expect(brief).toMatch(/80 characters/);
+    expect(brief).toMatch(/110 characters/);
+  });
+
   it('carries the question but not the draft answer, and the reasons prompts were retired', () => {
     const brief = writeBrief({ idea, categories: ['country', 'river'], existing: ['Biggest countries by land area'], retired: { r1: 'rewritten', r2: 'Too easy: everyone knows it' } });
     expect(brief).toContain('"q": "How tall is Everest?"');

@@ -76,7 +76,8 @@ const SCHEMA = {
   },
 };
 
-function brief(kind, prompt, mechanical) {
+/** What the fact-checker is asked about one prompt. */
+export function checkBrief(kind, prompt, mechanical) {
   const shown = kind === 'rank'
     ? `Players see only the question, then type any of the top five within 60 seconds.`
     : `Players see the question and "In ${prompt.unit}", then guess one number on a log-scale slider from ${prompt.min} to ${prompt.max}. A guess may have ${prompt.decimals} decimal places.`;
@@ -88,6 +89,8 @@ ${JSON.stringify(prompt, null, 2)}
 Kind: ${kind === 'rank' ? 'rank (the player names any of the top five; "items" are the five in rank order, "value" is shown after the round)' : 'estimate (one number)'}.
 ${shown}
 "qualifier" is the exact measure, seen only by reviewers. "source" and "asOf" are what the writer cited.
+
+Every question must open "According to <source>, ", naming one original authority, and players treat that source as the last word. So, as part of the answer check: Does the question open that way? Does that named source itself (check it directly where you can) give this answer? Does the question say everything the answer depends on: where (worldwide or which country), when (which year), how money is counted (that year's dollars, or adjusted for inflation to a named year), and the exact measure (nominal GDP or PPP, by population or by area, worldwide or US gross)? Fail the answer if the opening is missing, if the named source does not back the answer, or if any of these is left open where it matters.
 
 Check three things:
 1. answer: ${kind === 'rank'
@@ -120,7 +123,7 @@ export const researchDir = () => mkdtempSync(join(tmpdir(), 'probe-research-'));
 export function runCheck({ ref, kind, prompt, mechanical = [], model = MODELS.check, onUsage = (usage) => recordUsage({ at: new Date().toISOString(), ref, q: prompt?.question, step: 'check', ...usage }) }) {
   return new Promise((resolve, reject) => {
     const args = [
-      '-p', brief(kind, prompt, mechanical),
+      '-p', checkBrief(kind, prompt, mechanical),
       '--model', model,
       '--output-format', 'json',
       '--json-schema', JSON.stringify(SCHEMA),
