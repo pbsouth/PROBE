@@ -17,6 +17,8 @@ describe('the According to opening', () => {
     ["according to the IMF, Africa's biggest economies", /must open/],
     ['Per Guinness World Records, the tallest wave surfed', /must open/],
     ["According to the IMF Africa's biggest economies", /must open/],
+    ['According to NOAA how many legs does a lobster have, claws included?', /must open/],
+    ["According to the IMF Africa's biggest economies, by nominal GDP in 2025", /must open/],
     ['According to Wikipedia, the longest rivers', /Wikipedia/],
     [`According to ${'x'.repeat(41)}, something`, /40 characters/],
   ])('flags %s', (q, msg) => {

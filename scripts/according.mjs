@@ -5,11 +5,18 @@
  */
 const OPENING = /^According to ([^,]+), (\S.*)$/;
 const SOURCE_MAX = 40;
+/**
+ * Words a source's name never has but a question does. Without the comma after
+ * the source, the opening runs on to the question's next comma ("According to
+ * NOAA how many legs..., claws included?"), and these give it away.
+ */
+const QUESTION_WORDS = /\b(how|what|which|who|whom|whose|when|where|why|most|least|biggest|largest|smallest|highest|lowest|longest|shortest|richest|top)\b/i;
 
 /** The source and the rest of the question, or null when it does not open "According to <source>, ". */
 export function splitAccording(q) {
   const m = OPENING.exec(q ?? '');
-  return m ? { source: m[1].trim(), rest: m[2] } : null;
+  if (!m || QUESTION_WORDS.test(m[1])) return null;
+  return { source: m[1].trim(), rest: m[2] };
 }
 
 /** What is wrong with a question's opening, if anything. */
