@@ -225,6 +225,7 @@ const COUNTRIES: LexiconEntry[] = [
   e('East Germany', 'GDR'),
   e('West Germany'),
   e('Soviet Union', 'USSR', 'U.S.S.R.', 'CCCP'),
+  e('Democratic Republic of the Congo'),
 ];
 
 const RIVERS: LexiconEntry[] = [
@@ -1379,6 +1380,21 @@ const FILMS: LexiconEntry[] = [
   e('Casino Royale'),
   e('Skyfall'),
   e('No Time to Die'),
+  e('The Odyssey'),
+  e('The Dark Knight Rises'),
+  e('The Dark Knight'),
+  e('Oppenheimer'),
+  e('Inception'),
+  e('Interstellar'),
+  e('Dunkirk'),
+  e('Batman Begins'),
+  e('Tenet'),
+  e('The Prestige'),
+  e('Memento'),
+  e('Insomnia'),
+  e('Following'),
+  e('Man of Steel'),
+  e('Batman v Superman'),
 ];
 
 const NOTES: LexiconEntry[] = [
@@ -1605,6 +1621,24 @@ const CHARACTERS: LexiconEntry[] = [
   e('Donner', 'Donder'),
   e('Blitzen'),
   e('Rudolph'),
+  e('Scrooge McDuck'),
+  e('Smaug'),
+  e('Carlisle Cullen'),
+  e('Tony Stark'),
+  e('Charles Foster Kane'),
+  e('Bruce Wayne'),
+  e('Batman'),
+  e('Flintheart Glomgold'),
+  e('Richie Rich'),
+  e('Jed Clampett'),
+  e('Mr. Monopoly'),
+  e('Montgomery Burns'),
+  e('Tywin Lannister'),
+  e('Lisbeth Salander'),
+  e('Forrest Gump'),
+  e('Jay Gatsby'),
+  e('Willy Wonka'),
+  e('Lex Luthor'),
 ];
 
 const GAME_SPACES: LexiconEntry[] = [
