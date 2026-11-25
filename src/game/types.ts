@@ -129,7 +129,7 @@ export interface SurveyItem {
 
 export interface Survey {
   readonly id: number;
-  /** The only text players see, so it names the measure and what ranks #1. At most 44 characters, plain ASCII: "Biggest countries by land area". */
+  /** The only text players see, so it names the source, the measure and what ranks #1. At most 80 characters, plain ASCII: "According to the CIA World Factbook, the biggest countries by land area". */
   readonly question: string;
   /** The precise measure for reviewers, under 40 characters: "by land area". Players never see it. */
   readonly qualifier?: string;
@@ -211,7 +211,7 @@ export interface GameState {
 /** A one-number question: how big, how far, how many. */
 export interface Estimate {
   readonly id: number;
-  /** Under 72 characters, plain ASCII. */
+  /** At most 110 characters, plain ASCII. New ones open "According to <source>, ". */
   readonly question: string;
   /** The exact measure for reviewers: mean, maximum, which year. Players never see it. */
   readonly qualifier?: string;

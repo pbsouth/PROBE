@@ -22,8 +22,14 @@ describe('the validator catches', () => {
   const good = OLD[0] as Survey; // Russia, China, United States, Canada, Brazil
   const items = good.items;
 
+  it('allows an 80-character question with its According to opening', () => {
+    const question = 'According to the CIA World Factbook, the biggest countries by land area, in km2.';
+    expect(question.length).toBe(80);
+    expect(validate([{ ...good, question }]).join('\n')).not.toMatch(/question must be/);
+  });
+
   it.each<[string, Partial<Survey>, RegExp]>([
-    ['a long question', { question: 'An extremely long survey question that runs on and on' }, /question must be/],
+    ['a long question', { question: `According to the CIA World Factbook, ${'x'.repeat(45)}` }, /question must be/],
     ['a non-ASCII question', { question: 'Biggest países' }, /printable ASCII/],
     ['a long qualifier', { qualifier: 'by a qualifier that goes on far too long for the pad' }, /qualifier/],
     ['a missing source', { source: undefined }, /missing source/],

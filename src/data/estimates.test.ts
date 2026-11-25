@@ -9,7 +9,7 @@ describe('estimate content', () => {
   });
 
   it.each(ESTIMATES.map((e) => [e.id, e] as const))('#%i is well formed', (_id, e) => {
-    expect(e.question.length).toBeLessThan(72);
+    expect(e.question.length).toBeLessThanOrEqual(110);
     expect(e.question).toMatch(/^[\x20-\x7E]+$/);
     expect(findViolations(`${e.question} ${e.qualifier ?? ''} ${e.unit}`)).toEqual([]);
     expect(e.answer).toBeGreaterThan(0);

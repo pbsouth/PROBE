@@ -12,6 +12,7 @@ import { ROOT } from '../../scripts/game.mjs';
 import { addIdeas, readIdeas, stats as ideaStats, updateIdea } from '../../scripts/ideas.mjs';
 import { HORIZON } from '../../scripts/ship.mjs';
 import { checkState, latestChecks } from '../../scripts/verify.mjs';
+import { openingProblems } from '../../scripts/according.mjs';
 import { approvedRefs, readApprovals, setApproval } from '../../scripts/approvals.mjs';
 import { validateSurveys } from '../../scripts/validate-surveys.mjs';
 import { findViolations } from '../../scripts/check-emoji.mjs';
@@ -22,8 +23,8 @@ export const DRAFTS_FILE = join(ROOT, 'archive/drafts.json');
 const readDrafts = () => (existsSync(DRAFTS_FILE) ? JSON.parse(readFileSync(DRAFTS_FILE, 'utf8')) : {});
 const writeDrafts = (drafts) => writeFileSync(DRAFTS_FILE, `${JSON.stringify(Object.fromEntries(Object.entries(drafts).sort()), null, 2)}\n`);
 const LIVE_TTL_MS = 60_000;
-const RANK_MAX = 44;
-const ESTIMATE_MAX = 72;
+const RANK_MAX = 80;
+const ESTIMATE_MAX = 110;
 const ASCII = /^[\x20-\x7e]*$/;
 /** Units that only come whole (src/data/estimates.test.ts). */
 const WHOLE_UNITS = /^(hearts|keys|bones|countries|elements|years|seconds|tonnes|Earths|Earth days|Earth years|teeth|legs|states|symphonies|time zones)$/;
@@ -316,8 +317,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const max = kind === 'rank' ? RANK_MAX : ESTIMATE_MAX;
     if (!p.question?.trim()) problems.push('The question is empty.');
     else {
-      // Rank questions may be 44 long; estimates must stay under 72 (src/data/*.test.ts).
-      if (kind === 'rank' ? p.question.length > max : p.question.length >= max) problems.push(`The question is ${p.question.length} characters; the limit is ${kind === 'rank' ? max : `under ${max}`}.`);
+      // The same limits as src/data/*.test.ts and scripts/validate-surveys.mjs.
+      if (p.question.length > max) problems.push(`The question is ${p.question.length} characters; the limit is ${max}.`);
       if (!ASCII.test(p.question)) problems.push('The question must be plain ASCII: no curly quotes, dashes or accents.');
     }
     if (!p.source?.trim()) problems.push('Add a source a reviewer can check.');
@@ -599,6 +600,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const ctx = await load();
     const p = clean(kind, nextId(ctx, kind), draft);
     const result = check(ctx, kind, p);
+    if (p.question) result.problems.push(...openingProblems(p.question));
     // clean() keeps the first five items, so count them before it does.
     if (kind === 'rank' && Object.keys(draft).length && (draft.items ?? []).length !== 5) result.problems.push(`A rank prompt needs exactly five items, not ${(draft.items ?? []).length}.`);
     return { ...result, categories: Object.keys(ctx.m.lexicon.LEXICON).sort() };
@@ -618,6 +620,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const id = nextId(ctx, kind);
     const p = clean(kind, id, draft);
     const { problems, missingNames } = check(ctx, kind, p);
+    // New prompts name their source up front; prompts played before this rule are edited without it.
+    if (p.question) problems.push(...openingProblems(p.question));
     if (problems.length) {
       const error = new StudioError(`Not saved: ${problems.join(' ')}`, 422);
       error.problems = problems;

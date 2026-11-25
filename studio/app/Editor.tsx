@@ -125,7 +125,7 @@ export function Editor({ promptRef, onClose, onChanged, onOpen }: {
   };
 
   const ro = !!detail?.locked || detail?.retired !== undefined;
-  const qMax = detail?.kind === 'rank' ? 44 : 72;
+  const qMax = detail?.kind === 'rank' ? 80 : 110;
   const field = (k: string, label: string, opts: { type?: string; hint?: string; max?: number } = {}) => (
     <label className="field">
       <span>{label}{opts.max ? <em className={(form[k]?.length ?? 0) > opts.max ? 'over' : ''}>{form[k]?.length ?? 0} / {opts.max}</em> : opts.hint ? <em>{opts.hint}</em> : null}</span>

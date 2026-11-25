@@ -182,13 +182,25 @@ describe('Studio edits', () => {
     await expect(studio.saveDays({ '2026-11-30': [] })).rejects.toThrow(/days ahead/);
   });
 
-  it('holds a write-up to the rules the tests use: unit, plain text, length under 72', async () => {
-    const draft = { question: 'x'.repeat(72), qualifier: 'by mass \u2192 tonnes', answer: 30, decimals: 0, min: 2, max: 400, theme: 'science', difficulty: 'easy', source: 'S', asOf: '2024' };
+  it('holds a write-up to the rules the tests use: unit, plain text, length', async () => {
+    const draft = { question: `According to S, ${'x'.repeat(95)}`, qualifier: 'by mass \u2192 tonnes', answer: 30, decimals: 0, min: 2, max: 400, theme: 'science', difficulty: 'easy', source: 'S', asOf: '2024' };
     const { problems } = await studio.checkIdeaDraft('estimate', draft);
     const all = problems.join(' ');
-    expect(all).toMatch(/under 72/);
+    expect(all).toMatch(/limit is 110/);
     expect(all).toMatch(/Add a unit/);
     expect(all).toMatch(/plain text/);
+  });
+
+  it('asks a write-up to open According to', async () => {
+    const draft = { question: 'How many saunas are in Finland?', unit: 'saunas', answer: 3000000, decimals: 0, min: 200000, max: 20000000, theme: 'everyday', difficulty: 'medium', source: 'S', asOf: '2024' };
+    const { problems } = await studio.checkIdeaDraft('estimate', draft);
+    expect(problems.join(' ')).toMatch(/must open "According to/);
+  });
+
+  it('does not ask an existing prompt to open According to', async () => {
+    const e264 = estimates.ESTIMATES.find((e) => e.id === 264)!;
+    const { problems } = await studio.checkDraft('e264', { ...e264 });
+    expect(problems.join(' ')).not.toMatch(/According to/);
   });
 
   it('will not move or reopen an idea that is already written up', async () => {
@@ -200,8 +212,8 @@ describe('Studio edits', () => {
 
   it('flags a question over the limit and a broken slider', async () => {
     const ref = 'e1';
-    const { problems } = await studio.checkDraft(ref, { ...estimates.ESTIMATES[0], question: 'x'.repeat(80), min: 200, max: 100 });
-    expect(problems.join(' ')).toMatch(/80 characters/);
+    const { problems } = await studio.checkDraft(ref, { ...estimates.ESTIMATES[0], question: 'x'.repeat(111), min: 200, max: 100 });
+    expect(problems.join(' ')).toMatch(/111 characters/);
     expect(problems.join(' ')).toMatch(/Slider/);
   });
 });
