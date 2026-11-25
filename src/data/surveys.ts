@@ -98,4 +98,21 @@ export const SURVEYS: readonly Survey[] = [
     source: 'Wikipedia, All-time Olympic Games medal table',
     asOf: '2026',
   },
+  {
+    id: 191,
+    question: 'Pizzas ordered most for delivery in Italy',
+    qualifier: 'by Deliveroo Italy home-delivery orders',
+    category: 'food',
+    theme: 'everyday',
+    difficulty: 'medium',
+    items: [
+      { name: 'Margherita', aliases: ['pizza margherita', 'margarita'] },
+      { name: 'Diavola', aliases: ['pizza diavola', 'devil pizza', 'spicy salami', 'pepperoni'] },
+      { name: 'Capricciosa', aliases: ['pizza capricciosa'] },
+      { name: 'Marinara', aliases: ['pizza marinara'] },
+      { name: 'Margherita with buffalo mozzarella', aliases: ['margherita di bufala', 'bufala', 'margherita bufala', 'buffalo margherita', 'pizza bufala'] },
+    ],
+    source: 'Deliveroo Italy Pizza Day order ranking',
+    asOf: '2022',
+  },
 ];

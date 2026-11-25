@@ -1817,6 +1817,20 @@ const FOODS: LexiconEntry[] = [
   e('Butterscotch'),
   e('Cookie crumbs'),
   e('Strawberry sauce'),
+  e('Margherita'),
+  e('Diavola'),
+  e('Capricciosa'),
+  e('Marinara'),
+  e('Margherita with buffalo mozzarella'),
+  e('Napoli'),
+  e('Quattro Formaggi'),
+  e('Quattro Stagioni'),
+  e('Prosciutto e Funghi'),
+  e('Ortolana'),
+  e('Salsiccia'),
+  e('Wurstel e Patatine'),
+  e('Calzone'),
+  e('Boscaiola'),
 ];
 
 const SIZES: LexiconEntry[] = [
