@@ -1,0 +1,9 @@
+export function commands(source: string): string[][];
+export function blockedSwitch(
+  command: string,
+  cwd: string,
+  isMain: (dir: string) => boolean,
+  isRef: (dir: string, name: string) => boolean,
+): string | null;
+export function isMainCheckout(dir: string): boolean;
+export function isRef(dir: string, name: string): boolean;

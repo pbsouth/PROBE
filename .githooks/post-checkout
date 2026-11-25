@@ -1,0 +1,23 @@
+#!/bin/sh
+# PROBE Studio publishes from the main folder, and Publish only ships from main.
+# Warn loudly when that folder is moved onto another branch. Worktrees under
+# .claude/worktrees/ may use any branch, so they stay quiet.
+# Claude sessions are stopped before this point by .claude/hooks/keep-main.mjs.
+
+[ "$3" = 1 ] || exit 0  # a file checkout, not a branch switch
+[ "$(git rev-parse --path-format=absolute --git-dir)" = "$(git rev-parse --path-format=absolute --git-common-dir)" ] || exit 0
+for step in rebase-merge rebase-apply BISECT_LOG; do
+  [ -e "$(git rev-parse --git-path "$step")" ] && exit 0  # mid-rebase or bisect
+done
+branch=$(git symbolic-ref -q --short HEAD) || branch="a detached commit"
+[ "$branch" = main ] && exit 0
+
+cat >&2 <<EOF
+
+  Warning: the main PROBE folder is now on $branch, not main.
+  PROBE Studio publishes from this folder, and Publish only ships from main.
+  Switch back with:  git switch main
+  Do branch work in a worktree instead (.claude/worktrees/).
+
+EOF
+exit 0

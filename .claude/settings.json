@@ -6,5 +6,20 @@
       "Bash(git commit *)",
       "Bash(firebase deploy --only hosting --project probe-ee546)"
     ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/keep-main.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking the main folder stays on main"
+          }
+        ]
+      }
+    ]
   }
 }
