@@ -12,6 +12,8 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { openingProblems, splitAccording } from '../../../scripts/according.mjs';
+import { readDays } from '../../../scripts/archive.mjs';
 import { addIdeas, readIdeas } from '../../../scripts/ideas.mjs';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
@@ -21,6 +23,8 @@ const STOP = new Set('a an and are at by can do does each ever for from has have
 const SAME_QUESTION = 0.7;
 /** A rank list sharing this many of its five with another is the same list. */
 const SAME_LIST = 3;
+/** The game's question limits (scripts/validate-surveys.mjs, src/data/estimates.test.ts). */
+const Q_MAX = { rank: 80, estimate: 110 };
 
 async function gamePrompts() {
   const { createServer } = await import(join(ROOT, 'node_modules/vite/dist/node/index.js'));
@@ -28,10 +32,19 @@ async function gamePrompts() {
   const server = await createServer({ appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
   try {
     const [{ SURVEYS }, { ESTIMATES }] = await Promise.all([server.ssrLoadModule('/src/data/surveys.ts'), server.ssrLoadModule('/src/data/estimates.ts')]);
-    return [
+    const catalog = [
       ...SURVEYS.map((s) => ({ ref: `r${s.id}`, theme: s.theme, q: s.question, five: s.items.map((i) => i.name) })),
       ...ESTIMATES.map((e) => ({ ref: `e${e.id}`, theme: e.theme, q: e.question, answer: `${e.answer} ${e.unit}` })),
     ];
+    // Questions players have had outlive the catalog: the archive keeps each day's prompts.
+    const inCatalog = new Set(catalog.map((p) => p.ref));
+    const played = new Map();
+    for (const p of readDays().flatMap((d) => [...(d.prompts ?? []), ...(d.earlier ?? []).flatMap((e) => e.prompts ?? [])])) {
+      if (p?.question && !inCatalog.has(p.ref) && !played.has(p.ref)) {
+        played.set(p.ref, { ref: p.ref, theme: p.theme, q: p.question, five: Array.isArray(p.five) ? p.five.map((n) => (typeof n === 'string' ? n : n?.name)).filter(Boolean) : [], answer: p.answer !== undefined ? `${p.answer} ${p.unit ?? ''}`.trim() : undefined });
+      }
+    }
+    return [...catalog, ...played.values()];
   } finally {
     await server.close();
   }
@@ -46,11 +59,15 @@ function closeTo(a, b) {
   return a.five.length > 0 && b.five.filter((n) => a.five.includes(n)).length >= SAME_LIST;
 }
 
-const shape = (idea) => ({ q: idea.q, words: words(idea.q), five: (idea.five ?? []).map(key) });
+// Compared without the "According to <source>, " opening, so a shared source never makes two ideas look alike.
+const shape = (idea) => ({ q: idea.q, words: words(splitAccording(idea.q)?.rest ?? idea.q), five: (idea.five ?? []).map(key) });
 
 function problem(idea) {
   if (typeof idea.q !== 'string' || !idea.q.trim()) return 'no question';
   if (!/^[\x20-\x7e]+$/.test(idea.q)) return 'question is not plain ASCII';
+  const opening = openingProblems(idea.q)[0];
+  if (opening) return opening;
+  if (Q_MAX[idea.kind] && idea.q.length > Q_MAX[idea.kind]) return `question is ${idea.q.length} characters; the limit is ${Q_MAX[idea.kind]}`;
   if (!THEMES.includes(idea.theme)) return `unknown theme ${idea.theme}`;
   if (idea.kind === 'rank') {
     if (!Array.isArray(idea.five) || idea.five.length !== 5) return 'not exactly five';
@@ -93,7 +110,7 @@ async function add(ideasDir, dry) {
 
 const [mode, ...args] = process.argv.slice(2);
 if (mode === 'existing' && args[0]) {
-  const lines = (await gamePrompts()).map((p) => `${p.ref} [${p.theme}] ${p.q}: ${p.five?.join(', ') ?? p.answer}`);
+  const lines = (await gamePrompts()).map((p) => `${p.ref} [${p.theme}] ${p.q}: ${p.five?.length ? p.five.join(', ') : p.answer ?? ''}`);
   writeFileSync(args[0], `${lines.join('\n')}\n`);
   console.log(`${lines.length} prompts written`);
 } else if (mode === 'add' && args[0]) {
