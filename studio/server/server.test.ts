@@ -10,7 +10,7 @@ import * as calendar from '../../src/game/schedule';
 import * as scheduler from '../../src/game/scheduler';
 import { SURVEYS as OLD_SURVEYS } from '../../src/test/fixtures';
 import { createHandler } from './index.mjs';
-import { bestDay, chooseIdeas, createStudio, playOrder } from './studio.mjs';
+import { bestDay, chooseIdeas, createStudio, freshId, playOrder } from './studio.mjs';
 
 const game = { load: async () => ({ daily, estimates, lexicon, surveys, match, round, calendar, scheduler }) };
 const offline = async () => ({ ok: false, error: 'offline', dates: {} });
@@ -145,6 +145,12 @@ describe('Studio edits', () => {
   it('refuses a day gaining a played prompt, and will not edit one', async () => {
     await expect(studioWithPlayed.saveDays({ '2026-11-05': ['r1'] })).rejects.toThrow(/already been played/);
     await expect(studioWithPlayed.savePrompt('r1', {})).rejects.toThrow(/already seen/);
+  });
+
+  it('freshId counts every ref it is given, checks of deleted prompts included', () => {
+    expect(freshId('estimate', ['e264', 'e270', 'r191'])).toBe(271);
+    expect(freshId('rank', ['e270', 'r191'])).toBe(192);
+    expect(freshId('rank', [])).toBe(1);
   });
 
   it('never gives a new prompt the id of a deleted one', async () => {

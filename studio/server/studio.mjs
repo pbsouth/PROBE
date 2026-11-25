@@ -44,6 +44,12 @@ const scramble = (id) => {
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
   return (h >>> 0) / 2 ** 32;
 };
+/** One past the highest id of this kind among the refs: ids are never reused. */
+export function freshId(kind, refs) {
+  const letter = kind === 'rank' ? 'r' : 'e';
+  return Math.max(0, ...[...refs].filter((r) => r[0] === letter).map((r) => Number(r.slice(1)))) + 1;
+}
+
 /** Estimate, rank, estimate...: the ranks rising easiest to hardest. */
 const LEVEL = { easy: 0, medium: 1, hard: 2 };
 export function playOrder(day) {
@@ -138,9 +144,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
    * and players' saves name puzzles that have since been deleted from the catalog.
    */
   function nextId(ctx, kind) {
-    const letter = kind === 'rank' ? 'r' : 'e';
-    const used = [...ctx.byRef.keys(), ...ctx.seen, ...ctx.ideas.map((i) => i.ref).filter(Boolean)].filter((r) => r[0] === letter).map(idOf);
-    return Math.max(0, ...used) + 1;
+    // Checked prompts count too: unplayed prompts deleted from the catalog keep their checks.
+    return freshId(kind, [...ctx.byRef.keys(), ...ctx.seen, ...ctx.ideas.map((i) => i.ref).filter(Boolean), ...ctx.checks.keys()]);
   }
 
   function summary(ctx, ref) {
