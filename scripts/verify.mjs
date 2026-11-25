@@ -103,7 +103,7 @@ Check three things:
     ? 'Rank prompts have no slider: set ok true and say so.'
     : `Are both ends guesses a real person might make, and neither past a hard limit the thing has (pH stops at 14, there are 195 countries)? Is the range not absurdly wide or narrow? The game's own arithmetic checks ${mechanical.length ? `report: ${mechanical.join('; ')}` : 'pass'}. If you would change the ends, put the new min and max in "suggestion".`}
 
-Rules: pass the answer when it matches a reliable source within normal rounding or between equally reputable sources. Fail it for a wrong figure, a wrong or contested order, an outdated fact, or a question players could read two ways. Set verdict to "fail" if any of the three is not ok. Keep each note to one or two plain sentences. List the URLs you relied on in "sources". "summary" is one sentence for the editor.`;
+Rules: pass the answer when the source the question names gives it, within normal rounding. If you cannot open that source itself, pass only when reputable reports attribute this figure to it, and say so in the note. A figure from a different source, however reputable, does not pass. Fail it for a wrong figure, a wrong or contested order, an outdated fact, or a question players could read two ways. Set verdict to "fail" if any of the three is not ok. Keep each note to one or two plain sentences. List the URLs you relied on in "sources". "summary" is one sentence for the editor.`;
 }
 
 /**

@@ -15,6 +15,12 @@ describe('fact checks', () => {
     expect(brief).toMatch(/inflation/);
   });
 
+  it('pass a figure only when the named source itself gives it, or reports attribute it to that source', () => {
+    const brief = checkBrief('estimate', ESTIMATES[0], []);
+    expect(brief).toMatch(/attribute this figure to it/);
+    expect(brief).not.toMatch(/between equally reputable sources/);
+  });
+
   it('fingerprint a prompt by its content, not its key order', () => {
     const reordered = Object.fromEntries(Object.entries(e1).reverse());
     expect(promptHash(reordered)).toBe(promptHash(e1));
