@@ -206,7 +206,31 @@ async function main() {
   });
   let port = Number(flag('port') ?? 0);
   const api = createHandler({ studio, jobs, token, port: () => port, writer, lock });
+  const { close } = await serveStudio({
+    api,
+    port,
+    onListening(at) {
+      port = at;
+      console.log(`STUDIO_READY http://127.0.0.1:${port}/?t=${token}`);
+      // Place what is already verified. Yeses wait for the editor to pick them.
+      fillDays();
+    },
+  });
+  const stop = async () => {
+    await Promise.allSettled([close(), game.close()]);
+    process.exit(0);
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+}
 
+/**
+ * The HTTP server: the API under /api/ and the app's screens (through Vite)
+ * for everything else, on 127.0.0.1 only. `onListening` gets the real port
+ * (port 0 picks a free one). Used by the Studio and by the sandbox.
+ */
+export async function serveStudio({ api, port = 0, onListening = () => {}, cacheDir = `${ROOT}/node_modules/.vite-studio` }) {
+  let at = port;
   const server = createServer();
   const { createServer: createVite } = await import('vite');
   const react = (await import('@vitejs/plugin-react')).default;
@@ -216,30 +240,25 @@ async function main() {
     plugins: [react()],
     logLevel: 'warn',
     appType: 'spa',
-    cacheDir: `${ROOT}/node_modules/.vite-studio`,
+    cacheDir,
     server: { middlewareMode: true, hmr: { server }, fs: { allow: [ROOT] } },
   });
   server.on('request', (req, res) => {
     if (req.url.startsWith('/api/')) return api(req, res);
-    if (!new Set([`127.0.0.1:${port}`, `localhost:${port}`]).has(req.headers.host)) {
+    if (!new Set([`127.0.0.1:${at}`, `localhost:${at}`]).has(req.headers.host)) {
       res.writeHead(403).end();
       return;
     }
     ui.middlewares(req, res);
   });
-  server.listen(port, '127.0.0.1', () => {
-    port = server.address().port;
-    console.log(`STUDIO_READY http://127.0.0.1:${port}/?t=${token}`);
-    // Place what is already verified. Yeses wait for the editor to pick them.
-    fillDays();
-  });
-  const stop = async () => {
-    server.close();
-    await Promise.allSettled([ui.close(), game.close()]);
-    process.exit(0);
+  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+  at = server.address().port;
+  onListening(at);
+  return {
+    port: at,
+    // Open keep-alive connections would hold a waited-on close, so it is not awaited.
+    close: () => { server.close(); return ui.close(); },
   };
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

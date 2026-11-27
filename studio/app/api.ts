@@ -253,12 +253,7 @@ export interface Job {
   ok: boolean | null;
 }
 
-const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
-const longDay = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
-
-/** "Wed, Nov 4" for a YYYY-MM-DD key, read as a calendar date. */
-export const shortDate = (key: string) => weekday.format(new Date(`${key}T12:00:00Z`));
-export const fullDate = (key: string) => longDay.format(new Date(`${key}T12:00:00Z`));
+export { fullDate, shortDate } from './dates';
 
 export const answerText = (s: { kind: Kind | 'raw'; answer?: string[] | string; five?: string[] }) =>
   Array.isArray(s.answer) ? s.answer.join(', ') : s.five ? s.five.join(', ') : (s.answer ?? '');
