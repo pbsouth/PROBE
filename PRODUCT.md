@@ -45,7 +45,7 @@ Two prompt kinds no neighbouring daily game pairs: "rank" prompts (name any of a
 - Real content: the surveys, estimates and lexicon in `src/data/`, and the dated lineups in `src/data/schedule.json`.
 - Real behaviour: a full played round captured on 2026-11-24 at 1440x900 and 390x844 in `.redesign-shots/2026-11-24-before/` (not committed).
 - Real score distributions exist per date in Firestore once rounds are played; a new date starts empty. Do not fabricate player counts, rankings or testimonials.
-- `GAME_ARCHITECTURE.md` describes the current implementation; `VISUAL_REDESIGN_PLAN.md` is the executed October plan.
+- `GAME_ARCHITECTURE.md` describes the current implementation.
 
 ## Product Principles
 

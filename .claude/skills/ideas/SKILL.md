@@ -59,7 +59,7 @@ What happens next, with no step for the user:
 - A prompt that passes its fact check goes onto the next open day (`fill({ auto: true })`). Days get a good mix; the day that opens next takes the best seven there are rather than stay closed.
 - A prompt that fails its fact check stays in Ready, off every day, under "Needs a look" on the Ideas page.
 - An idea that cannot be written stays kept, with why in its `failed` field, under "Failed" (Try again or Drop).
-- Every Claude run is logged in `archive/usage.jsonl` with its tokens, web searches and API-price cost; the Ideas page lists them. Sonnet writes and Fable checks (`scripts/usage.mjs`).
+- Every Claude run is logged in `archive/usage.jsonl` with its tokens, web searches and API-price cost; the Ideas page lists them. That file stays on this computer (it is in `.gitignore`). Sonnet writes and Fable checks (`scripts/usage.mjs`).
 
 The Ideas page also has **Pick a day for me**: the Studio says yes to enough ideas for one more day (about 11, on the themes Ready is short of) and marks them `picked`. Picked ideas only join the queue.
 

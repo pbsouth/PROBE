@@ -28,7 +28,7 @@ Observed maintainability issues included identical random generators in three mo
 | Offline authoring commands opened a WebSocket listener | Vite middleware mode with `hmr:false` still attempted to listen. Explicitly disable `server.ws` for both scripts. | Survey validation and schedule dry run complete without listener errors. |
 | Unused SDK brought unnecessary vulnerable dependencies | No production source imported the Firebase SDK; the app uses REST. Remove the direct `firebase` dependency and regenerate the lockfile. | 85 installed packages removed; npm audit changes from four high-severity dependency findings to zero total findings. |
 
-Additional tests cover modal focus trapping/restoration/dismissal, StrictMode timer ownership, prompt clock cancellation/callback freshness, and midnight recovery after page suspension. The survey catalog header and shared statistics documentation now describe the current implementation. `GAME_ARCHITECTURE.md` provides the complete current-system guide; `docs/BUILD_PROMPT.md` remains explicitly historical.
+Additional tests cover modal focus trapping/restoration/dismissal, StrictMode timer ownership, prompt clock cancellation/callback freshness, and midnight recovery after page suspension. The survey catalog header and shared statistics documentation now describe the current implementation. `GAME_ARCHITECTURE.md` provides the complete current-system guide.
 
 ## Validation record
 

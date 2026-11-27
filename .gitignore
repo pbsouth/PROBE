@@ -6,3 +6,16 @@ coverage
 .firebase
 firebase-debug.log
 firestore-debug.log
+
+# Local tooling: worktrees, scratch output and working notes
+.claude/settings.local.json
+.claude/worktrees/
+.claude/diagrams/
+.impeccable/
+.playwright-mcp/
+.redesign-shots/
+.superpowers/
+docs/superpowers/
+
+# What each write-up and fact check used; kept on the editor's computer only (scripts/usage.mjs)
+archive/usage.jsonl
