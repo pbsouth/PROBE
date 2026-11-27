@@ -127,7 +127,7 @@ export function App() {
         )}
         {!overview ? <div className="page muted">Loading</div>
           : section === 'review' ? <Review overview={overview} writer={writer} refreshWriter={refreshWriter} onCounts={onCounts} openPrompt={setEditing} version={version} />
-            : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} version={version} />
+            : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} version={version} onFindIdeas={findIdeas} />
                 : section === 'archive' ? <Archive overview={overview} openPrompt={setEditing} />
                   : <Deploy overview={overview} reload={reload} publishAsk={publishAsk} />}
       </main>

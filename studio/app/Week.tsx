@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, answerText, shortDate, THEMES, type Day, type Overview, type Summary } from './api';
-import { PromptCard, StatusBadge, useJob, useToast } from './ui';
+import { daySlots } from './slots';
+import { needText } from './status';
+import { DaySlots, PromptCard, StatusBadge, useJob, useToast } from './ui';
 
 type Source = { date: string; index: number } | { pool: Summary };
 type Changes = Record<string, string[]>;
@@ -8,10 +10,12 @@ type Changes = Record<string, string[]>;
 /** Undo history for the Week page, kept for as long as the app is open so leaving the page does not lose it. */
 let savedHistory: Changes[] = [];
 
-export function Week({ overview, setOverview, openPrompt, version }: {
+export function Week({ overview, setOverview, openPrompt, version, onFindIdeas }: {
   overview: Overview;
   setOverview: (o: Overview) => void;
   openPrompt: (ref: string) => void;
+  /** Go to the Ideas page, from an empty day. */
+  onFindIdeas: () => void;
   /** Bumped when a prompt changes elsewhere (the Editor), so Ready reloads. */
   version: number;
 }) {
@@ -146,7 +150,8 @@ export function Week({ overview, setOverview, openPrompt, version }: {
   const changed = days.filter((d) => d.status === 'changed').length;
 
   return (
-    <div className="page" style={{ maxWidth: 'none', paddingRight: poolOpen ? 372 : 32 }}>
+    <div className="week">
+    <div className="page week-main">
       <div className="page-head">
         <div>
           <h1>This week</h1>
@@ -177,10 +182,12 @@ export function Week({ overview, setOverview, openPrompt, version }: {
           {verify.job && <div style={{ marginTop: 4, fontSize: 12.5 }}>{verify.job.lines.filter((l) => /^\[|^Checking/.test(l)).at(-1)}</div>}
         </div>
       )}
-      <div className="board" style={{ opacity: busy ? 0.7 : 1 }}>
-        {days.map(column)}
+      <div className="board-wrap">
+        <div className="board" style={{ opacity: busy ? 0.7 : 1 }}>
+          {days.map(column)}
+        </div>
       </div>
-
+    </div>
       {poolOpen && <Pool key={`${poolVersion}:${version}`} onDrag={(s) => setDrag(s ? { pool: s } : null)} openPrompt={openPrompt} />}
     </div>
   );
@@ -196,8 +203,9 @@ export function Week({ overview, setOverview, openPrompt, version }: {
           <div className="row">
             {day.today && day.status !== 'today' && <StatusBadge status="today" />}
             <StatusBadge status={day.status} />
-            {day.source && day.source !== 'written' && day.prompts.length === 0 && <StatusBadge status={day.source} />}
+            {day.source && day.source !== 'written' && day.source !== 'closed' && day.prompts.length === 0 && <StatusBadge status={day.source} />}
           </div>
+          <DaySlots slots={daySlots(day.prompts)} />
           {day.problems.length > 0 && !day.locked && (
             <div className="problems">{day.problems.map((p) => <span key={p}>Mix: {p}</span>)}</div>
           )}
@@ -234,8 +242,6 @@ export function Week({ overview, setOverview, openPrompt, version }: {
         {!day.locked && day.prompts.length < 7 && (() => {
           const key = `${day.date}:open`;
           const verdict = drag && over === key ? plan(drag, day.date, null) : null;
-          const ranks = day.prompts.filter((p) => p.kind === 'rank').length;
-          const need = [3 - ranks > 0 && `${3 - ranks} rank`, 4 - (day.prompts.length - ranks) > 0 && `${4 - (day.prompts.length - ranks)} estimate`].filter(Boolean).join(', ');
           return (
             <div
               className={`slot-open ${over === key ? `over ${typeof verdict === 'string' ? 'no-drop' : ''}` : ''}`}
@@ -243,7 +249,12 @@ export function Week({ overview, setOverview, openPrompt, version }: {
               onDragLeave={() => setOver((o) => (o === key ? null : o))}
               onDrop={(e) => { e.preventDefault(); drop(day.date, null); }}
             >
-              {day.prompts.length === 0 ? 'Closed for maintenance. ' : ''}Drop here: {need} to go
+              {day.prompts.length === 0 ? (
+                <>
+                  <span>Closed for maintenance. Needs {needText(day)}.</span>
+                  <button type="button" className="btn small" onClick={onFindIdeas}>Find ideas</button>
+                </>
+              ) : `Drop here: ${needText(day)} to go`}
             </div>
           );
         })()}
@@ -272,15 +283,15 @@ function Pool({ onDrag, openPrompt }: { onDrag: (s: Summary | null) => void; ope
         <strong>Ready <span className="muted" style={{ fontWeight: 500 }}>{pool ? `${shown.length} written, not yet on a day` : ''}</span></strong>
         {pool && !pool.length && <span className="muted" style={{ fontSize: 12.5 }}>Empty: say yes to more ideas to fill it.</span>}
         <input className="input" placeholder="Search questions and answers" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="grid3">
+        <div className="pool-filters">
           <select className="input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">
-            <option value="">Any kind</option><option value="rank">Rank</option><option value="estimate">Estimate</option>
-          </select>
-          <select className="input" value={theme} onChange={(e) => setTheme(e.target.value)} aria-label="Theme">
-            <option value="">Any theme</option>{THEMES.map((t) => <option key={t} value={t}>{t}</option>)}
+            <option value="">All kinds</option><option value="rank">Rank</option><option value="estimate">Estimate</option>
           </select>
           <select className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Difficulty">
-            <option value="">Any level</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
+            <option value="">All levels</option><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option>
+          </select>
+          <select className="input wide" value={theme} onChange={(e) => setTheme(e.target.value)} aria-label="Theme">
+            <option value="">All themes</option>{THEMES.map((t) => <option key={t} value={t}>{t[0]!.toUpperCase() + t.slice(1)}</option>)}
           </select>
         </div>
       </div>

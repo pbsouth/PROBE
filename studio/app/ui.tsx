@@ -44,8 +44,9 @@ const CHECK: Record<CheckState, [string, string, string]> = {
   none: ['', 'Not checked', 'Not fact-checked yet'],
 };
 
-export function CheckBadge({ state, summary }: { state?: CheckState; summary?: string }) {
-  if (!state) return null;
+/** `quiet` shows nothing for a passed check: on busy lists, only the prompts that need a look are marked. */
+export function CheckBadge({ state, summary, quiet = false }: { state?: CheckState; summary?: string; quiet?: boolean }) {
+  if (!state || (quiet && state === 'pass')) return null;
   const [tone, label, title] = CHECK[state];
   return <span className={`badge ${tone}`} title={summary ? `${title}. ${summary}` : title}>{label}</span>;
 }
@@ -115,7 +116,7 @@ export function PromptCard({ prompt, onOpen, onRemove, removeLabel = 'Back to Re
         <span>{prompt.theme}</span>
         <span>{prompt.difficulty}</span>
         {prompt.retired && <StatusBadge status="retired" />}
-        <CheckBadge state={prompt.check} summary={prompt.checkSummary} />
+        <CheckBadge state={prompt.check} summary={prompt.checkSummary} quiet />
         {onRemove && (
           <button type="button" className="card-x" aria-label={removeLabel} title={removeLabel} onClick={(e) => { e.stopPropagation(); onRemove(); }}>×</button>
         )}
