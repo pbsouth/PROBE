@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type UsageRow, type UsageSum, type UsageTotals, type WriterState, type WriteStep } from './api';
 import { formatSeconds, formatTokens, formatUsd, writeEstimate } from './format';
-import { daySlots } from './slots';
+import { daySlots, pickLimit } from './slots';
 import { needText } from './status';
 import { FAILURE_GROUPS, failureGroup, plainFailure, type FailureGroup } from './failures';
 import { activate, CheckBadge, DaySlots, KindBadge, useAsk, useToast } from './ui';
@@ -169,7 +169,7 @@ function NextDay({ overview, ideas, writer, onPicked }: { overview: Overview; id
         <button type="button" className="btn" onClick={pick} disabled={busy || !next} title="The Studio says yes to enough ideas for one more day, on the themes Ready is short of">
           {busy ? 'Picking' : 'Pick a day for me'}
         </button>
-        <span className="muted" style={{ fontSize: 12.5 }}>Up to 11 ideas at a time.</span>
+        <span className="muted" style={{ fontSize: 12.5 }}>Up to {pickLimit(overview.rates)} ideas at a time.</span>
       </div>
     </section>
   );

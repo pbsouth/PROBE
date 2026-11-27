@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daySlots, slotsLabel } from './slots';
+import { daySlots, pickLimit, slotsLabel } from './slots';
 
 const rank = (check?: string) => ({ kind: 'rank', ...(check && { check }) });
 const estimate = (check?: string) => ({ kind: 'estimate', ...(check && { check }) });
@@ -29,5 +29,12 @@ describe('slotsLabel', () => {
   it('reads the slots out for a screen reader', () => {
     expect(slotsLabel(daySlots([rank('pass'), ...Array(5).fill(estimate('pass'))], { rank: 1, estimate: 0 })))
       .toBe('1 of 3 rank and 4 of 4 estimate ready, 1 being written');
+  });
+});
+
+describe('pickLimit', () => {
+  it('is the most ideas Pick a day can say yes to for one empty day, at the measured pass rates', () => {
+    expect(pickLimit({ rank: 0.7, estimate: 0.7 })).toBe(11);
+    expect(pickLimit({ rank: 0.5, estimate: 0.68 })).toBe(12);
   });
 });

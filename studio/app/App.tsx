@@ -5,7 +5,7 @@ import { Deploy } from './Deploy';
 import { Editor } from './Editor';
 import { Review } from './Review';
 import { StatusStrip } from './StatusStrip';
-import { publishableNotice, writeUpNotice } from './notices';
+import { publishableNotice, watchWriteUps } from './notices';
 import { notify, useToast } from './ui';
 import { Week } from './Week';
 
@@ -69,11 +69,13 @@ export function App() {
   // Tell the editor when a batch of write-ups finishes or a day fills: a Mac notification while they are away, a toast while they look.
   const shown = useCallback((text: string) => toast({ text }), [toast]);
   const prevWriter = useRef<WriterState | null>(null);
+  const batchSince = useRef<number | null>(null);
   useEffect(() => {
     if (!writer) return;
-    const text = writeUpNotice(prevWriter.current, writer);
+    const { since, notice } = watchWriteUps(batchSince.current, prevWriter.current, writer);
+    batchSince.current = since;
     prevWriter.current = writer;
-    if (text) notify(text, shown);
+    if (notice) notify(notice, shown);
   }, [writer, shown]);
   const prevOverview = useRef<Overview | null>(null);
   useEffect(() => {

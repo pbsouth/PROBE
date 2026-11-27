@@ -33,3 +33,9 @@ export function slotsLabel(slots: Slot[]): string {
     unchecked && `${unchecked} not checked`,
   ].filter(Boolean).join(', ');
 }
+
+/** The most ideas Pick a day for me says yes to: enough for one empty day, allowing for write-ups that fail (as the server picks). */
+export function pickLimit(rates: { rank: number; estimate: number }): number {
+  const size = Object.fromEntries(SHAPE) as Record<SlotKind, number>;
+  return Math.ceil(size.rank / rates.rank) + Math.ceil(size.estimate / rates.estimate);
+}

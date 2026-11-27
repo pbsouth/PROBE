@@ -77,12 +77,16 @@ export function publishSummary(o: Overview): string[] {
     ...(changedAhead.length ? [rangeText(dateRanges(changedAhead))] : []),
   ];
   const todayLine = !today ? ''
+    // Unread, the site may well have a puzzle on today: warn as if it does.
+    : today.status === 'changed' && !o.live.ok ? 'If players have a puzzle today, it changes for everyone, and anyone partway through starts the new one.'
     : today.status === 'changed' ? (today.source === 'closed' ? 'Today is closed on the site now. Publishing opens it.' : "Today's puzzle changes for everyone. Anyone partway through it starts the new one.")
       : today.source !== 'closed' && (today.status === 'today' || today.status === 'draft') ? "Today's puzzle stays as players have it."
         : 'Today stays closed: it is not filled.';
   const closed = ahead.filter(closedHere).map((d) => d.date);
   return [
-    live.length ? `Goes live: ${live.join('; ')}.` : 'No day has changed since the last publish.',
+    ...(o.live.ok ? [] : ['The live site could not be read, so what players see today is unknown.']),
+    // Unread, the site may already have some of these days, so they are not called new.
+    live.length ? `${o.live.ok ? 'Goes live' : 'Publishes every filled day'}: ${live.join('; ')}.` : 'No day has changed since the last publish.',
     todayLine,
     closed.length ? `Stays closed (not filled): ${rangeText(dateRanges(closed))}.` : '',
     'Checks run first. If any fails, nothing is published.',

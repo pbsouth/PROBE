@@ -8,24 +8,30 @@ import { shortDate } from './dates';
 
 const busy = (w: WriterState) => w.active.length + w.waiting.length > 0;
 
-/** "Write-ups finished: 1 verified, 1 needs a look, 1 failed." once the last running write-up lands. */
-export function writeUpNotice(prev: WriterState | null, next: WriterState): string | null {
-  if (!prev || !busy(prev) || busy(next)) return null;
-  const since = prev.recent[0]?.at ?? 0;
+/**
+ * Follows the write-up queue from poll to poll. `since` is when the running
+ * batch began (the newest landing before it), kept until the queue goes idle;
+ * then the notice sums up everything that landed since: "Write-ups finished:
+ * 1 verified, 1 needs a look, 1 failed." Opened mid-batch, it counts from then.
+ */
+export function watchWriteUps(since: number | null, prev: WriterState | null, next: WriterState): { since: number | null; notice: string | null } {
+  if (busy(next)) return { since: since ?? ((prev && !busy(prev) ? prev.recent[0]?.at : next.recent[0]?.at) ?? 0), notice: null };
+  if (since === null) return { since: null, notice: null };
   const fresh = next.recent.filter((r) => r.at > since);
-  if (!fresh.length) return null;
+  if (!fresh.length) return { since: null, notice: null };
   const count = (outcome: string) => fresh.filter((r) => r.outcome === outcome).length;
   const parts = [
     count('ready') && `${count('ready')} verified`,
     count('unverified') && `${count('unverified')} needs a look`,
     count('failed') && `${count('failed')} failed`,
   ].filter(Boolean);
-  return `Write-ups finished: ${parts.join(', ')}.`;
+  return { since: null, notice: `Write-ups finished: ${parts.join(', ')}.` };
 }
 
 /** "Fri, Nov 27 is full and ready to publish." for days that have just filled here. */
 export function publishableNotice(prev: Overview | null, next: Overview): string | null {
-  if (!prev) return null;
+  // An unreadable site makes every written day look unpublished: say nothing rather than something false.
+  if (!prev || !prev.live.ok || !next.live.ok) return null;
   const was = new Set(prev.days.filter((d) => d.status === 'changed').map((d) => d.date));
   const now = next.days.filter((d) => d.status === 'changed' && !was.has(d.date)).map((d) => shortDate(d.date));
   if (!now.length) return null;

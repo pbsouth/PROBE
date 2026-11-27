@@ -112,6 +112,16 @@ describe('publishSummary', () => {
       .toBe("Today's puzzle changes for everyone. Anyone partway through it starts the new one.");
   });
 
+  it('admits it cannot see the site, and warns as if players were on today, when the live site is unreadable', () => {
+    expect(publishSummary(overview({ liveOk: false, today: { status: 'changed', source: 'closed' }, ahead: ['changed', 'changed', 'empty', 'empty', 'empty', 'empty', 'empty'] }))).toEqual([
+      'The live site could not be read, so what players see today is unknown.',
+      'Publishes every filled day: today (Thu, Nov 26); Fri, Nov 27 to Sat, Nov 28.',
+      'If players have a puzzle today, it changes for everyone, and anyone partway through starts the new one.',
+      'Stays closed (not filled): Sun, Nov 29 to Thu, Dec 3.',
+      'Checks run first. If any fails, nothing is published.',
+    ]);
+  });
+
   it('says when nothing has changed', () => {
     expect(publishSummary(overview({ today: { status: 'today', source: 'written' } }))[0]).toBe('No day has changed since the last publish.');
   });
