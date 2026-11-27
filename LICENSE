@@ -1,0 +1,14 @@
+Copyright (c) 2026 Peter South. All rights reserved.
+
+This repository is public so that its source can be read. No license is
+granted to copy, modify, redistribute, deploy or sell PROBE, in whole or in
+part, without written permission from the copyright holder. That covers the
+code, the artwork, the name, and the puzzle content (the surveys, estimates,
+schedule and archive).
+
+Third-party material keeps its own license:
+
+- The Jersey 10 and Tiny5 fonts in public/fonts/ are licensed under the SIL
+  Open Font License, Version 1.1. See public/fonts/OFL-jersey-10.txt and
+  public/fonts/OFL-tiny5.txt.
+- npm dependencies are licensed by their authors; see each package.

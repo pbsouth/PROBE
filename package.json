@@ -2,6 +2,12 @@
   "name": "probe",
   "private": true,
   "version": "0.0.0",
+  "description": "PROBE, a daily browser game: a visiting alien surveys what you know about Earth.",
+  "license": "UNLICENSED",
+  "homepage": "https://probedaily.com",
+  "engines": {
+    "node": ">=22.12"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
