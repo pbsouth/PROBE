@@ -17,6 +17,9 @@ export default defineConfig({
     environment: 'node',
     // A fixed zone with known daylight-saving dates, so schedule tests mean the same everywhere.
     env: { TZ: 'America/New_York' },
+    // The night-sky tests step a simulated minute and a half frame by frame, painting each one.
+    // With coverage on they take over the 5 s default here, and longer on a CI runner.
+    testTimeout: 20_000,
     coverage: {
       provider: 'v8',
       include: ['src/game/**/*.ts', 'src/app/**/*.ts', 'src/storage.ts', 'src/motion/tokens.ts'],

@@ -219,7 +219,7 @@ Sharing produces spoiler-free five-cell summaries and scores. Touch-first device
 | `firebase.json`, `firestore.rules`, `.firebaserc` | Static hosting/cache config, database security rules, default Firebase project. |
 | `.githooks/commit-msg` | Typecheck and source emoji checks before a commit is accepted, configured by npm prepare. |
 | `docs/STATS.md`, `docs/AUDIT.md` | Detailed statistics operations/limits and audit findings/validation. |
-| `docs/BUILD_PROMPT.md` | Historical October 19 design prompt. It describes earlier mechanics and is not the current specification. |
+| `.github/workflows/ci.yml` | The checks every pull request and every push to `main` must pass: typecheck, emoji and contrast checks, survey validation, tests with coverage thresholds, the production build, and the Firestore rules tests on the emulator. |
 
 `dist/`, `coverage/`, `node_modules/`, and `.firebase/` are generated/ignored, not source to edit.
 
