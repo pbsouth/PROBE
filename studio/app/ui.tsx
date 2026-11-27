@@ -1,7 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, answerText, type CheckState, type Job, type Summary } from './api';
 import { listQuestion } from '../../scripts/according.mjs';
+import { activate } from './activate';
 import { slotsLabel, type Slot } from './slots';
+
+export { activate };
 
 /** A day as seven small squares: three rank, then four estimate. */
 export function DaySlots({ slots }: { slots: Slot[] }) {
@@ -22,7 +25,7 @@ const STATUS: Record<string, [string, string]> = {
   changed: ['warn', 'Not published'],
   empty: ['bad', 'Closed'],
   draft: ['warn', 'Draft'],
-  closed: ['', 'Closed'],
+  closed: ['bad', 'Closed'],
   today: ['accent', 'Today'],
   played: ['', 'Played'],
   scheduled: ['accent', 'Scheduled'],
@@ -105,10 +108,7 @@ export function PromptCard({ prompt, onOpen, onRemove, removeLabel = 'Back to Re
   return (
     <div
       className={`card ${className}`}
-      onClick={onOpen}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen?.(); }}
+      {...activate(() => onOpen?.())}
       {...dragProps}
     >
       <div className="meta">

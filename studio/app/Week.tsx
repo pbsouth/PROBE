@@ -147,7 +147,6 @@ export function Week({ overview, setOverview, openPrompt, version, onFindIdeas }
   };
 
   const empty = days.filter((d) => d.status === 'empty' && !d.today).length;
-  const changed = days.filter((d) => d.status === 'changed').length;
 
   return (
     <div className="week">
@@ -156,8 +155,7 @@ export function Week({ overview, setOverview, openPrompt, version, onFindIdeas }
         <div>
           <h1>This week</h1>
           <p>
-            Days fill by themselves as the ideas you write up are verified. To change one, drag prompts from Ready into its open slots, onto a prompt to replace it, or between days. A day can be published once it holds 3 rank prompts and 4 estimates; until then the game shows Closed for maintenance that day.
-            {changed > 0 && ` ${changed} day${changed === 1 ? ' is' : 's are'} filled but not published.`}
+            Days fill by themselves as write-ups are verified. Drag prompts to change a day.
           </p>
         </div>
         <div className="row">

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, fullDate, playedAnswer, shortDate, THEMES, type ArchivedDay, type Overview, type PlayedPrompt } from './api';
-import { KindBadge, StatusBadge, useToast } from './ui';
+import { activate, KindBadge, StatusBadge, useToast } from './ui';
 
 type Row = PlayedPrompt & { dates: string[] };
 
@@ -42,8 +42,7 @@ export function Archive({ overview, openPrompt }: { overview: Overview; openProm
         <div>
           <h1>Archive</h1>
           <p>
-            Every day that has started and every prompt players have seen, kept exactly as it was played, even if the prompt is edited or retired later.
-            It records itself each time the Studio opens.
+            Every day players have had, kept as it was played.
           </p>
         </div>
         <div className="tabs" role="tablist">
@@ -60,10 +59,10 @@ export function Archive({ overview, openPrompt }: { overview: Overview; openProm
       <div className="row" style={{ marginBottom: 14 }}>
         <input className="input" style={{ flex: '1 1 260px' }} placeholder="Search questions, answers or refs" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input" value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Kind">
-          <option value="">Any kind</option><option value="rank">Rank</option><option value="estimate">Estimate</option>
+          <option value="">All kinds</option><option value="rank">Rank</option><option value="estimate">Estimate</option>
         </select>
         <select className="input" value={theme} onChange={(e) => setTheme(e.target.value)} aria-label="Theme">
-          <option value="">Any theme</option>{THEMES.map((t) => <option key={t} value={t}>{t}</option>)}
+          <option value="">All themes</option>{THEMES.map((t) => <option key={t} value={t}>{t[0]!.toUpperCase() + t.slice(1)}</option>)}
         </select>
       </div>
 
@@ -98,7 +97,7 @@ export function Archive({ overview, openPrompt }: { overview: Overview; openProm
             <thead><tr><th>Prompt, as played</th><th>Kind</th><th>Theme</th><th>Played</th></tr></thead>
             <tbody>
               {shownRows.map((r) => (
-                <tr key={r.ref} className="click" onClick={() => openPrompt(r.ref)}>
+                <tr key={r.ref} className="click" {...activate(() => openPrompt(r.ref))}>
                   <td>
                     <div className="q">{r.question} <span className="ref">{r.ref}</span></div>
                     <div className="a">{playedAnswer(r)}</div>

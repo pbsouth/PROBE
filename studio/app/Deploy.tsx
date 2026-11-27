@@ -81,7 +81,7 @@ export function Deploy({ overview, reload, publishAsk = 0 }: {
       <div className="page-head">
         <div>
           <h1>Publish</h1>
-          <p>Puts every filled day on probedaily.com: checks the data, runs the tests, builds the site, commits the puzzle files and deploys. Today's puzzle stays as players have it unless you changed it. A day you have not filled shows Closed for maintenance.</p>
+          <p>Puts every filled day on probedaily.com. Checks run first; if any fails, nothing changes.</p>
         </div>
         <div className="row">
           <button type="button" className="btn" onClick={() => reload(true)} disabled={running}>Recheck live site</button>

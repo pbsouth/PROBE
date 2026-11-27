@@ -4,7 +4,10 @@ import { formatSeconds, formatTokens, formatUsd, writeEstimate } from './format'
 import { daySlots } from './slots';
 import { needText } from './status';
 import { FAILURE_GROUPS, failureGroup, plainFailure, type FailureGroup } from './failures';
-import { CheckBadge, DaySlots, KindBadge, useAsk, useToast } from './ui';
+import { activate, CheckBadge, DaySlots, KindBadge, useAsk, useToast } from './ui';
+
+/** The site a source link points at, without www. */
+const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
 import { listQuestion } from '../../scripts/according.mjs';
 
 /**
@@ -71,7 +74,7 @@ export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, 
       <div className="page-head">
         <div>
           <h1>Ideas</h1>
-          <p>Say yes or no. A yes waits in the queue until you pick it to be written up and fact-checked. Verified puzzles go on the next open day; then press Publish.</p>
+          <p>Say yes or no. Yeses wait in the Queue until you write them up.</p>
         </div>
         <div className="tabs" role="tablist" aria-label="View">
           <button type="button" role="tab" className="tab" aria-selected={tab === 'ideas'} onClick={() => setTab('ideas')}>Ideas<span className="count">{ideas ? inbox : ''}</span></button>
@@ -437,7 +440,7 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
         <section className="panel side-panel" aria-label="Complete">
           <strong>Complete <span className="muted" style={{ fontWeight: 500 }}>{landed.length}</span></strong>
           {landed.map((r) => (
-            <div key={`${r.id}:${r.at}`} className="mini-row click" role="button" tabIndex={0} onClick={() => r.ref && openPrompt(r.ref)} onKeyDown={(e) => { if (e.key === 'Enter' && r.ref) openPrompt(r.ref); }} title={r.text}>
+            <div key={`${r.id}:${r.at}`} className="mini-row click" {...activate(() => { if (r.ref) openPrompt(r.ref); })} title={r.text}>
               <span className={`badge ${r.outcome === 'ready' ? 'good' : 'warn'}`}>{r.outcome === 'ready' ? 'Verified' : 'Check failed'}</span>
               <span className="mini-q" title={r.q}>{listQuestion(r.q)}</span>
               {r.filled?.map((d) => <span key={d} className="badge accent">Filled {shortDate(d)}</span>)}
@@ -454,7 +457,7 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
           <strong>Needs a look <span className="muted" style={{ fontWeight: 500 }}>{unverified.length}</span></strong>
           <span className="muted" style={{ fontSize: 12.5 }}>Written, but the fact check did not pass, so they are not put on a day. Open one to fix it and check again, or retire it.</span>
           {unverified.map((p) => (
-            <div key={p.ref} className="mini-row click" role="button" tabIndex={0} onClick={() => openPrompt(p.ref)} onKeyDown={(e) => { if (e.key === 'Enter') openPrompt(p.ref); }} title={p.checkSummary}>
+            <div key={p.ref} className="mini-row click" {...activate(() => openPrompt(p.ref))} title={p.checkSummary}>
               <CheckBadge state={p.check} summary={p.checkSummary} />
               <span className="mini-q" title={p.question}>{listQuestion(p.question)}</span>
             </div>
@@ -610,20 +613,20 @@ function Ready({ ready, openPrompt }: { ready: Summary[] | null; openPrompt: (re
       <div className="notice info">Verified prompts go onto the next open day by themselves, or drag them into days on the Week page. Open one to read its sources or edit it.</div>
       {!ready.length && <div className="panel empty"><h2>Nothing waiting</h2><p>Every written prompt is on a day. Say yes to more ideas.</p></div>}
       {ready.map((p) => (
-        <div key={p.ref} className="list-row panel click" role="button" tabIndex={0} onClick={() => openPrompt(p.ref)} onKeyDown={(e) => { if (e.key === 'Enter') openPrompt(p.ref); }}>
+        <div key={p.ref} className="list-row panel click" {...activate(() => openPrompt(p.ref))}>
           <div>
             <div className="meta" style={{ marginBottom: 6 }}>
               <KindBadge kind={p.kind} /><span>{p.theme}</span><span>{p.difficulty}</span><span className="ref">{p.ref}</span>
               <CheckBadge state={p.check} summary={p.checkSummary} />
             </div>
-            <h3>{p.question}</h3>
+            <h2 className="list-title">{p.question}</h2>
             <div className="muted">{answerText(p)}</div>
             {p.source && <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>Source: {p.source}{p.asOf ? ` (${p.asOf})` : ''}</div>}
             {p.checkSummary && <div style={{ fontSize: 12.5, marginTop: 4 }}>Fact check: {p.checkSummary}</div>}
             {!!p.checkSources?.length && (
               <div className="row" style={{ fontSize: 12, marginTop: 4, gap: 10 }}>
                 {p.checkSources.slice(0, 4).map((u) => (
-                  <a key={u} href={u} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} style={{ overflowWrap: 'anywhere' }}>{u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}</a>
+                  <a key={u} href={u} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={u}>{host(u)}</a>
                 ))}
               </div>
             )}

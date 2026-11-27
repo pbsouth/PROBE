@@ -42,6 +42,13 @@ export function Editor({ promptRef, onClose, onChanged, onOpen }: {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const checkTimer = useRef<number>();
+  // The drawer takes keyboard focus while it is open and gives it back when it closes.
+  const drawer = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    drawer.current?.focus();
+    return () => before?.focus();
+  }, []);
   const factJob = useJob(async (job) => {
     setDetail(await api<PromptDetail>('GET', `/api/prompts/${promptRef}`));
     onChanged();
@@ -157,7 +164,7 @@ export function Editor({ promptRef, onClose, onChanged, onOpen }: {
   return (
     <>
       <div className="scrim" onClick={close} />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Edit prompt">
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Edit prompt" tabIndex={-1} ref={drawer}>
         <div className="drawer-head">
           <div>
             <div className="meta" style={{ marginBottom: 6 }}>
