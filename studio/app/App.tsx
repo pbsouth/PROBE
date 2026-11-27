@@ -5,7 +5,8 @@ import { Deploy } from './Deploy';
 import { Editor } from './Editor';
 import { Review } from './Review';
 import { StatusStrip } from './StatusStrip';
-import { useToast } from './ui';
+import { publishableNotice, writeUpNotice } from './notices';
+import { notify, useToast } from './ui';
 import { Week } from './Week';
 
 type Section = 'review' | 'week' | 'archive' | 'deploy';
@@ -64,6 +65,23 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('keydown', onKey); };
   }, [reload]);
+
+  // Tell the editor when a batch of write-ups finishes or a day fills: a Mac notification while they are away, a toast while they look.
+  const shown = useCallback((text: string) => toast({ text }), [toast]);
+  const prevWriter = useRef<WriterState | null>(null);
+  useEffect(() => {
+    if (!writer) return;
+    const text = writeUpNotice(prevWriter.current, writer);
+    prevWriter.current = writer;
+    if (text) notify(text, shown);
+  }, [writer, shown]);
+  const prevOverview = useRef<Overview | null>(null);
+  useEffect(() => {
+    if (!overview) return;
+    const text = publishableNotice(prevOverview.current, overview);
+    prevOverview.current = overview;
+    if (text) notify(text, shown);
+  }, [overview, shown]);
 
   const changed = useCallback(() => { reload(); setVersion((v) => v + 1); }, [reload]);
   // Each write-up that lands changes Ready and may fill a day, so every list reloads.

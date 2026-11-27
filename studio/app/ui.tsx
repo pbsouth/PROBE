@@ -127,6 +127,22 @@ export function PromptCard({ prompt, onOpen, onRemove, removeLabel = 'Back to Re
   );
 }
 
+/**
+ * Say something the editor should hear about: a Mac notification while the
+ * window is in the background (asking for permission the first time), the
+ * fallback (a toast) while they are looking at it or notifications are off.
+ */
+export function notify(text: string, fallback: (text: string) => void) {
+  if (typeof Notification === 'undefined' || document.hasFocus()) {
+    fallback(text);
+    return;
+  }
+  const show = () => { new Notification('PROBE Studio', { body: text }); };
+  if (Notification.permission === 'granted') show();
+  else if (Notification.permission === 'default') Notification.requestPermission().then((p) => (p === 'granted' ? show() : fallback(text))).catch(() => fallback(text));
+  else fallback(text);
+}
+
 /* Toasts */
 type Toast = { text: string; tone?: 'bad'; action?: { label: string; run: () => void } };
 const ToastContext = createContext<(t: Toast) => void>(() => {});
