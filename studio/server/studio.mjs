@@ -12,7 +12,7 @@ import { ROOT } from '../../scripts/game.mjs';
 import { addIdeas, readIdeas, stats as ideaStats, updateIdea } from '../../scripts/ideas.mjs';
 import { HORIZON } from '../../scripts/ship.mjs';
 import { checkState, latestChecks } from '../../scripts/verify.mjs';
-import { openingProblems } from '../../scripts/according.mjs';
+import { openingProblems, repairOpening, splitAccording } from '../../scripts/according.mjs';
 import { approvedRefs, readApprovals, setApproval } from '../../scripts/approvals.mjs';
 import { validateSurveys } from '../../scripts/validate-surveys.mjs';
 import { findViolations } from '../../scripts/check-emoji.mjs';
@@ -28,6 +28,76 @@ const ESTIMATE_MAX = 110;
 const ASCII = /^[\x20-\x7e]*$/;
 /** Units that only come whole (src/data/estimates.test.ts). */
 const WHOLE_UNITS = /^(hearts|keys|bones|countries|elements|years|seconds|tonnes|Earths|Earth days|Earth years|teeth|legs|states|symphonies|time zones)$/;
+/** Units that stop at 100, so a slider for one never runs past it. */
+const PERCENT = /^(percent|per cent|percentage|%)/i;
+
+/** Whether every slider position offers a number the question's decimals allow (src/data/estimates.test.ts). */
+function stepsFit(round, { min, max, decimals }) {
+  for (let i = 0; i <= round.SLIDER_STEPS; i += 5) {
+    const v = round.niceNumber(round.sliderValue(i / round.SLIDER_STEPS, min, max), decimals);
+    if (!(v > 0) || Math.round(v * 10 ** decimals) / 10 ** decimals !== v) return false;
+  }
+  return true;
+}
+
+/**
+ * Slider ends for an estimate that meet every mechanical rule (scaleProblems,
+ * the decimals, a percent's 100): the writer's own when they already do,
+ * otherwise the round ends nearest to theirs, or null when none can.
+ */
+export function fitSlider({ answer, decimals, unit, min, max }, round) {
+  if (!(answer > 0) || !Number.isFinite(answer) || !Number.isInteger(decimals) || decimals < 0 || decimals > 3) return null;
+  const fits = (lo, hi) => lo >= 10 ** -decimals && !round.scaleProblems({ answer, decimals, min: lo, max: hi }).length && stepsFit(round, { min: lo, max: hi, decimals });
+  if (min > 0 && max > min && fits(min, max)) return { min, max };
+  const cap = PERCENT.test(unit ?? '') ? 100 : Infinity;
+  const widest = decimals === 0 && answer < 100 ? round.SMALL_COUNT_SPAN_MAX : round.SCALE_SPAN_MAX;
+  // Every round number (two significant figures at most) from a thousandth of the answer to a thousand times it.
+  const top = Math.floor(Math.log10(answer));
+  const ends = new Set();
+  for (let e = top - 4; e <= top + 4; e++) {
+    for (let k = 10; k <= 99; k++) {
+      const v = Number((k * 10 ** (e - 1)).toPrecision(2));
+      if (v >= 10 ** -decimals && round.roundTo(v, decimals) === v) ends.add(v);
+    }
+  }
+  // Aim for the writer's ends where they are on the right side of the answer, else a high end about 10x the answer.
+  const low = min > 0 && min < answer ? min : answer / 5;
+  const high = max > answer && max <= cap ? max : Math.min(cap, answer * 10);
+  // Ends people say come first: 300 over 150, and 150 over 780.
+  const rough = (v) => {
+    const lead = Number((v / 10 ** Math.floor(Math.log10(v) + 1e-9)).toPrecision(2));
+    return Number.isInteger(lead) ? 0 : Number.isInteger(lead * 2) ? 0.05 : 0.15;
+  };
+  const far = (a, b) => Math.max(a, b) / Math.min(a, b) >= 1.74;
+  // An end the writer got right on its own is their judgement of a fair guess, so moving it costs double.
+  const keepLow = ends.has(min) && min < answer && far(min, answer) ? 2 : 1;
+  const keepHigh = ends.has(max) && max > answer && max <= cap && far(max, answer) ? 2 : 1;
+  const pairs = [];
+  for (const lo of ends) {
+    if (lo >= answer || lo < answer / 1000 || !far(lo, answer)) continue;
+    for (const hi of ends) {
+      if (hi <= answer || hi > cap || hi / lo < round.SCALE_SPAN_MIN || hi / lo > widest || !far(hi, answer)) continue;
+      // The cheap parts of scaleProblems first, so only likely pairs pay for the full check.
+      const t = Math.log(answer / lo) / Math.log(hi / lo);
+      if (t < round.ANSWER_EDGE || t > 1 - round.ANSWER_EDGE || !far(Math.sqrt(lo * hi), answer)) continue;
+      pairs.push([keepLow * Math.abs(Math.log10(lo / low)) + keepHigh * Math.abs(Math.log10(hi / high)) + rough(lo) + rough(hi), lo, hi]);
+    }
+  }
+  pairs.sort((a, b) => a[0] - b[0]);
+  const best = pairs.find(([, lo, hi]) => fits(lo, hi));
+  return best ? { min: best[1], max: best[2] } : null;
+}
+
+/** A category as the writer spelled it ("Cities", "US states"), read as the lexicon's key ("city", "us-state"). */
+function lexiconCategory(category, keys) {
+  if (typeof category !== 'string') return undefined;
+  const plain = category.trim().toLowerCase().replace(/[\s_]+/g, '-');
+  const singular = [plain, plain.replace(/ies$/, 'y'), plain.replace(/es$/, ''), plain.replace(/s$/, '')];
+  return singular.find((c) => keys.includes(c));
+}
+
+/** The authority a citation starts with ("Guinness World Records, Tallest man" -> "Guinness World Records"). */
+const citationHead = (citation) => String(citation ?? '').split(/,|\(|:|;| - /)[0].trim();
 
 export class StudioError extends Error {
   constructor(message, status = 400) {
@@ -383,10 +453,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       else {
         problems.push(...round.scaleProblems(p).map((m) => `Slider: ${m}.`));
         if (p.min < 10 ** -p.decimals) problems.push(`Slider: the low end must be at least ${10 ** -p.decimals} with ${p.decimals} decimals.`);
-        for (let i = 0; i <= round.SLIDER_STEPS; i += 5) {
-          const v = round.niceNumber(round.sliderValue(i / round.SLIDER_STEPS, p.min, p.max), p.decimals);
-          if (!(v > 0) || Math.round(v * 10 ** p.decimals) / 10 ** p.decimals !== v) { problems.push('Slider: some positions give numbers a guess cannot have with these decimals.'); break; }
-        }
+        if (!stepsFit(round, p)) problems.push('Slider: some positions give numbers a guess cannot have with these decimals.');
       }
     }
     return { problems: [...new Set(problems)], missingNames };
@@ -635,16 +702,129 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
 
   /**
    * What a write-up draft would need fixing before it can be saved, without
-   * saving it. Also returns the lexicon categories a rank draft can use.
+   * saving it, and advice for the Claude run that fixes it. Also returns the
+   * lexicon categories a rank draft can use.
    */
   async function checkIdeaDraft(kind, draft) {
     const ctx = await load();
     const p = clean(kind, nextId(ctx, kind), draft);
     const result = check(ctx, kind, p);
-    if (p.question) result.problems.push(...openingProblems(p.question));
+    const advice = [];
+    if (p.question) {
+      const opening = openingProblems(p.question);
+      result.problems.push(...opening);
+      const split = splitAccording(p.question);
+      if (opening.length && !split) {
+        const head = citationHead(p.source);
+        advice.push(head && !openingProblems(`According to ${head}, x`).length
+          ? `Start the question "According to ${head}, " (the source your citation names), or with the original source the answer comes from if that is another.`
+          : 'Start the question "According to <source>, ", naming the original source the answer comes from.');
+      }
+      const max = kind === 'rank' ? RANK_MAX : ESTIMATE_MAX;
+      if (split && p.question.length > max) {
+        const opening = p.question.slice(0, p.question.length - split.rest.length);
+        advice.push(`Keep "${opening}" and cut the rest to ${max - opening.length} characters or fewer: the opening counts toward the limit.`);
+      }
+    }
     // clean() keeps the first five items, so count them before it does.
-    if (kind === 'rank' && Object.keys(draft).length && (draft.items ?? []).length !== 5) result.problems.push(`A rank prompt needs exactly five items, not ${(draft.items ?? []).length}.`);
-    return { ...result, categories: Object.keys(ctx.m.lexicon.LEXICON).sort() };
+    const count = (draft.items ?? []).length;
+    if (kind === 'rank' && Object.keys(draft).length && count !== 5) {
+      result.problems = result.problems.filter((m) => !/must have exactly five items$/.test(m));
+      result.problems.push(`The list has ${count} item${count === 1 ? '' : 's'}; a rank prompt needs exactly five.`);
+      advice.push(count < 5
+        ? `Find the item${count === 4 ? '' : 's'} ranked #${count + 1}${count < 4 ? ' to #5' : ''} in the same source and add ${count === 4 ? 'it' : 'them'} in rank order. If that source does not rank a full five, set ok false and say so.`
+        : 'Keep the top five in rank order. If two places tie for #5, set ok false and say so.');
+    }
+    if (kind === 'estimate' && p.answer > 0 && Number.isFinite(p.answer) && result.problems.some((m) => m.startsWith('Slider:')) && !fitSlider(p, ctx.m.round)) {
+      if (PERCENT.test(p.unit ?? '') && p.answer > 50) {
+        result.problems.push(`A share of ${p.answer} percent is too high for the slider, which stops at 100.`);
+        const other = ctx.m.round.formatNumber(ctx.m.round.roundTo(100 - p.answer, p.decimals));
+        advice.push(`Ask for the other share instead, the people or things that do not ..., which is ${other} percent, from the same source, and keep the unit "percent".`);
+      } else {
+        advice.push(`No round slider ends fit an answer of ${p.answer} with ${p.decimals} decimal${p.decimals === 1 ? '' : 's'}: allow decimals, or use a unit that makes the number bigger.`);
+      }
+    }
+    return { ...result, problems: [...new Set(result.problems)], advice, categories: Object.keys(ctx.m.lexicon.LEXICON).sort() };
+  }
+
+  /**
+   * A write-up draft with the rule errors that need no judgement put right,
+   * and a line on each change: the According to opening (`earlier` is the
+   * question before a fix-up, which may have dropped it), a category spelled
+   * unlike the lexicon's, an item named unlike the lexicon entry it already
+   * is (New York, which the lexicon calls New York City), two of the five a
+   * typo apart and not yet marked alike, and slider ends that break the
+   * rules. Anything else is left for checkIdeaDraft to report.
+   */
+  async function repairIdeaDraft(kind, draft, { earlier } = {}) {
+    const ctx = await load();
+    const fixed = JSON.parse(JSON.stringify(draft ?? {}));
+    const repairs = [];
+    if (typeof fixed.question === 'string' && openingProblems(fixed.question.trim()).length) {
+      const question = repairOpening(fixed.question, { citation: fixed.source, earlier });
+      if (question) {
+        fixed.question = question;
+        repairs.push(`Opened the question "${question.slice(0, question.length - splitAccording(question).rest.length)}".`);
+      }
+    }
+    const { LEXICON } = ctx.m.lexicon;
+    if (kind === 'rank') {
+      const category = LEXICON[fixed.category] ? fixed.category : lexiconCategory(fixed.category, Object.keys(LEXICON));
+      if (category && category !== fixed.category) {
+        repairs.push(`Read the category "${fixed.category}" as "${category}".`);
+        fixed.category = category;
+      }
+      const pool = LEXICON[fixed.category];
+      if (pool && Array.isArray(fixed.items)) {
+        const key = (s) => ctx.m.match.normalise(String(s)).replace(/ /g, '');
+        const named = new Set(pool.map((e) => key(e.name)));
+        const renames = [];
+        const items = fixed.items.map((item) => {
+          if (!item?.name || named.has(key(item.name))) return item;
+          const spellings = new Set([item.name, ...(item.aliases ?? [])].map(key));
+          const owners = pool.filter((e) => [e.name, ...(e.aliases ?? [])].some((s) => spellings.has(key(s))));
+          if (owners.length !== 1 || fixed.items.some((other) => other !== item && key(other.name) === key(owners[0].name))) return item;
+          const { name } = owners[0];
+          renames.push(`Named "${item.name}" "${name}", as the lexicon does.`);
+          return { ...item, name, aliases: [...new Set([item.name, ...(item.aliases ?? [])])].filter((a) => key(a) !== key(name)) };
+        });
+        // Only a rename that clears problems is kept.
+        const problemsOf = (list) => check(ctx, 'rank', clean('rank', nextId(ctx, 'rank'), { ...fixed, items: list })).problems;
+        if (renames.length && problemsOf(items).length < problemsOf(fixed.items).length) {
+          fixed.items = items;
+          repairs.push(...renames);
+        }
+        // Two of the five spelled a typo apart (Algeria and Nigeria) are both right answers: alike tells the game so.
+        const pairs = new Map();
+        for (const m of problemsOf(fixed.items)) {
+          const near = /^"[^"]*" \((.+)\) is within \d+ edits? of "[^"]*" \((.+)\)$/.exec(m);
+          if (near && near[1] !== near[2]) pairs.set([near[1], near[2]].sort().join('\u0000'), [near[1], near[2]].sort());
+        }
+        if (pairs.size) {
+          const alikeOf = (name) => [...pairs.values()].flatMap(([a, b]) => (a === name ? [b] : b === name ? [a] : []));
+          const marked = fixed.items.map((item) => {
+            const add = alikeOf(item?.name).filter((n) => !(item.alike ?? []).includes(n));
+            return add.length ? { ...item, alike: [...(item.alike ?? []), ...add] } : item;
+          });
+          if (problemsOf(marked).length < problemsOf(fixed.items).length) {
+            fixed.items = marked;
+            repairs.push(...[...pairs.values()].map(([a, b]) => `Marked ${a} and ${b} alike: both are right answers, spelled a typo apart.`));
+          }
+        }
+      }
+    } else {
+      const answer = Number(fixed.answer);
+      const decimals = Math.max(0, Math.trunc(Number(fixed.decimals) || 0));
+      const ends = fitSlider({ answer, decimals, unit: fixed.unit, min: Number(fixed.min), max: Number(fixed.max) }, ctx.m.round);
+      if (ends && (ends.min !== fixed.min || ends.max !== fixed.max)) {
+        const { formatNumber } = ctx.m.round;
+        const span = (lo, hi) => `${formatNumber(lo)}-${formatNumber(hi)}`;
+        const had = Number(fixed.min) > 0 && Number(fixed.max) > 0;
+        repairs.push(`${had ? `Moved the slider from ${span(Number(fixed.min), Number(fixed.max))}` : 'Set the slider'} to ${span(ends.min, ends.max)} so it fits the rules.`);
+        Object.assign(fixed, ends);
+      }
+    }
+    return { draft: repairs.length ? fixed : draft, repairs };
   }
 
   /**
@@ -695,7 +875,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
   }
 
   return {
-    overview, poolList, checkIdeaDraft, createFromIdea, history, prompt, checkDraft, savePrompt, retire, rewrite, saveDays, fill, pickIdeas, addNames,
+    overview, poolList, checkIdeaDraft, repairIdeaDraft, createFromIdea, history, prompt, checkDraft, savePrompt, retire, rewrite, saveDays, fill, pickIdeas, addNames,
     refreshLive: () => liveSchedule(true),
     ideas: (status) => readIdeas().filter((i) => !status || i.status === status),
     decide(id, fields) {

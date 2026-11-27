@@ -22,7 +22,7 @@ PROBE Studio (`npm run studio`) puts verified prompts onto the next open day by 
 ## Rank surveys (`src/data/surveys.ts`)
 
 - Players see only the `question`, never the `qualifier`. The question alone must name its source and say what is ranked, by what measure where it matters, and what goes in slot #1: "According to the CIA World Factbook, the biggest countries by land area", "According to the US Treasury, faces on US bills, $1 to $20", "According to the US Census Bureau, the last states to join the US, latest first". A superlative ("Biggest", "First", "Oldest") already says #1; a list with no natural top ("Faces on US paper money") needs its direction spelled out. Do not give an answer away in the question ("Zodiac signs, from Aries" hands over #1; "from March 21" does not).
-- `question`: 1 to 80 characters, plain ASCII. `qualifier`: at most 39 characters, the exact measure for reviewers, e.g. "by land area".
+- `question`: 1 to 80 characters (the opening included), plain ASCII. `qualifier`: at most 39 characters, the exact measure for reviewers, e.g. "by land area".
 - Exactly five `items` in rank order, each with a canonical `name`, survey-specific `aliases`, and an optional display `value` with the survey's `unit`.
 - `category` picks the lexicon pool of plausible wrong answers in `src/data/lexicon.ts`. Every item name must be there, plus near misses a player might type. A new category means adding it to `Category` in `src/game/types.ts` and to the lexicon.
 - `theme`, `difficulty` (easy: most people know it; hard: few will), `source` a reviewer can check, `asOf`.
@@ -30,19 +30,21 @@ PROBE Studio (`npm run studio`) puts verified prompts onto the next open day by 
 
 ## Estimates (`src/data/estimates.ts`)
 
-- `question` 110 characters at most, plain ASCII, with a `qualifier` for the exact measure and a `unit` that keeps the answer a short typed number. Players see the question and "In {unit}" only, so anything the answer depends on goes in the question: "According to NOAA, how many legs does a lobster have, claws included?", "According to the NFL, how long is a football field, end zones included?".
+- `question` 110 characters at most (the opening included), plain ASCII, with a `qualifier` for the exact measure and a `unit` that keeps the answer a short typed number. Players see the question and "In {unit}" only, so anything the answer depends on goes in the question: "According to NOAA, how many legs does a lobster have, claws included?", "According to the NFL, how long is a football field, end zones included?".
 - `answer` greater than 0; `decimals` 0 for anything counted whole.
 - `min` and `max` set a log-scale slider. Each end must be a guess a person might actually make, and never past a hard limit the thing has: pH stops at 14, Russia cannot have more time zones than Earth has, Africa cannot hold more than the world's 195 countries. A 1-to-1,000 slider for time zones is the mistake to avoid.
 - `scaleProblems` in `src/game/round.ts` checks the rest, and `npm test` runs it on every estimate:
   - Width: max over min from x20 to x1,000, and at most x100 for whole counts under 100. Use x20 to x50 for small counts and everyday sizes, x50 to x300 for most prompts, and up to x1,000 only for magnitudes nobody has a feel for (Earths in the Sun, lightning's heat).
   - Round ends: two significant figures at most (1, 14, 30, 150, 2,500), and no more decimals than `decimals` allows.
   - The answer sits 20-80% along, and a guess left on the middle or on either end scores at most 500 (the answer is at least x1.75 from each).
+  - So a percent answer can be about 54 at most, the slider stopping at 100: for a bigger share, ask for the share that does not ("what share ... were NOT fully electric?").
+  - A write-up whose ends break these rules has them moved to the nearest round ends that fit (`fitSlider` in `studio/server/studio.mjs`), before any fix-up run.
 - Vary which side of the middle the answer falls on. The pool test wants each of 20-30%, 30-50%, 50-70% and 70-80% to hold at least 15% of answers, and each side at least 35%. Believable ends pull answers to the right, so put the answer left of the middle wherever a high end about 10x the answer is still a fair guess (distances, heat, ages).
 - `theme`, `difficulty`, `source`, `asOf`.
 
 ## Every question names its source and leaves nothing open
 
-Since 25 November 2026 every new question opens "According to <source>, ", naming one original authority with a short name (40 characters at most), never Wikipedia: "According to Box Office Mojo, Christopher Nolan's top films by worldwide gross". The answer must be what that source says, and `source` holds the full citation, including that authority. The Studio refuses a write-up without the opening (`scripts/according.mjs`), and the fact check fails a prompt whose named source does not back the answer. Prompts played before then do not open this way; leave them as they are.
+Since 25 November 2026 every new question opens "According to <source>, ", naming one original authority with a short name (40 characters at most), never Wikipedia: "According to Box Office Mojo, Christopher Nolan's top films by worldwide gross". The answer must be what that source says, and `source` holds the full citation, including that authority. The opening counts toward the question's character limit. The Studio refuses a write-up without the opening (`scripts/according.mjs`), and puts back one a fix-up dropped; the fact check fails a prompt whose named source does not back the answer. Prompts played before then do not open this way; leave them as they are.
 
 The question also says everything the answer depends on: where (worldwide, which country), when (which year), how money is counted (that year's dollars, or adjusted for inflation to a named year), and the exact measure (nominal GDP or PPP, by population or by area, worldwide or US gross). The fact check fails a question that leaves one open where it matters.
 

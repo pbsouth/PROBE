@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
  * Writes kept ideas up as real prompts: Claude researches each idea on the
- * web and drafts a sourced prompt, the Studio's own checks catch anything
- * mechanical (one fix-up round), the prompt is saved and its idea marked
- * promoted, and then it is fact-checked like any other prompt. PROBE Studio
+ * web and drafts a sourced prompt, the Studio puts right the rule errors that
+ * need no judgement and its checks catch the rest (up to two fix-up rounds),
+ * the prompt is saved and its idea marked promoted, and then it is
+ * fact-checked like any other prompt. PROBE Studio
  * runs writeUp for every idea the editor says yes to (studio/server/writer.mjs);
  * this file also works on its own, while the Studio is closed.
  *
@@ -12,6 +13,7 @@
  *
  * Each idea prints one line per step, which the Studio reads:
  *   [<ideaId>] WRITING <question>
+ *   [<ideaId>] REPAIRED <what the Studio put right itself> (the Studio does not show it)
  *   [<ideaId>] FIXING <problems>
  *   [<ideaId>] CHECKING <ref>
  *   [<ideaId>] READY <ref> PASS|FAIL <summary>
@@ -129,13 +131,37 @@ export function askClaude(prompt, schema = SCHEMA, label = 'write-up', { model =
   });
 }
 
-const fixBrief = (draft, problems) => `You wrote this PROBE prompt draft, and the game's checks found problems with it. Fix every problem and return the whole draft again in the same shape, changing as little else as you can. Keep the facts true: if a fix needs a different fact, check it on the web. If it cannot be fixed, set ok false and say why.
+/** Rules a fix-up tends to break while it mends something else. */
+const STILL = {
+  rank: [
+    'The question still opens "According to <source>, " with the same source, and the opening counts toward its 80 characters: shorten the words after it.',
+    'Exactly five items, in rank order, and a category from the list you were given.',
+  ],
+  estimate: [
+    'The question still opens "According to <source>, " with the same source, and the opening counts toward its 110 characters: shorten the words after it.',
+    'If you change the answer, change min and max with it. Ends that break the slider rules are moved to the nearest round ones that fit, so never set ok false over the ends alone.',
+  ],
+};
+
+export const fixBrief = (draft, problems, advice = []) => `You wrote this PROBE prompt draft, and the game's checks found problems with it. Fix every problem and return the whole draft again in the same shape, changing as little else as you can. Keep the facts true: if a fix needs a different fact, check it on the web. If it cannot be fixed, set ok false and say why in one plain sentence the editor can act on.
 
 Draft:
 ${JSON.stringify(draft, null, 2)}
 
 Problems:
-${problems.map((p) => `- ${p}`).join('\n')}`;
+${problems.map((p) => `- ${p}`).join('\n')}
+${advice.length ? `\nHow to fix them:\n${advice.map((a) => `- ${a}`).join('\n')}\n` : ''}
+Whatever you change, keep to these:
+${(STILL[draft.kind] ?? STILL.estimate).map((r) => `- ${r}`).join('\n')}`;
+
+/** Fix-up rounds a draft may have: a second only when the first trades its problems for others. */
+const FIX_ROUNDS = 2;
+
+/** Why a rank draft cannot be written: no lexicon pool of wrong answers for its kind of thing. */
+export function noCategoryReason(prompt) {
+  const five = (prompt.items ?? []).map((i) => i?.name).filter(Boolean).join(', ');
+  return `No answer category fits: this list needs a pool of "${prompt.category}" wrong answers, which the game does not have yet${five ? ` (the five: ${five})` : ''}. Add that category, then write it up again.`;
+}
 
 /** Run one idea from kept to Ready (or back to kept with a reason). Returns true on success. */
 export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, check = runCheck, record = saveCheck, recordFailure = updateIdea, recordRun = recordUsage, onUsage = () => {} }) {
@@ -157,12 +183,13 @@ export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, 
   };
   log(`${tag} WRITING ${idea.q}`);
   let draft;
+  let categories = [];
   try {
     const m = await game.load();
     // Questions in the catalog, and every one players have had (the archive outlives the catalog).
     const played = readDays().flatMap((d) => [...d.prompts, ...(d.earlier ?? []).flatMap((e) => e.prompts)]);
     const existing = [...new Set([...m.surveys.SURVEYS, ...m.estimates.ESTIMATES, ...played].map((p) => p.question))];
-    const { categories } = await studio.checkIdeaDraft('rank', {});
+    ({ categories } = await studio.checkIdeaDraft('rank', {}));
     draft = await ask(writeBrief({ idea, categories, existing, retired: m.daily.RETIRED }), SCHEMA, 'write-up', { onUsage: used('write') });
   } catch (error) {
     return fail(error.message);
@@ -170,20 +197,33 @@ export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, 
   if (!draft.ok) return fail(draft.why || 'the writer could not make it work');
 
   let saved;
-  for (let attempt = 0; attempt < 2 && !saved; attempt++) {
+  // The question before the last fix-up, so an opening it dropped can be put back.
+  let earlier;
+  let last = '';
+  for (let round = 0; !saved; round++) {
     // Ids are taken in order, so saves happen one at a time.
     const result = await lock(async () => {
-      const { problems } = await studio.checkIdeaDraft(draft.kind, draft.prompt);
-      if (problems.length) return { problems };
+      const repaired = await studio.repairIdeaDraft(draft.kind, draft.prompt, { earlier });
+      draft = { ...draft, prompt: repaired.draft };
+      if (repaired.repairs.length) log(`${tag} REPAIRED ${repaired.repairs.join(' ')}`);
+      // No fix-up can make a category the game does not have, so stop before paying for one or for a fact check.
+      if (draft.kind === 'rank' && draft.prompt.category && !categories.includes(draft.prompt.category)) return { noCategory: true };
+      const { problems, advice } = await studio.checkIdeaDraft(draft.kind, draft.prompt);
+      if (problems.length) return { problems, advice };
       return studio.createFromIdea(idea.id, draft.kind, draft.prompt, { nearMisses: draft.nearMisses });
     }).catch((error) => (error.problems ? { problems: error.problems } : { error }));
     if (result.ref) { saved = result; break; }
+    if (result.noCategory) return fail(noCategoryReason(draft.prompt));
     // Only the draft's own problems are worth a fix-up; anything else will not change on a second try.
     if (result.error) return fail(result.error.message);
-    if (attempt === 1) return fail(result.problems.join(' '));
-    log(`${tag} FIXING ${result.problems.join(' ')}`);
+    const now = result.problems.join(' ');
+    // A fix-up that left the same problems would only leave them again.
+    if (round === FIX_ROUNDS || now === last) return fail(now);
+    last = now;
+    log(`${tag} FIXING ${now}`);
+    earlier = draft.prompt.question;
     try {
-      draft = await ask(fixBrief(draft, result.problems), SCHEMA, 'fix-up', { onUsage: used('fix') });
+      draft = await ask(fixBrief(draft, result.problems, result.advice), SCHEMA, 'fix-up', { onUsage: used('fix') });
     } catch (error) {
       return fail(error.message);
     }

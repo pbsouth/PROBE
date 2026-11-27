@@ -19,6 +19,7 @@ function harness({ answers, problems = [[]] as string[][], saveError }: { answer
     // The first call only asks for the categories, with an empty draft.
     checkIdeaDraft: async (_kind: string, d: object) => ({ problems: Object.keys(d).length ? problems[Math.min(checks++, problems.length - 1)] ?? [] : [], missingNames: [], categories: ['country'] }),
     createFromIdea: async () => { if (saveError) throw Object.assign(new Error(saveError), { problems: [saveError] }); return { ref: 'e999' }; },
+    repairIdeaDraft: async (_kind: string, d: object) => ({ draft: d, repairs: [] }),
   };
   const game = { load: async () => ({ daily, surveys, round, estimates: { ESTIMATES: [...estimates.ESTIMATES, saved] } }) };
   const queue = [...answers];
@@ -67,6 +68,13 @@ describe('the writer brief', () => {
     expect(brief).toMatch(/inflation/);
     expect(brief).toMatch(/80 characters/);
     expect(brief).toMatch(/110 characters/);
+  });
+
+  it('tells the writer what the Studio fixes and what it cannot', () => {
+    const brief = writeBrief({ idea, categories: ['country'], existing: [], retired: {} });
+    expect(brief).toMatch(/opening counts toward/);
+    expect(brief).toMatch(/ask for the share that does not/);
+    expect(brief).toMatch(/never set ok false over the slider ends/i);
   });
 
   it('carries the question but not the draft answer, and the reasons prompts were retired', () => {
