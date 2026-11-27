@@ -36,8 +36,36 @@ export class StudioError extends Error {
   }
 }
 
-/** The share of write-ups that end as a verified prompt, so picks allow for the ones that do not. */
+/** The share of write-ups assumed to end as a prompt until a kind has enough finished ones to measure. */
 const YIELD = 0.7;
+const MIN_OUTCOMES = 6;
+
+/**
+ * The share of finished write-ups that became prompts, per kind, so picks
+ * allow for the ones that fail. A failure counts whether the idea is still
+ * kept or was dropped since; your own ideas (kind raw) are left out.
+ */
+export function successRates(ideas) {
+  const rate = (kind) => {
+    const promoted = ideas.filter((i) => i.kind === kind && i.status === 'promoted').length;
+    const failed = ideas.filter((i) => i.kind === kind && i.status !== 'promoted' && i.failed).length;
+    if (promoted + failed < MIN_OUTCOMES) return YIELD;
+    return Math.round(Math.min(0.95, Math.max(0.25, promoted / (promoted + failed))) * 100) / 100;
+  };
+  return { rank: rate('rank'), estimate: rate('estimate') };
+}
+
+/**
+ * The fields a yes, a no or an undo saves on an idea. A yes is a fresh try,
+ * so the last failure no longer stands; a no keeps it on record. The editor's
+ * own choice is never a pick.
+ */
+export function decisionPatch(fields, now = Date.now()) {
+  const { status } = fields;
+  if (!status) throw new StudioError('Say yes or no to the idea.');
+  if (status === 'promoted') throw new StudioError('An idea is promoted only by writing it up.');
+  return { status, ...(status !== 'new' && { decidedAt: now }), ...(status !== 'nope' && { failed: null }), picked: null };
+}
 /** A stable scramble of an idea id, so picks are spread across the pile rather than taken from one writer. */
 const scramble = (id) => {
   let h = 2166136261;
@@ -303,7 +331,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
         gaps: needRanks || needEstimates ? [] : mixGaps(ctx, free),
       } : null,
       archive: { days: ctx.days.length, prompts: playedRefs(ctx.days).size, recorded: archived.recorded, ...(archived.error && { error: archived.error }) },
-      ideas: ideaStats(readIdeas()),
+      ideas: ideaStats(ctx.ideas),
+      rates: successRates(ctx.ideas),
     };
   }
 
@@ -593,10 +622,11 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const { RANK_PROMPTS, ESTIMATE_PROMPTS } = ctx.m.round;
     const free = available(ctx);
     const coming = ctx.ideas.filter((i) => inflight.includes(i.id));
-    const have = (kind) => free.filter((c) => c.kind === kind).length + YIELD * coming.filter((i) => i.kind === kind).length;
+    const rates = successRates(ctx.ideas);
+    const have = (kind) => free.filter((c) => c.kind === kind).length + rates[kind] * coming.filter((i) => i.kind === kind).length;
     const want = {
-      rank: Math.ceil(Math.max(0, RANK_PROMPTS - have('rank')) / YIELD),
-      estimate: Math.ceil(Math.max(0, ESTIMATE_PROMPTS - have('estimate')) / YIELD),
+      rank: Math.ceil(Math.max(0, RANK_PROMPTS - have('rank')) / rates.rank),
+      estimate: Math.ceil(Math.max(0, ESTIMATE_PROMPTS - have('estimate')) / rates.estimate),
     };
     const picked = chooseIdeas({ ideas: ctx.ideas, held: [...free, ...coming], want });
     const at = Date.now();
@@ -669,16 +699,12 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     refreshLive: () => liveSchedule(true),
     ideas: (status) => readIdeas().filter((i) => !status || i.status === status),
     decide(id, fields) {
-      const allowed = Object.fromEntries(Object.entries(fields).filter(([k]) => k === 'status'));
-      if (allowed.status === 'promoted') throw new StudioError('An idea is promoted only by writing it up.');
+      if (fields.status === 'promoted') throw new StudioError('An idea is promoted only by writing it up.');
       const idea = readIdeas().find((i) => i.id === id);
       if (idea?.status === 'promoted') throw new StudioError('This idea is already written up: it is in Ready.', 409);
-      if (!allowed.status) throw new StudioError('Say yes or no to the idea.');
-      if (allowed.status && allowed.status !== 'new') allowed.decidedAt = Date.now();
-      // A yes, or a yes again, is a fresh try: the last failure no longer stands. The editor's own choice is never a pick.
-      if (allowed.status) Object.assign(allowed, { failed: null, picked: null });
+      const patch = decisionPatch({ status: fields.status });
       try {
-        return updateIdea(id, allowed);
+        return updateIdea(id, patch);
       } catch (error) {
         throw new StudioError(error.message, /no idea/.test(error.message) ? 404 : 400);
       }

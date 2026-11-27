@@ -102,6 +102,8 @@ export interface Overview {
   next: { date: string; open: number; ranks: number; estimates: number; needRanks: number; needEstimates: number; gaps: string[] } | null;
   ideas: IdeaCounts;
   archive: { days: number; prompts: number; recorded: string[]; error?: string };
+  /** The share of finished write-ups that became prompts, per kind (0.7 until there are enough to measure). */
+  rates: { rank: number; estimate: number };
 }
 
 export type IdeaStatus = 'new' | 'keep' | 'nope' | 'promoted';

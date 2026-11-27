@@ -10,7 +10,7 @@ import * as calendar from '../../src/game/schedule';
 import * as scheduler from '../../src/game/scheduler';
 import { SURVEYS as OLD_SURVEYS } from '../../src/test/fixtures';
 import { createHandler } from './index.mjs';
-import { bestDay, chooseIdeas, createStudio, freshId, playOrder } from './studio.mjs';
+import { bestDay, chooseIdeas, createStudio, decisionPatch, freshId, playOrder, successRates } from './studio.mjs';
 
 const game = { load: async () => ({ daily, estimates, lexicon, surveys, match, round, calendar, scheduler }) };
 const offline = async () => ({ ok: false, error: 'offline', dates: {} });
@@ -268,5 +268,48 @@ describe('filling days by itself', () => {
     // Today is filled only when the site is known to have nothing written for it.
     expect(overview.days[0]).toMatchObject({ date: '2026-11-12', status: 'empty', refs: [] });
     expect(overview.next).toMatchObject({ date: '2026-11-13' });
+  });
+});
+
+describe('successRates', () => {
+  const ideas = (kind: string, promoted: number, failed: number, failedStatus = 'keep') => [
+    ...Array.from({ length: promoted }, (_, i) => ({ id: `${kind}p${i}`, kind, status: 'promoted' })),
+    ...Array.from({ length: failed }, (_, i) => ({ id: `${kind}f${i}`, kind, status: failedStatus, failed: 'No source settles it.' })),
+  ];
+
+  it('is the share of finished write-ups that became prompts, per kind', () => {
+    expect(successRates([...ideas('rank', 10, 10), ...ideas('estimate', 17, 8)])).toEqual({ rank: 0.5, estimate: 0.68 });
+  });
+
+  it('counts a failure whether the idea is still kept or was dropped', () => {
+    expect(successRates([...ideas('rank', 6, 3), ...ideas('rank', 0, 3, 'nope').map((i) => ({ ...i, id: `${i.id}x` }))]).rank).toBe(0.5);
+  });
+
+  it('falls back to 0.7 with fewer than six outcomes, and ignores your own ideas', () => {
+    expect(successRates([])).toEqual({ rank: 0.7, estimate: 0.7 });
+    expect(successRates([...ideas('rank', 2, 3), ...ideas('raw', 0, 9)])).toEqual({ rank: 0.7, estimate: 0.7 });
+  });
+
+  it('never goes below a quarter or above 0.95', () => {
+    expect(successRates(ideas('rank', 0, 10)).rank).toBe(0.25);
+    expect(successRates(ideas('estimate', 10, 0)).estimate).toBe(0.95);
+  });
+});
+
+describe('decisionPatch', () => {
+  it('keeps why an idea failed when it is dropped', () => {
+    expect(decisionPatch({ status: 'nope' }, 5)).toEqual({ status: 'nope', decidedAt: 5, picked: null });
+  });
+
+  it('clears the failure on a yes, a fresh try', () => {
+    expect(decisionPatch({ status: 'keep' }, 5)).toEqual({ status: 'keep', decidedAt: 5, failed: null, picked: null });
+  });
+
+  it('puts an idea back unreviewed without a decision time', () => {
+    expect(decisionPatch({ status: 'new' }, 5)).toEqual({ status: 'new', failed: null, picked: null });
+  });
+
+  it('needs a yes or a no', () => {
+    expect(() => decisionPatch({}, 5)).toThrow('Say yes or no to the idea.');
   });
 });
