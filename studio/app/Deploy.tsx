@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, fullDate, shortDate, type Day, type Job, type Overview } from './api';
 import { publishSummary, rangeText } from './status';
-import { StatusBadge, useAsk, useJob } from './ui';
+import { daySlots } from './slots';
+import { DaySlots, StatusBadge, useAsk, useJob } from './ui';
 
 /** Counts of `publishAsk` already answered, so coming back to this page does not ask again. */
 let answered = 0;
@@ -107,6 +108,7 @@ export function Deploy({ overview, reload, publishAsk = 0 }: {
               <strong>{label}</strong>
               <StatusBadge status={d.status} />
               <span className="muted">{days.length > 1 ? 'Closed for maintenance. These fill as your write-ups are verified.' : dayText(d)}</span>
+              <DaySlots slots={daySlots(d.prompts)} />
             </div>
           );
         })}

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type UsageRow, type UsageSum, type UsageTotals, type WriterState, type WriteStep } from './api';
 import { formatSeconds, formatTokens, formatUsd } from './format';
-import { CheckBadge, KindBadge, useToast } from './ui';
+import { daySlots } from './slots';
+import { needText } from './status';
+import { CheckBadge, DaySlots, KindBadge, useToast } from './ui';
 import { listQuestion } from '../../scripts/according.mjs';
 
 /**
@@ -20,8 +22,6 @@ const mix = (id: string) => {
   return h >>> 0;
 };
 
-/** About seven write-ups in ten end as a verified prompt (the server's YIELD). */
-const YIELD = 0.7;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, version }: {
@@ -101,8 +101,8 @@ function shortKind(overview: Overview, ideas: Idea[], writer: WriterState | null
   const next = overview.next;
   if (!next) return null;
   const coming = inflight(ideas, writer);
-  const rank = (next.needRanks - YIELD * coming.rank) / 3;
-  const estimate = (next.needEstimates - YIELD * coming.estimate) / 4;
+  const rank = (next.needRanks - overview.rates.rank * coming.rank) / 3;
+  const estimate = (next.needEstimates - overview.rates.estimate * coming.estimate) / 4;
   if (rank <= 0 && estimate <= 0) return null;
   return rank >= estimate ? 'rank' : 'estimate';
 }
@@ -134,18 +134,29 @@ function NextDay({ overview, ideas, writer, onPicked }: { overview: Overview; id
     }
   };
 
-  const needs = next ? [next.needRanks > 0 && `${next.needRanks} more rank`, next.needEstimates > 0 && plural(next.needEstimates, 'more estimate')].filter(Boolean).join(' and ') : '';
+  // Verified prompts Ready holds for the day, and the picked ideas being written now, by kind.
+  const held = next ? [...Array<{ kind: string }>(next.ranks).fill({ kind: 'rank' }), ...Array<{ kind: string }>(next.estimates).fill({ kind: 'estimate' })] : [];
+  const writingIds = new Set([...(writer?.active.map((a) => a.id) ?? []), ...(writer?.waiting ?? [])]);
+  const writingNow = ideas.filter((i) => writingIds.has(i.id));
+  const slots = daySlots(held, { rank: writingNow.filter((i) => i.kind === 'rank').length, estimate: writingNow.filter((i) => i.kind === 'estimate').length });
+  const pct = (r: number) => `${Math.round(r * 100)}%`;
   return (
     <section className="panel side-panel" aria-label="Next open day">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <strong>{next ? `Next open day: ${shortDate(next.date)}` : 'The week is full'}</strong>
         <span className="muted" style={{ fontSize: 12.5 }}>{filled} of {ahead} days ahead filled</span>
       </div>
+      {next && <DaySlots slots={slots} />}
       {!next ? <span className="muted">Every day in the week ahead has its 7 prompts. More yeses go to the days after.</span>
-        : needs ? <span>It needs {needs}. Ready has {next.ranks} of 3 rank and {next.estimates} of 4 estimates verified.</span>
+        : next.needRanks || next.needEstimates ? <span>Needs {needText({ prompts: held })}.</span>
           : next.gaps.length ? <span>Ready has enough prompts for it, but not a good mix yet. It needs {next.gaps.join(', ')}.</span>
-            : <span>Ready has enough for it. It fills when the next write-up is verified, or use Fill on the Week page.</span>}
-      {next && coming.total > 0 && <span className="muted">{plural(coming.total, 'yes', 'yeses')} in the queue or being written ({coming.rank} rank, {coming.estimate} estimate). About 7 in 10 make it.</span>}
+            : <span>Has enough verified prompts; it fills when the next write-up lands.</span>}
+      {next && (
+        <span className="muted">
+          {coming.total > 0 && `${plural(coming.total, 'yes', 'yeses')} in the queue or being written (${coming.rank} rank, ${coming.estimate} estimate). `}
+          About {pct(overview.rates.rank)} of rank and {pct(overview.rates.estimate)} of estimate write-ups pass.
+        </span>
+      )}
       <div className="row">
         <button type="button" className="btn" onClick={pick} disabled={busy || !next} title="The Studio says yes to enough ideas for one more day, on the themes Ready is short of">
           {busy ? 'Picking' : 'Pick a day for me'}

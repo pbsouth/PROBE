@@ -157,6 +157,18 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 .notice.good { background: var(--good-soft); color: var(--good); }
 .notice.info { background: var(--accent-soft); color: var(--accent); }
 
+/* A day as seven slots: three rank, then four estimate. */
+.slots { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.slot { width: 14px; height: 14px; border-radius: 4px; border: 1.5px dashed var(--line-strong); }
+.slot.rank + .slot.estimate { margin-left: 5px; }
+.slot.verified { border: 0; }
+.slot.rank.verified { background: var(--rank); }
+.slot.estimate.verified { background: var(--estimate); }
+.slot.unchecked { border: 1.5px solid var(--warn); background: var(--warn-soft); }
+.slot.writing { border-style: solid; }
+.slot.rank.writing { border-color: var(--rank); background: repeating-linear-gradient(135deg, var(--rank) 0 2px, transparent 2px 5px); }
+.slot.estimate.writing { border-color: var(--estimate); background: repeating-linear-gradient(135deg, var(--estimate) 0 2px, transparent 2px 5px); }
+
 /* Review */
 .review { display: grid; justify-items: center; gap: 18px; padding-top: 8px; }
 .progress { width: min(640px, 100%); display: grid; gap: 6px; font-size: 12.5px; color: var(--text-3); }

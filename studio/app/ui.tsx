@@ -1,6 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, answerText, type CheckState, type Job, type Summary } from './api';
 import { listQuestion } from '../../scripts/according.mjs';
+import { slotsLabel, type Slot } from './slots';
+
+/** A day as seven small squares: three rank, then four estimate. */
+export function DaySlots({ slots }: { slots: Slot[] }) {
+  return (
+    <span className="slots" role="img" aria-label={slotsLabel(slots)} title={slotsLabel(slots)}>
+      {slots.map((s, i) => <i key={i} className={`slot ${s.kind} ${s.state}`} />)}
+    </span>
+  );
+}
 
 export function KindBadge({ kind }: { kind: string }) {
   const label = kind === 'rank' ? 'Rank' : kind === 'estimate' ? 'Estimate' : 'Your idea';
