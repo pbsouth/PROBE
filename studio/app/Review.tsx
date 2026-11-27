@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type UsageRow, type UsageSum, type UsageTotals, type WriterState, type WriteStep } from './api';
-import { formatSeconds, formatTokens, formatUsd } from './format';
+import { formatSeconds, formatTokens, formatUsd, writeEstimate } from './format';
 import { daySlots } from './slots';
 import { needText } from './status';
 import { CheckBadge, DaySlots, KindBadge, useToast } from './ui';
@@ -61,6 +61,9 @@ export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, 
   }, [onCounts, refreshWriter, toast, loadIdeas]);
 
   const inbox = (ideas ?? []).filter((i) => i.status === 'new').length;
+  // The Queue's ticks, kept here so Pick a day for me can tick what it picks.
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const reloadIdeas = () => { loadIdeas(); onCounts(); };
 
   return (
     <div className="page">
@@ -80,8 +83,9 @@ export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, 
             <div className="ideas">
               <Inbox ideas={ideas} save={save} overview={overview} writer={writer} />
               <div className="ideas-side">
-                <NextDay overview={overview} ideas={ideas} writer={writer} onPicked={() => { loadIdeas(); onCounts(); refreshWriter(); }} />
-                <Writing ideas={ideas} ready={ready ?? []} writer={writer} save={save} refreshWriter={refreshWriter} reload={() => { loadIdeas(); onCounts(); }} openPrompt={openPrompt} />
+                <QueuePanel ideas={ideas} writer={writer} selected={selected} setSelected={setSelected} save={save} refreshWriter={refreshWriter} reload={reloadIdeas} />
+                <NextDay overview={overview} ideas={ideas} writer={writer} onPicked={(ids) => { setSelected(new Set(ids)); reloadIdeas(); refreshWriter(); }} />
+                <Writing ideas={ideas} ready={ready ?? []} writer={writer} save={save} refreshWriter={refreshWriter} reload={reloadIdeas} openPrompt={openPrompt} />
               </div>
             </div>
           )}
@@ -108,7 +112,7 @@ function shortKind(overview: Overview, ideas: Idea[], writer: WriterState | null
 }
 
 /** The next day with nothing on it, what it still needs, and a way to have the Studio choose. */
-function NextDay({ overview, ideas, writer, onPicked }: { overview: Overview; ideas: Idea[]; writer: WriterState | null; onPicked: () => void }) {
+function NextDay({ overview, ideas, writer, onPicked }: { overview: Overview; ideas: Idea[]; writer: WriterState | null; onPicked: (ids: string[]) => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const next = overview.next;
@@ -123,10 +127,10 @@ function NextDay({ overview, ideas, writer, onPicked }: { overview: Overview; id
       const ranks = picked.filter((i) => i.kind === 'rank').length;
       toast({
         text: picked.length
-          ? `Said yes to ${plural(picked.length, 'idea')} for you: ${ranks} rank, ${picked.length - ranks} estimate. They are in the queue: pick the ones to write up.`
-          : 'The next day is already covered by what is in Ready and being written.',
+          ? `Said yes to ${plural(picked.length, 'idea')} for you (${ranks} rank, ${picked.length - ranks} estimate) and ticked them in the Queue. Press Write up to start.`
+          : 'The Queue and Ready already cover the next day.',
       });
-      onPicked();
+      onPicked(picked.map((i) => i.id));
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'bad' });
     } finally {
@@ -280,54 +284,43 @@ const modelName = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
 const RUN_STEP: Record<UsageRow['step'], string> = { write: 'Write', fix: 'Fix', check: 'Fact check' };
 
 /**
- * What became of each yes. Queue: waiting for the editor to pick it. In
- * progress: being researched, written and fact-checked. Complete: written.
- * Failed: could not be written, with why. Nothing starts until it is picked.
+ * The yeses waiting to be written. Nothing here is written until the editor
+ * ticks it and presses Write up: each write-up costs Claude usage, so the
+ * button says roughly how much.
  */
-function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt }: {
+function QueuePanel({ ideas, writer, selected, setSelected, save, refreshWriter, reload }: {
   ideas: Idea[];
-  ready: Summary[];
   writer: WriterState | null;
+  selected: ReadonlySet<string>;
+  setSelected: (s: ReadonlySet<string>) => void;
   save: (id: string, status: IdeaStatus) => void;
   refreshWriter: () => void;
   reload: () => void;
-  openPrompt: (ref: string) => void;
 }) {
   const toast = useToast();
   const [draft, setDraft] = useState('');
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const active = writer?.active ?? [];
-  const busyIds = new Set([...active.map((a) => a.id), ...(writer?.waiting ?? [])]);
-  const kept = ideas.filter((i) => i.status === 'keep');
-  // Picked and waiting for one of the slots, in the order they will start.
-  const next = (writer?.waiting ?? []).map((id) => kept.find((i) => i.id === id)).filter((i): i is Idea => !!i);
-  const queue = kept.filter((i) => !i.failed && !busyIds.has(i.id)).sort((a, b) => (a.decidedAt ?? 0) - (b.decidedAt ?? 0));
-  const failed = kept.filter((i) => i.failed && !busyIds.has(i.id));
-  const unverified = ready.filter((p) => p.check !== 'pass');
-  const landed = (writer?.recent ?? []).filter((r) => r.outcome !== 'failed').slice(0, 8);
+  const busyIds = new Set([...(writer?.active.map((a) => a.id) ?? []), ...(writer?.waiting ?? [])]);
+  const queue = ideas.filter((i) => i.status === 'keep' && !i.failed && !busyIds.has(i.id)).sort((a, b) => (a.decidedAt ?? 0) - (b.decidedAt ?? 0));
   const chosen = queue.filter((i) => selected.has(i.id));
   const allChosen = queue.length > 0 && chosen.length === queue.length;
+  const estimate = writeEstimate(chosen.length, writer?.usage?.tokensPerPuzzle ?? null);
 
-  const call = async (path: string, body: unknown) => {
+  const toggle = (id: string) => {
+    const now = new Set(selected);
+    if (!now.delete(id)) now.add(id);
+    setSelected(now);
+  };
+
+  const writeChosen = async () => {
+    const ids = chosen.map((i) => i.id);
+    setSelected(new Set());
     try {
-      await api('POST', path, body);
+      await api('POST', '/api/writer/run', { ids });
       refreshWriter();
       reload();
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'bad' });
     }
-  };
-
-  const toggle = (id: string) => setSelected((was) => {
-    const now = new Set(was);
-    if (!now.delete(id)) now.add(id);
-    return now;
-  });
-
-  const writeChosen = async () => {
-    const ids = chosen.map((i) => i.id);
-    setSelected(new Set());
-    await call('/api/writer/run', { ids });
   };
 
   const addIdea = async () => {
@@ -343,43 +336,82 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
   };
 
   return (
-    <>
-      <section className="panel side-panel" aria-label="Queue">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <strong>Queue <span className="muted" style={{ fontWeight: 500 }}>{queue.length || ''}</span></strong>
-          <button type="button" className="btn small" disabled={!chosen.length} onClick={writeChosen}>
-            {chosen.length ? `Write up ${chosen.length} selected` : 'Write up selected'}
-          </button>
-        </div>
-        {writer?.notice && <div className="notice bad">{writer.notice}</div>}
-        {!queue.length && <span className="muted">No yeses waiting. Each yes lands here, and nothing is written until you pick it.</span>}
-        {queue.length > 0 && (
-          <>
-            <label className="mini-row pick-row">
-              <input type="checkbox" checked={allChosen} onChange={() => setSelected(allChosen ? new Set() : new Set(queue.map((i) => i.id)))} />
-              <span className="muted">Select all {queue.length}</span>
-            </label>
-            <div className="queue-list">
-              {queue.map((i) => (
-                <div key={i.id} className="mini-row">
-                  <label className="mini-row pick-row" style={{ flex: 1 }}>
-                    <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} />
-                    <span className={`badge ${i.kind}`}>{i.kind === 'rank' ? 'Rank' : i.kind === 'estimate' ? 'Estimate' : 'Yours'}</span>
-                    <span className="mini-q" title={i.q}>{listQuestion(i.q)}</span>
-                  </label>
-                  <button type="button" className="card-x" aria-label={`Say no to ${i.q}`} title="Say no after all" onClick={() => save(i.id, 'nope')}>×</button>
-                </div>
-              ))}
+    <section className="panel side-panel" aria-label="Queue">
+      <strong>Queue <span className="muted" style={{ fontWeight: 500 }}>{queue.length || ''}</span></strong>
+      {writer?.notice && <div className="notice bad">{writer.notice}</div>}
+      {!queue.length && <span className="muted">No yeses waiting. Each yes lands here, and nothing is written until you pick it.</span>}
+      {queue.length > 1 && (
+        <label className="mini-row pick-row">
+          <input type="checkbox" checked={allChosen} onChange={() => setSelected(allChosen ? new Set() : new Set(queue.map((i) => i.id)))} />
+          <span className="muted">Select all {queue.length}</span>
+        </label>
+      )}
+      {queue.length > 0 && (
+        <div className="queue-list">
+          {queue.map((i) => (
+            <div key={i.id} className="mini-row">
+              <label className="mini-row pick-row" style={{ flex: 1 }}>
+                <input type="checkbox" checked={selected.has(i.id)} onChange={() => toggle(i.id)} />
+                <KindBadge kind={i.kind} />
+                <span className="mini-q" title={i.q}>{listQuestion(i.q)}</span>
+              </label>
+              <button type="button" className="card-x" aria-label={`Say no to ${i.q}`} title="Say no after all" onClick={() => save(i.id, 'nope')}>×</button>
             </div>
-            <span className="muted" style={{ fontSize: 12.5 }}>Each one is two or three Claude runs with web research, {writer?.parallel ?? 3} at a time.</span>
-          </>
-        )}
-        <form className="row" onSubmit={(e) => { e.preventDefault(); addIdea(); }}>
-          <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Add an idea of your own" value={draft} onChange={(e) => setDraft(e.target.value)} />
-          <button type="submit" className="btn" disabled={!draft.trim()}>Add</button>
-        </form>
-      </section>
+          ))}
+        </div>
+      )}
+      {queue.length > 0 && (
+        <>
+          <button type="button" className="btn primary" style={{ width: '100%' }} disabled={!chosen.length} onClick={writeChosen}>
+            {chosen.length ? `Write up ${chosen.length}${estimate ? ` · ${estimate}` : ''}` : 'Tick the ones to write up'}
+          </button>
+          <span className="muted" style={{ fontSize: 12.5 }}>Each one is two or three Claude runs with web research, {writer?.parallel ?? 3} at a time.</span>
+        </>
+      )}
+      <form className="row" onSubmit={(e) => { e.preventDefault(); addIdea(); }}>
+        <input className="input" style={{ flex: 1, minWidth: 0 }} placeholder="Add an idea of your own" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <button type="submit" className="btn" disabled={!draft.trim()}>Add</button>
+      </form>
+    </section>
+  );
+}
 
+/**
+ * What became of each yes. Queue: waiting for the editor to pick it. In
+ * progress: being researched, written and fact-checked. Complete: written.
+ * Failed: could not be written, with why. Nothing starts until it is picked.
+ */
+function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt }: {
+  ideas: Idea[];
+  ready: Summary[];
+  writer: WriterState | null;
+  save: (id: string, status: IdeaStatus) => void;
+  refreshWriter: () => void;
+  reload: () => void;
+  openPrompt: (ref: string) => void;
+}) {
+  const toast = useToast();
+  const active = writer?.active ?? [];
+  const busyIds = new Set([...active.map((a) => a.id), ...(writer?.waiting ?? [])]);
+  const kept = ideas.filter((i) => i.status === 'keep');
+  // Picked and waiting for one of the slots, in the order they will start.
+  const next = (writer?.waiting ?? []).map((id) => kept.find((i) => i.id === id)).filter((i): i is Idea => !!i);
+  const failed = kept.filter((i) => i.failed && !busyIds.has(i.id));
+  const unverified = ready.filter((p) => p.check !== 'pass');
+  const landed = (writer?.recent ?? []).filter((r) => r.outcome !== 'failed').slice(0, 8);
+
+  const call = async (path: string, body: unknown) => {
+    try {
+      await api('POST', path, body);
+      refreshWriter();
+      reload();
+    } catch (e) {
+      toast({ text: (e as Error).message, tone: 'bad' });
+    }
+  };
+
+  return (
+    <>
       {(active.length > 0 || next.length > 0) && (
         <section className="panel side-panel" aria-label="In progress">
           <strong>In progress <span className="muted" style={{ fontWeight: 500 }}>{active.length + next.length}</span></strong>
@@ -415,7 +447,6 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
         </section>
       )}
 
-      {writer?.usage && <Usage usage={writer.usage} />}
 
       {unverified.length > 0 && (
         <section className="panel side-panel" aria-label="Needs a look">
@@ -446,6 +477,8 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
           ))}
         </section>
       )}
+
+      {writer?.usage && <Usage usage={writer.usage} />}
     </>
   );
 }

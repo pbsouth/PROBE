@@ -183,7 +183,7 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 .hook { margin: 0; color: var(--text-2); border-left: 3px solid var(--line-strong); padding-left: 12px; }
 .decide { display: flex; gap: 14px; }
 /* The Ideas page: the pile on the left, what is being written on the right. */
-.ideas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 24px; align-items: start; }
+.ideas { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 32%, 380px); gap: 24px; align-items: start; }
 .ideas-side { display: grid; gap: 12px; }
 .side-panel { padding: 14px; display: grid; gap: 10px; font-size: 13.5px; }
 .mini-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -203,7 +203,7 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 .usage-grid > span:nth-child(4n) { text-align: right; }
 .fail-row { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .fail-why { font-size: 12.5px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-@media (max-width: 1180px) { .ideas { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 960px) { .ideas { grid-template-columns: minmax(0, 1fr); } }
 .decide .no { color: var(--bad); }
 .list { display: grid; gap: 8px; }
 .list-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 14px 16px; align-items: start; }
