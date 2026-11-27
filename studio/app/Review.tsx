@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type UsageRow, type WriterState, type WriteStep } from './api';
+import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type UsageRow, type UsageSum, type UsageTotals, type WriterState, type WriteStep } from './api';
+import { formatSeconds, formatTokens, formatUsd } from './format';
 import { CheckBadge, KindBadge, useToast } from './ui';
 import { listQuestion } from '../../scripts/according.mjs';
 
@@ -265,7 +266,6 @@ const STEP_LABEL: Record<WriteStep, [string, string]> = {
 };
 
 const modelName = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
-const tokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1)}k` : String(n));
 const RUN_STEP: Record<UsageRow['step'], string> = { write: 'Write', fix: 'Fix', check: 'Fact check' };
 
 /**
@@ -376,7 +376,7 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
             <div key={a.id} className="mini-row">
               <span className={`badge ${STEP_LABEL[a.step][0]}`} title={a.text}>{STEP_LABEL[a.step][1]}</span>
               <span className="mini-q" title={a.q}>{listQuestion(a.q)}</span>
-              {a.tokens ? <span className="muted run-num" title="Tokens used so far">{tokens(a.tokens)}</span> : null}
+              {a.tokens ? <span className="muted run-num" title="Tokens used so far">{formatTokens(a.tokens)}</span> : null}
             </div>
           ))}
           {next.map((i) => (
@@ -397,38 +397,14 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
               <span className={`badge ${r.outcome === 'ready' ? 'good' : 'warn'}`}>{r.outcome === 'ready' ? 'Verified' : 'Check failed'}</span>
               <span className="mini-q" title={r.q}>{listQuestion(r.q)}</span>
               {r.filled?.map((d) => <span key={d} className="badge accent">Filled {shortDate(d)}</span>)}
-              {r.tokens ? <span className="muted run-num" title={`${r.tokens.toLocaleString('en-US')} tokens`}>{tokens(r.tokens)}</span> : null}
+              {r.tokens ? <span className="muted run-num" title={`${r.tokens.toLocaleString("en-US")} tokens`}>{formatTokens(r.tokens)}</span> : null}
             </div>
           ))}
           <span className="muted" style={{ fontSize: 12.5 }}>Written since the Studio opened. Everything written is under Ready.</span>
         </section>
       )}
 
-      {writer?.usage && (
-        <section className="panel side-panel" aria-label="Claude usage">
-          <strong>Claude usage</strong>
-          <div className="usage-grid">
-            <span className="muted">Today</span><span>{tokens(writer.usage.today.tokens)} tokens</span><span className="muted">{plural(writer.usage.today.runs, 'run')}</span>
-            <span className="muted">Last 7 days</span><span>{tokens(writer.usage.week.tokens)} tokens</span><span className="muted">{plural(writer.usage.week.runs, 'run')}</span>
-            <span className="muted">Per puzzle</span><span>{writer.usage.tokensPerPuzzle === null ? 'no data yet' : `${tokens(writer.usage.tokensPerPuzzle)} tokens`}</span><span className="muted">{writer.usage.tokensPerPuzzle === null ? '' : 'on average'}</span>
-          </div>
-          {writer.usage.recent.length > 0 && (
-            <div className="run-list">
-              <div className="run-row muted"><span>Run</span><span>Tokens</span><span>Searches</span></div>
-              {writer.usage.recent.map((r) => (
-                <div key={`${r.at}:${r.idea ?? r.ref}:${r.step}`} className="run-row" title={`${r.model}, ${r.seconds}s, ${r.inputTokens.toLocaleString('en-US')} in and ${r.outputTokens.toLocaleString('en-US')} out`}>
-                  <span className="mini-q" title={r.q}><span className="muted">{RUN_STEP[r.step]}:</span> {r.q ? listQuestion(r.q) : r.ref ?? r.idea}</span>
-                  <span>{tokens(r.inputTokens + r.outputTokens)}</span>
-                  <span>{r.searches}</span>
-                </div>
-              ))}
-            </div>
-          )}
-          <span className="muted" style={{ fontSize: 12.5 }}>
-            {modelName(writer.usage.models.write)} writes, {modelName(writer.usage.models.check)} checks. Tokens count everything a run read and wrote, web pages included.
-          </span>
-        </section>
-      )}
+      {writer?.usage && <Usage usage={writer.usage} />}
 
       {unverified.length > 0 && (
         <section className="panel side-panel" aria-label="Needs a look">
@@ -460,6 +436,50 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
         </section>
       )}
     </>
+  );
+}
+
+/** What the Claude runs have used: three summary lines, and every run behind a button. */
+function Usage({ usage }: { usage: UsageTotals }) {
+  const [open, setOpen] = useState(false);
+  const line = (label: string, sum: UsageSum) => (
+    <>
+      <span className="muted">{label}</span><span>{formatTokens(sum.tokens)} tokens</span><span className="muted">{plural(sum.runs, 'run')}</span><span>{formatUsd(sum.costUsd)}</span>
+    </>
+  );
+  return (
+    <section className="panel side-panel" aria-label="Claude usage">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <strong>Claude usage</strong>
+        {usage.recent.length > 0 && (
+          <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Hide runs' : 'Show runs'}</button>
+        )}
+      </div>
+      <div className="usage-grid">
+        {line('Today', usage.today)}
+        {line('Last 7 days', usage.week)}
+        <span className="muted">Per puzzle</span>
+        {usage.tokensPerPuzzle === null ? <span style={{ gridColumn: 'span 3' }}>no data yet</span> : (
+          <><span>{formatTokens(usage.tokensPerPuzzle)} tokens</span><span className="muted">on average</span><span>{usage.perPuzzle === null ? '' : formatUsd(usage.perPuzzle)}</span></>
+        )}
+      </div>
+      {open && (
+        <div className="run-list">
+          <div className="run-row muted"><span>Run</span><span>Tokens</span><span>Time</span><span>Cost</span></div>
+          {usage.recent.map((r) => (
+            <div key={`${r.at}:${r.idea ?? r.ref}:${r.step}`} className="run-row" title={`${r.model}: ${r.inputTokens.toLocaleString('en-US')} tokens in, ${r.outputTokens.toLocaleString('en-US')} out`}>
+              <span className="mini-q" title={r.q}><span className="muted">{RUN_STEP[r.step]}:</span> {r.q ? listQuestion(r.q) : r.ref ?? r.idea}</span>
+              <span>{formatTokens(r.inputTokens + r.outputTokens)}</span>
+              <span>{formatSeconds(r.seconds)}</span>
+              <span>{formatUsd(r.costUsd)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <span className="muted" style={{ fontSize: 12.5 }}>
+        {modelName(usage.models.write)} writes, {modelName(usage.models.check)} checks. Cost is what the same tokens would cost at API prices, not a bill.
+      </span>
+    </section>
   );
 }
 

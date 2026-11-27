@@ -174,10 +174,11 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 .queue-list { display: grid; gap: 6px; max-height: 300px; overflow-y: auto; padding-right: 2px; }
 .run-num { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
 .run-list { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; font-size: 12.5px; font-variant-numeric: tabular-nums; }
-.run-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px 60px; gap: 8px; align-items: center; }
+.run-row { display: grid; grid-template-columns: minmax(0, 1fr) 48px 52px 48px; gap: 8px; align-items: center; }
 .run-row > span:not(:first-child) { text-align: right; }
 .run-row .mini-q { font-weight: 500; }
-.usage-grid { display: grid; grid-template-columns: auto auto 1fr; gap: 4px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.usage-grid { display: grid; grid-template-columns: auto auto 1fr auto; gap: 4px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.usage-grid > span:nth-child(4n) { text-align: right; }
 .fail-row { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
 .fail-why { font-size: 12.5px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 1180px) { .ideas { grid-template-columns: minmax(0, 1fr); } }
