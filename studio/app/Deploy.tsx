@@ -1,9 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, fullDate, type Job, type Overview } from './api';
+import { api, fullDate, shortDate, type Day, type Job, type Overview } from './api';
+import { publishSummary, rangeText } from './status';
 import { StatusBadge, useAsk, useJob } from './ui';
 
 /** Counts of `publishAsk` already answered, so coming back to this page does not ask again. */
 let answered = 0;
+
+/** One row per day, except a run of closed days ahead, which shares one row. */
+function rows(days: Day[]) {
+  const out: { days: Day[]; label: string }[] = [];
+  for (const d of days) {
+    const last = out.at(-1);
+    if (!d.today && d.status === 'empty' && last && !last.days[0]!.today && last.days.at(-1)!.status === 'empty') last.days.push(d);
+    else out.push({ days: [d], label: '' });
+  }
+  for (const row of out) {
+    const d = row.days[0]!;
+    row.label = row.days.length > 1 ? rangeText([[d.date, row.days.at(-1)!.date]]) : d.today ? `Today, ${shortDate(d.date)}` : shortDate(d.date);
+  }
+  return out;
+}
+
+/** What one day's row says about it. */
+function dayText(d: Day) {
+  const closedLive = d.source === 'closed';
+  if (d.status === 'draft') return d.today && !closedLive ? `Draft: ${d.refs.length} of 7 prompts. Players keep today's live puzzle until it is full.` : `Draft: ${d.refs.length} of 7 prompts. Closed for maintenance until it is full.`;
+  if (d.status === 'empty') return d.today ? 'Closed for maintenance today. It opens once it has 7 verified prompts and you publish.' : 'Closed for maintenance. It fills as your write-ups are verified.';
+  if (d.status === 'today') return 'Players are on it now. Publishing keeps it.';
+  if (d.today) return closedLive ? 'Filled here. Publishing opens it for players.' : 'Changed here, not on the site yet. Publishing swaps the puzzle players are on.';
+  return d.status === 'live' ? 'On the site.' : 'Filled here, not on the site yet.';
+}
 
 export function Deploy({ overview, reload, publishAsk = 0 }: {
   overview: Overview;
@@ -16,10 +42,7 @@ export function Deploy({ overview, reload, publishAsk = 0 }: {
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<HTMLPreElement>(null);
   const ahead = overview.days.filter((d) => !d.today);
-  const pending = ahead.filter((d) => d.status !== 'live');
   const fresh = overview.days.filter((d) => d.status === 'changed').length;
-  const todayDay = overview.days.find((d) => d.today);
-  const todayChanged = todayDay?.status === 'changed';
   const unchecked = ahead.flatMap((d) => d.prompts.filter((p) => p.check && p.check !== 'pass').map((p) => ({ ...p, date: d.date })));
 
   // The site still runs the first build, which draws a random old puzzle on unwritten days.
@@ -29,15 +52,9 @@ export function Deploy({ overview, reload, publishAsk = 0 }: {
 
   const start = async (mode: 'dry' | 'preview' | 'live') => {
     if (mode === 'live') {
-      const changed = pending.filter((d) => d.status === 'changed').map((d) => fullDate(d.date));
-      const empty = pending.filter((d) => d.status === 'empty' || d.status === 'draft').map((d) => fullDate(d.date));
-      const body = [
-        todayChanged ? "Today's puzzle changes for everyone. Anyone partway through it will start the new one." : todayDay?.status === 'empty' ? 'Today stays closed: nothing is filled for it.' : "Today's puzzle stays as players have it.",
-        changed.length ? `Goes live: ${changed.join(', ')}.` : todayChanged ? '' : 'No day has changed since the last publish.',
-        empty.length ? `Closed for maintenance (not filled): ${empty.join(', ')}.` : '',
-        firstNewBuild ? 'This is the first publish since the old puzzles were deleted. Until now a day with nothing written showed a random old puzzle; from now on it shows Closed for maintenance, starting today.' : '',
-        'Checks run first. If any fails, nothing is published.',
-      ].filter(Boolean).join('\n\n');
+      const lines = publishSummary(overview);
+      if (firstNewBuild) lines.splice(lines.length - 1, 0, 'This is the first publish since the old puzzles were deleted. Until now a day with nothing written showed a random old puzzle; from now on it shows Closed for maintenance, starting today.');
+      const body = lines.join('\n\n');
       if (!(await ask({ title: 'Publish to probedaily.com?', body, confirm: 'Publish' }))) return;
     }
     setError(null);
@@ -66,9 +83,9 @@ export function Deploy({ overview, reload, publishAsk = 0 }: {
           <p>Puts every filled day on probedaily.com: checks the data, runs the tests, builds the site, commits the puzzle files and deploys. Today's puzzle stays as players have it unless you changed it. A day you have not filled shows Closed for maintenance.</p>
         </div>
         <div className="row">
-          <button type="button" className="btn ghost" onClick={() => reload(true)} disabled={running}>Recheck live site</button>
-          <button type="button" className="btn ghost" onClick={() => start('dry')} disabled={running}>Run checks only</button>
-          <button type="button" className="btn ghost" onClick={() => start('preview')} disabled={running}>Make a test link</button>
+          <button type="button" className="btn" onClick={() => reload(true)} disabled={running}>Recheck live site</button>
+          <button type="button" className="btn" onClick={() => start('dry')} disabled={running}>Run checks only</button>
+          <button type="button" className="btn" onClick={() => start('preview')} disabled={running}>Make a test link</button>
           <button type="button" className="btn primary" onClick={() => start('live')} disabled={running}>{running ? 'Working' : fresh ? `Publish ${fresh} day${fresh === 1 ? '' : 's'}` : 'Publish'}</button>
         </div>
       </div>
@@ -83,21 +100,16 @@ export function Deploy({ overview, reload, publishAsk = 0 }: {
       )}
 
       <div className="panel status-list" style={{ marginBottom: 20 }}>
-        {overview.days.map((d) => (
-          <div key={d.date}>
-            <strong>{fullDate(d.date)}</strong>
-            <StatusBadge status={d.status} />
-            <span className="muted">
-              {d.status === 'draft' ? (d.today ? `Draft: ${d.refs.length} of 7 prompts. Players keep today's live puzzle until it is full.` : `Draft: ${d.refs.length} of 7 prompts. Closed for maintenance until it is full.`)
-                : d.status === 'empty' ? (d.today ? 'Closed for maintenance today. It fills from the next verified prompts; publish to open it.' : 'Closed for maintenance. It fills as your yeses are written up.')
-                : d.status === 'today' ? `Players are on it now${d.source && d.source !== 'written' ? ` (${d.source})` : ''}. Publishing keeps it.`
-                : d.today ? 'Today, changed here and not on the site yet. Publishing restarts anyone partway through it.'
-                : d.status === 'live' ? 'On the site.'
-                  : d.status === 'changed' ? 'Filled here, not on the site yet.'
-                    : ''}
-            </span>
-          </div>
-        ))}
+        {rows(overview.days).map(({ days, label }) => {
+          const d = days[0]!;
+          return (
+            <div key={d.date}>
+              <strong>{label}</strong>
+              <StatusBadge status={d.status} />
+              <span className="muted">{days.length > 1 ? 'Closed for maintenance. These fill as your write-ups are verified.' : dayText(d)}</span>
+            </div>
+          );
+        })}
       </div>
 
       {job && (

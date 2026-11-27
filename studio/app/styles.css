@@ -73,6 +73,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Shell */
+/* The status strip: what players see now, and the one action that fixes it. */
+.strip {
+  position: sticky; top: 0; z-index: 15; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 32px;
+  background: var(--panel); color: var(--text-2); border-bottom: 1px solid var(--line); font-size: 13.5px; font-weight: 550;
+}
+.strip.bad { background: var(--bad-soft); color: var(--bad); }
+.strip.warn { background: var(--warn-soft); color: var(--warn); }
+.strip-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.strip.good .strip-dot { background: var(--good); }
+.strip-text { flex: 1; min-width: 0; }
 .shell { display: grid; grid-template-columns: 220px 1fr; height: 100%; }
 .side {
   display: flex; flex-direction: column; gap: 4px; padding: 18px 12px 14px;
@@ -254,7 +264,9 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 .log .step { color: #8fb4ff; font-weight: 600; }
 .log .err { color: #ff9b9b; }
 .status-list { display: grid; gap: 0; }
-.status-list > div { display: grid; grid-template-columns: 150px 104px 1fr; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: center; }
+.status-list > div { display: grid; grid-template-columns: minmax(150px, 220px) 120px 1fr auto; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: center; }
+.status-list strong { white-space: nowrap; }
+.status-list .badge { justify-self: start; }
 .status-list > div:last-child { border-bottom: 0; }
 
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 50; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--bg); box-shadow: var(--shadow-lg); display: flex; gap: 12px; align-items: center; font-weight: 500; max-width: min(640px, calc(100vw - 32px)); }

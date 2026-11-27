@@ -4,6 +4,7 @@ import { Archive } from './Archive';
 import { Deploy } from './Deploy';
 import { Editor } from './Editor';
 import { Review } from './Review';
+import { StatusStrip } from './StatusStrip';
 import { useToast } from './ui';
 import { Week } from './Week';
 
@@ -77,7 +78,6 @@ export function App() {
   const onCounts = useCallback(() => reload(), [reload]);
 
   const ahead = overview?.days.filter((d) => !d.today) ?? [];
-  const live = ahead.filter((d) => d.status === 'live').length;
   // Days Publish would put on the site: full here and different from what is live. Empty and draft days are simply closed.
   const toPublish = overview?.days.filter((d) => d.status === 'changed') ?? [];
   const pending = toPublish.length;
@@ -87,12 +87,12 @@ export function App() {
   const writing = writer ? writer.active.length + writer.waiting.length : 0;
   const counts: Record<Section, string> = {
     review: overview ? (writing ? `${writing} writing` : `${inbox} left`) : '',
-    week: overview ? `${open}/${ahead.length}` : '',
+    week: overview ? `${open}/${ahead.length} filled` : '',
     archive: overview?.archive ? `${overview.archive.days} days` : '',
     deploy: pending ? `${pending} new` : '',
   };
-  const lastLive = [...ahead].reverse().find((d) => d.status === 'live');
   const publish = () => { setSection('deploy'); setPublishAsk((n) => n + 1); };
+  const findIdeas = () => setSection('review');
 
   return (
     <div className="shell">
@@ -102,8 +102,8 @@ export function App() {
           <span className="brand-mark">P</span>
           <span>PROBE Studio<small>probedaily.com</small></span>
         </div>
-        {SECTIONS.map(([id, label]) => (
-          <button key={id} type="button" className="nav" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
+        {SECTIONS.map(([id, label], i) => (
+          <button key={id} type="button" className="nav" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)} title={`⌘${i + 1}`} aria-keyshortcuts={`Meta+${i + 1}`}>
             {label}<span className="count">{counts[id]}</span>
           </button>
         ))}
@@ -113,15 +113,13 @@ export function App() {
               <button type="button" className="btn primary" style={{ width: '100%' }} onClick={publish} disabled={!pending}>
                 {pending ? `Publish ${pending} day${pending === 1 ? '' : 's'}` : 'Nothing new to publish'}
               </button>
-              {pending > 0 && <span>{toPublish.map((d) => (d.today ? 'Today' : shortDate(d.date))).join(', ')}: filled here, not on the site yet.</span>}
-              <span>{lastLive ? `Live through ${shortDate(lastLive.date)}.` : 'No day ahead is on the site yet.'} {live} of {ahead.length} days ahead are live. Days without 7 prompts are closed.</span>
-              {writing > 0 && <span>{writing} idea{writing === 1 ? ' is' : 's are'} being written up.</span>}
-              {!overview.live.ok && <span style={{ color: 'var(--bad)' }}>Live site unreadable.</span>}
+              <span>{pending > 0 ? `${toPublish.map((d) => (d.today ? 'Today' : shortDate(d.date))).join(', ')}: filled here, not on the site yet.` : 'Nothing new since the last publish.'}</span>
             </>
           ) : <span>Loading</span>}
         </div>
       </nav>
       <main className="main">
+        {overview && <StatusStrip overview={overview} onPublish={publish} onIdeas={findIdeas} />}
         {stale && (
           <div className="notice bad" role="alert" style={{ position: 'fixed', top: 14, left: '50%', transform: 'translateX(-50%)', zIndex: 40, width: 'min(620px, 90vw)', boxShadow: 'var(--shadow-lg)', background: 'linear-gradient(var(--bad-soft), var(--bad-soft)), var(--panel)', border: '1px solid var(--bad)' }}>
             PROBE Studio was updated while it was open, so its server is running old code and some buttons will fail. Quit PROBE Studio (Cmd Q) and open it again.
