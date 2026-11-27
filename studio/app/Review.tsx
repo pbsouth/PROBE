@@ -3,7 +3,8 @@ import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Ov
 import { formatSeconds, formatTokens, formatUsd, writeEstimate } from './format';
 import { daySlots } from './slots';
 import { needText } from './status';
-import { CheckBadge, DaySlots, KindBadge, useToast } from './ui';
+import { FAILURE_GROUPS, failureGroup, plainFailure, type FailureGroup } from './failures';
+import { CheckBadge, DaySlots, KindBadge, useAsk, useToast } from './ui';
 import { listQuestion } from '../../scripts/according.mjs';
 
 /**
@@ -461,25 +462,66 @@ function Writing({ ideas, ready, writer, save, refreshWriter, reload, openPrompt
         </section>
       )}
 
-      {failed.length > 0 && (
-        <section className="panel side-panel" aria-label="Could not be written">
-          <strong>Failed <span className="muted" style={{ fontWeight: 500 }}>{failed.length}</span></strong>
-          <span className="muted" style={{ fontSize: 12.5 }}>These could not be written, with the reason. Try one again, or drop it.</span>
-          {failed.map((i) => (
-            <div key={i.id} className="fail-row">
-              <div className="mini-q" title={i.q}>{listQuestion(i.q)}</div>
-              <div className="fail-why" title={i.failed}>{i.failed}</div>
-              <div className="row">
-                <button type="button" className="btn small" onClick={() => call('/api/writer/run', { ids: [i.id] })}>Try again</button>
-                <button type="button" className="btn small ghost" onClick={() => save(i.id, 'nope')}>Drop</button>
-              </div>
-            </div>
-          ))}
-        </section>
-      )}
+      {failed.length > 0 && <Failed failed={failed} retry={(id) => call('/api/writer/run', { ids: [id] })} drop={(id) => save(id, 'nope')} reload={reload} />}
 
       {writer?.usage && <Usage usage={writer.usage} />}
     </>
+  );
+}
+
+/**
+ * Write-ups that failed, grouped by why: no settled answer (trying again
+ * rarely helps, so they can all be dropped at once), a broken format rule,
+ * or something else. Folded to one line until opened.
+ */
+function Failed({ failed, retry, drop, reload }: { failed: Idea[]; retry: (id: string) => void; drop: (id: string) => void; reload: () => void }) {
+  const ask = useAsk();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const groups = (['source', 'rule', 'other'] as FailureGroup[])
+    .map((g) => [g, failed.filter((i) => failureGroup(i.failed ?? '') === g)] as const)
+    .filter(([, list]) => list.length);
+  const counts = { source: 'no settled answer', rule: 'broke a format rule', other: 'other' };
+
+  const dropAll = async (list: readonly Idea[]) => {
+    const yes = await ask({ title: `Drop ${list.length} ideas?`, body: 'None of them has a settled answer. They move to No and leave the Queue.', confirm: 'Drop', danger: true });
+    if (!yes) return;
+    try {
+      for (const i of list) await api('PATCH', `/api/ideas/${i.id}`, { status: 'nope' });
+      toast({ text: `Dropped ${plural(list.length, 'idea')}.` });
+    } catch (e) {
+      toast({ text: `Not all dropped: ${(e as Error).message}`, tone: 'bad' });
+    }
+    reload();
+  };
+
+  return (
+    <section className="panel side-panel" aria-label="Could not be written">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <strong>Failed <span className="muted" style={{ fontWeight: 500 }}>{failed.length}</span></strong>
+        <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? 'Hide' : 'Show'}</button>
+      </div>
+      <span className="muted" style={{ fontSize: 12.5 }}>{groups.map(([g, list]) => `${list.length} ${counts[g]}`).join(', ')}.</span>
+      {open && groups.map(([g, list]) => (
+        <div key={g} className="fail-group">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span className="fail-title">{FAILURE_GROUPS[g].title} <span className="muted">{list.length}</span></span>
+            {g === 'source' && list.length > 1 && <button type="button" className="btn small" onClick={() => dropAll(list)}>Drop all {list.length}</button>}
+          </div>
+          {FAILURE_GROUPS[g].note && <span className="muted" style={{ fontSize: 12.5 }}>{FAILURE_GROUPS[g].note}</span>}
+          {list.map((i) => (
+            <div key={i.id} className="fail-row">
+              <div className="mini-q" title={i.q}>{listQuestion(i.q)}</div>
+              <div className="fail-why" title={plainFailure(i.failed ?? '')}>{plainFailure(i.failed ?? '')}</div>
+              <div className="row">
+                <button type="button" className="btn small" onClick={() => retry(i.id)}>Try again</button>
+                <button type="button" className="btn small ghost" onClick={() => drop(i.id)}>Drop</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </section>
   );
 }
 

@@ -102,7 +102,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nav .count { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .nav[aria-current='page'] .count { color: var(--accent); }
 .side-foot { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--text-3); display: grid; gap: 6px; }
-.main { overflow: auto; min-width: 0; }
+.main { overflow: auto; min-width: 0; scroll-padding-top: 56px; }
 .page { padding: 28px 32px 48px; max-width: 1400px; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
 .page-head h1 { margin: 0; font-size: 22px; letter-spacing: -0.02em; font-weight: 650; }
@@ -201,7 +201,9 @@ textarea.input { height: auto; padding: 8px 10px; resize: vertical; min-height: 
 .run-row .mini-q { font-weight: 500; }
 .usage-grid { display: grid; grid-template-columns: auto auto 1fr auto; gap: 4px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .usage-grid > span:nth-child(4n) { text-align: right; }
-.fail-row { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+.fail-group { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.fail-title { font-weight: 600; }
+.fail-row { display: grid; gap: 4px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .fail-why { font-size: 12.5px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 960px) { .ideas { grid-template-columns: minmax(0, 1fr); } }
 .decide .no { color: var(--bad); }
