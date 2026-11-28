@@ -141,6 +141,23 @@ describe('real score loading and outbox recovery', () => {
     expect(loadRounds()).toHaveLength(2);
   });
 
+  it('shows the chart and the You marker when the outbox leaves an old round unsent', async () => {
+    const stale: StoredRound = { id: 'stale', date: '2026-09-01', score: 900, sent: false };
+    const completed = { id: 'today', date: DAY, score: 2600 };
+    saveRounds([stale]);
+    online.canSubmitScores.mockReturnValue(true);
+    online.syncPendingRounds.mockImplementation(async () => {
+      const rounds = loadRounds().map((round) => (round.id === stale.id ? round : { ...round, sent: true }));
+      saveRounds(rounds);
+      return rounds;
+    });
+    online.fetchCounts.mockResolvedValue({ 2600: 1 });
+
+    await render(completed, true);
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 2600: 1 } }, mine: 2600 });
+    expect(loadRounds()).toEqual([stale, { ...completed, sent: true }]);
+  });
+
   it("compares with the day's own distribution, never another day's round", async () => {
     saveRounds([{ id: 'yesterday', date: '2026-10-20', score: 6000, sent: true }]);
     online.fetchCounts.mockResolvedValue({ 1200: 3 });
