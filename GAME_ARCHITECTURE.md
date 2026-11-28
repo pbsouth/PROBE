@@ -159,7 +159,7 @@ Firestore stores:
 | `distributions/{date}` | Sparse integer counters `s0` through `s7000`, plus `lastRoundId`. Public individual-document reads; no collection listing. |
 | `roundReceipts/{roundId}` | `{uid,date,score}`. Immutable; individual reads only by the owning authenticated UID. |
 
-Security rules accept real calendar dates in the existing 2000–2099 range. A write must atomically create a matching private receipt and increment only its matching score bucket by one. Extra fields, unrelated bucket changes, updates/deletes of receipts, and duplicate receipts are denied. These are submission-format and deduplication guarantees, **not proof of honest play or one submission per person/day**.
+Security rules read real calendar dates in the existing 2000–2099 range, and accept a write only for a date from 30 days before the server's UTC date to one day after it. A write must atomically create a matching private receipt and increment only its matching score bucket by one. Extra fields, unrelated bucket changes, updates/deletes of receipts, and duplicate receipts are denied. These are submission-format and deduplication guarantees, **not proof of honest play or one submission per person/day**.
 
 ## 5. Data flow
 

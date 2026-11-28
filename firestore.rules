@@ -21,6 +21,20 @@ service cloud.firestore {
         || date.matches('20([02468][048]|[13579][26])-02-29')
       );
     }
+    // A player files a round under their local calendar date. Across every time zone
+    // (UTC-12 to UTC+14) that is the server's UTC date, the day before or the day after.
+    // The client's outbox can upload a finished round late, so 30 past days stay open.
+    function twoDigits(n) {
+      return n < 10 ? '0' + string(n) : string(n);
+    }
+    function serverDate(offsetDays) {
+      let at = timestamp.value(request.time.toMillis() + offsetDays * 86400000);
+      return string(at.year()) + '-' + twoDigits(at.month()) + '-' + twoDigits(at.day());
+    }
+    function writableDate(date) {
+      // Dates in this form sort as text in calendar order.
+      return validDate(date) && date >= serverDate(-30) && date <= serverDate(1);
+    }
     function bumpsOnly(key) {
       let before = resource == null ? {} : resource.data;
       return request.resource.data.diff(before).affectedKeys().hasOnly([key, 'lastRoundId'])
@@ -38,7 +52,7 @@ service cloud.firestore {
     }
     match /distributions/{date} {
       allow get: if validDate(date);
-      allow create, update: if request.auth != null && validDate(date) && validAggregateWrite(date);
+      allow create, update: if request.auth != null && writableDate(date) && validAggregateWrite(date);
     }
     match /roundReceipts/{id} {
       allow get: if request.auth != null && resource.data.uid == request.auth.uid;
@@ -46,7 +60,7 @@ service cloud.firestore {
         && validId(id)
         && request.resource.data.keys().hasOnly(['uid', 'date', 'score'])
         && request.resource.data.uid == request.auth.uid
-        && validDate(request.resource.data.date)
+        && writableDate(request.resource.data.date)
         && request.resource.data.score is int
         && request.resource.data.score >= 0 && request.resource.data.score <= 7000
         && getAfter(aggregate(request.resource.data.date)).data.lastRoundId == id
