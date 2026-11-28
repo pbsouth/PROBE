@@ -292,7 +292,8 @@ describe('syncPendingRounds', () => {
     ['29 days back, the oldest the outbox offers', -29, true],
     ['30 days back, the last day the rules keep open', -30, false],
     ['31 days back', -31, false],
-    ['one day ahead, the newest the rules accept', 1, true],
+    ['the device date itself, the newest the outbox offers', 0, true],
+    ['one day ahead, the newest the rules accept', 1, false],
     ['two days ahead', 2, false],
   ] as const)('decides by the round date against the device UTC date: %s', async (_description, offset, offered) => {
     const edge = { id: 'edge-round', date: addDays(DAY, offset), score: 1000, sent: false };
@@ -310,6 +311,17 @@ describe('syncPendingRounds', () => {
     saveRounds([edge, fresh]);
     refuseOutsideWindow(addDays(DAY, 1));
     await expect(syncPendingRounds()).resolves.toEqual([edge, { ...fresh, sent: true }]);
+  });
+
+  it('offers nothing past the device date, so a device clock a day fast cannot jam the outbox', async () => {
+    // This device already reads the next UTC date; the server is still on DAY.
+    vi.setSystemTime(new Date('2026-10-22T16:00:00Z'));
+    const ahead = { id: 'ahead-round', date: addDays(DAY, 2), score: 1000, sent: false };
+    const fresh = { id: 'fresh-round', date: addDays(DAY, 1), score: 4200, sent: false };
+    saveRounds([ahead, fresh]);
+    refuseOutsideWindow(DAY);
+    await expect(syncPendingRounds()).resolves.toEqual([ahead, { ...fresh, sent: true }]);
+    expect(sentIds()).toEqual([fresh.id]);
   });
 
   it('uploads a passed-over round once the device clock puts it back inside the window', async () => {

@@ -57,16 +57,17 @@ export async function submitRound(round: CompletedRound): Promise<void> {
 
 /**
  * `writableDate` in firestore.rules accepts a round only for a date from 30 days before the
- * server's UTC date to one day after it. The outbox stops a day short of the old edge, so a
- * device clock up to a day slow never offers a round the rules have just closed to.
+ * server's UTC date to one day after it. The outbox stops a day short at both edges, so a
+ * device clock up to a day slow or a day fast never offers a round the rules refuse.
+ * Nothing is lost at the new edge: a round is filed under New York's date, which is never
+ * ahead of the UTC date.
  */
 const OLDEST_OFFERED_DAYS = 29;
-const NEWEST_OFFERED_DAYS = 1;
 
 /** False for a round the rules would refuse on every try, by the device's UTC date. */
 function offered(date: string): boolean {
   const today = new Date().toISOString().slice(0, 10);
-  return date >= addDays(today, -OLDEST_OFFERED_DAYS) && date <= addDays(today, NEWEST_OFFERED_DAYS);
+  return date >= addDays(today, -OLDEST_OFFERED_DAYS) && date <= today;
 }
 
 let draining: Promise<StoredRound[]> | null = null;
