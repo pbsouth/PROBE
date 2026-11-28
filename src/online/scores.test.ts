@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addDays } from '../game/schedule';
 import { loadRounds, saveRounds } from '../storage';
 import { commit, DOCUMENTS, readDocument, RemoteError, signIn } from './firebase';
 import { canSubmitScores, distributionPath, fetchCounts, submitRound, syncPendingRounds } from './scores';
@@ -20,14 +21,30 @@ const readMock = vi.mocked(readDocument);
 const signInMock = vi.mocked(signIn);
 const player = { uid: 'anonymous-player', idToken: 'test-token', expires: 9999999999999 };
 const DAY = '2026-10-21';
+/** Noon in New York on DAY: the device's UTC date is DAY too. */
+const NOON = new Date('2026-10-21T16:00:00Z');
 const DISTRIBUTION = distributionPath(DAY);
 const round = { id: 'round_123-abc', date: DAY, score: 4200 };
 const receipt = (uid: string = player.uid, score: number = round.score, date: string = DAY) => ({
   fields: { uid: { stringValue: uid }, date: { stringValue: date }, score: { integerValue: String(score) } },
 });
 
+/** The receipt's round ID in each batch sent so far, in order. */
+function sentIds(): string[] {
+  return commitMock.mock.calls.map((call) => (call[1][0] as { update: { name: string } }).update.name.split('/').at(-1)!);
+}
+
+/** Answers like `writableDate` in firestore.rules: a date outside the server's window is refused. */
+function refuseOutsideWindow(serverDay: string = DAY): void {
+  commitMock.mockImplementation(async (_token, writes) => {
+    const date = (writes[0] as { update: { fields: { date: { stringValue: string } } } }).update.fields.date.stringValue;
+    if (date < addDays(serverDay, -30) || date > addDays(serverDay, 1)) throw new RemoteError(403, 'PERMISSION_DENIED');
+  });
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.setSystemTime(NOON);
   const saved = new Map<string, string>();
   vi.stubGlobal('window', { localStorage: {
     getItem: (key: string) => saved.get(key) ?? null,
@@ -40,6 +57,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -237,6 +255,82 @@ describe('syncPendingRounds', () => {
     readMock.mockResolvedValue(null);
     await expect(syncPendingRounds()).rejects.toBe(failure);
     expect(loadRounds()).toEqual([{ ...round, sent: false }]);
+  });
+
+  it('retries a refused round inside the window on the next drain, ahead of later rounds', async () => {
+    const next = { id: 'later-round', date: DAY, score: 2000, sent: false };
+    saveRounds([{ ...round, sent: false }, next]);
+    const failure = new RemoteError(403, 'PERMISSION_DENIED');
+    commitMock.mockRejectedValueOnce(failure);
+    await expect(syncPendingRounds()).rejects.toBe(failure);
+    expect(loadRounds()).toEqual([{ ...round, sent: false }, next]);
+    await expect(syncPendingRounds()).resolves.toEqual([{ ...round, sent: true }, { ...next, sent: true }]);
+    expect(sentIds()).toEqual([round.id, round.id, next.id]);
+  });
+
+  it('passes over a round too old for the rules to accept, and still uploads a later one', async () => {
+    const stale = { id: 'stale-round', date: addDays(DAY, -45), score: 1000, sent: false };
+    const fresh = { ...round, sent: false };
+    saveRounds([stale, fresh]);
+    refuseOutsideWindow();
+    await expect(syncPendingRounds()).resolves.toEqual([stale, { ...fresh, sent: true }]);
+    expect(sentIds()).toEqual([fresh.id]);
+  });
+
+  it('keeps a passed-over round stored and unsent, and never offers it again', async () => {
+    const stale = { id: 'stale-round', date: addDays(DAY, -45), score: 1000, sent: false };
+    saveRounds([stale]);
+    refuseOutsideWindow();
+    await expect(syncPendingRounds()).resolves.toEqual([stale]);
+    await expect(syncPendingRounds()).resolves.toEqual([stale]);
+    expect(loadRounds()).toEqual([stale]);
+    expect(signInMock).not.toHaveBeenCalled();
+    expect(commitMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['29 days back, the oldest the outbox offers', -29, true],
+    ['30 days back, the last day the rules keep open', -30, false],
+    ['31 days back', -31, false],
+    ['the device date itself, the newest the outbox offers', 0, true],
+    ['one day ahead, the newest the rules accept', 1, false],
+    ['two days ahead', 2, false],
+  ] as const)('decides by the round date against the device UTC date: %s', async (_description, offset, offered) => {
+    const edge = { id: 'edge-round', date: addDays(DAY, offset), score: 1000, sent: false };
+    const fresh = { ...round, sent: false };
+    saveRounds([edge, fresh]);
+    refuseOutsideWindow();
+    await expect(syncPendingRounds()).resolves.toEqual([{ ...edge, sent: offered }, { ...fresh, sent: true }]);
+    expect(sentIds()).toEqual(offered ? [edge.id, fresh.id] : [fresh.id]);
+  });
+
+  it('stops a day short of the rules, so a device clock a day slow cannot jam the outbox', async () => {
+    // The server is already on the next UTC date; this device still reads DAY.
+    const edge = { id: 'edge-round', date: addDays(DAY, -30), score: 1000, sent: false };
+    const fresh = { ...round, sent: false };
+    saveRounds([edge, fresh]);
+    refuseOutsideWindow(addDays(DAY, 1));
+    await expect(syncPendingRounds()).resolves.toEqual([edge, { ...fresh, sent: true }]);
+  });
+
+  it('offers nothing past the device date, so a device clock a day fast cannot jam the outbox', async () => {
+    // This device already reads the next UTC date; the server is still on DAY.
+    vi.setSystemTime(new Date('2026-10-22T16:00:00Z'));
+    const ahead = { id: 'ahead-round', date: addDays(DAY, 2), score: 1000, sent: false };
+    const fresh = { id: 'fresh-round', date: addDays(DAY, 1), score: 4200, sent: false };
+    saveRounds([ahead, fresh]);
+    refuseOutsideWindow(DAY);
+    await expect(syncPendingRounds()).resolves.toEqual([ahead, { ...fresh, sent: true }]);
+    expect(sentIds()).toEqual([fresh.id]);
+  });
+
+  it('uploads a passed-over round once the device clock puts it back inside the window', async () => {
+    saveRounds([{ ...round, sent: false }]);
+    vi.setSystemTime(new Date('2027-03-01T16:00:00Z'));
+    await expect(syncPendingRounds()).resolves.toEqual([{ ...round, sent: false }]);
+    expect(commitMock).not.toHaveBeenCalled();
+    vi.setSystemTime(NOON);
+    await expect(syncPendingRounds()).resolves.toEqual([{ ...round, sent: true }]);
   });
 
   it('keeps the score pending when anonymous sign-in is unavailable', async () => {

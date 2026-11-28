@@ -12,7 +12,19 @@ const project = 'demo-probe-score-rules';
 const database = `projects/${project}/databases/(default)`;
 const documents = `${database}/documents`;
 const endpoint = `http://${host}/v1/${documents}`;
-const date = '2026-10-20';
+
+// The rules accept a round only for a date near the emulator's clock, so every date here
+// is counted from now. Start clear of UTC midnight so the window cannot move mid-run.
+const DAY = 86_400_000;
+const untilMidnight = DAY - (Date.now() % DAY);
+if (untilMidnight < 120_000) await new Promise((resolve) => setTimeout(resolve, untilMidnight + 1_000));
+const started = Date.now();
+/** The UTC calendar date `offset` days from the start of this run. */
+const day = (offset) => new Date(started + offset * DAY).toISOString().slice(0, 10);
+const date = day(0);
+const tomorrow = day(1);
+// A round can upload late from the client's outbox: the rules keep this many past days open.
+const LATE_DAYS = 30;
 const aggregate = `distributions/${date}`;
 const alice = 'rules-alice';
 const bob = 'rules-bob';
@@ -165,15 +177,15 @@ test('score distribution security rules', async (t) => {
     assert.equal(await count(300), 0);
   });
   await t.test('each date keeps its own distribution', async () => {
-    allowed(await commit([receipt('next-day', 3456, alice, {}, '2026-10-21'), increment('next-day', 3456, {}, '2026-10-21')]));
-    assert.equal(await count(3456, '2026-10-21'), 1);
+    allowed(await commit([receipt('next-day', 3456, alice, {}, tomorrow), increment('next-day', 3456, {}, tomorrow)]));
+    assert.equal(await count(3456, tomorrow), 1);
     assert.equal(await count(3456), 4);
   });
   await t.test('a receipt can only count toward its own date', async () => {
-    denied(await commit([receipt('wrong-date', 300, alice, {}, '2026-10-21'), increment('wrong-date', 300)]));
-    denied(await commit([receipt('wrong-date-2', 300), increment('wrong-date-2', 300, {}, '2026-10-21')]));
+    denied(await commit([receipt('wrong-date', 300, alice, {}, tomorrow), increment('wrong-date', 300)]));
+    denied(await commit([receipt('wrong-date-2', 300), increment('wrong-date-2', 300, {}, tomorrow)]));
     assert.equal(await count(300), 0);
-    assert.equal(await count(300, '2026-10-21'), 0);
+    assert.equal(await count(300, tomorrow), 0);
   });
   await t.test('dates must be real calendar dates', async () => {
     for (const bad of ['round-v1', '2026-13-01', '2026-10-32', '26-10-20', '2026-02-29', '2026-02-30', '2026-04-31', '2100-02-29']) {
@@ -183,11 +195,36 @@ test('score distribution security rules', async (t) => {
     }
     denied(await read('distributions/round-v1'));
   });
-  await t.test('calendar boundaries and leap days remain valid', async () => {
-    for (const on of ['2000-02-29', '2024-02-29', '2026-02-28', '2026-04-30', '2026-12-31', '2096-02-29']) {
+  await t.test('calendar boundaries and leap days stay readable, but are too far away to write', async () => {
+    for (const on of ['2000-02-29', '2024-02-29', '2025-02-28', '2025-04-30', '2025-12-31', '2096-02-29']) {
       const id = `calendar-${on}`;
-      allowed(await commit([receipt(id, 300, alice, {}, on), increment(id, 300, {}, on)]));
-      assert.equal(await count(300, on), 1);
+      assert.equal((await read(`distributions/${on}`)).status, 404);
+      denied(await commit([receipt(id, 300, alice, {}, on), increment(id, 300, {}, on)]));
+      assert.equal(await count(300, on), 0);
+    }
+  });
+  await t.test('a round counts on the server date and the day either side, which covers every time zone', async () => {
+    for (const offset of [-1, 0, 1]) {
+      const id = `near-${offset + 1}`;
+      allowed(await commit([receipt(id, 410, alice, {}, day(offset)), increment(id, 410, {}, day(offset))]));
+      assert.equal(await count(410, day(offset)), 1);
+    }
+  });
+  await t.test('a late upload still counts on the oldest day the window keeps open', async () => {
+    const on = day(-LATE_DAYS);
+    allowed(await commit([receipt('late-edge', 420, alice, {}, on), increment('late-edge', 420, {}, on)]));
+    assert.equal(await count(420, on), 1);
+  });
+  await t.test('a round one day outside the window is refused', async () => {
+    for (const [id, on] of [['too-late', day(-LATE_DAYS - 1)], ['too-early', day(2)]]) {
+      denied(await commit([receipt(id, 430, alice, {}, on), increment(id, 430, {}, on)]));
+      assert.equal(await count(430, on), 0);
+    }
+  });
+  await t.test('a round for a date years away is refused', async () => {
+    for (const [id, on] of [['years-back', day(-3 * 365)], ['years-ahead', day(3 * 365)], ['range-start', '2000-01-01'], ['range-end', '2099-12-31']]) {
+      denied(await commit([receipt(id, 440, alice, {}, on), increment(id, 440, {}, on)]));
+      assert.equal(await count(440, on), 0);
     }
   });
   await t.test('a receipt must name its date', async () => {
@@ -213,7 +250,7 @@ test('score distribution security rules', async (t) => {
     denied(await read('roundReceipts', alice));
     denied(await read('distributions'));
     denied(await read('distributions/other', alice));
-    allowed(await read('distributions/2026-10-21'));
+    allowed(await read(`distributions/${tomorrow}`));
     denied(await commit([{ update: { name: `${documents}/unrelated/doc`, fields: fields({ score: 123 }) } }]));
   });
 });
