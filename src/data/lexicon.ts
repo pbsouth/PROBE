@@ -2000,6 +2000,14 @@ const COMPANIES: LexiconEntry[] = [
   e('Alcatel'),
   e('NEC'),
   e('Panasonic'),
+  e('Tesla'),
+  e('Nvidia'),
+  e('Broadcom'),
+  e('Netflix'),
+  e('Intel'),
+  e('Oracle'),
+  e('Johnson & Johnson'),
+  e('Visa'),
 ];
 
 const COINS: LexiconEntry[] = [
@@ -2356,6 +2364,21 @@ const TEAMS: LexiconEntry[] = [
   e('Washington Wizards', 'Wizards', 'Bullets'),
   e('Portland Trail Blazers', 'Trail Blazers', 'Blazers'),
   e('Los Angeles Clippers', 'Clippers'),
+  e('Montreal Canadiens'),
+  e('Toronto Maple Leafs'),
+  e('Detroit Red Wings'),
+  e('Edmonton Oilers'),
+  e('Pittsburgh Penguins'),
+  e('New York Rangers'),
+  e('New York Islanders'),
+  e('Philadelphia Flyers'),
+  e('Colorado Avalanche'),
+  e('Tampa Bay Lightning'),
+  e('New Jersey Devils'),
+  e('Los Angeles Kings'),
+  e('Florida Panthers'),
+  e('Washington Capitals'),
+  e('St. Louis Blues'),
 ];
 
 const NUMBERS: LexiconEntry[] = [

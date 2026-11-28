@@ -361,4 +361,18 @@ export const ESTIMATES: readonly Estimate[] = [
     source: 'Nobel Foundation, NobelPrize.org, Facts on the Nobel Prizes in Chemistry (John B. Goodenough, 2019 Chemistry, age 97)',
     asOf: '2025',
   },
+  {
+    id: 288,
+    question: "According to the BLS, what is 1968's $1.60 US minimum wage worth in 2025 dollars, adjusted for inflation?",
+    qualifier: 'CPI-U annual averages, 1968 to 2025',
+    unit: 'dollars',
+    answer: 14.8,
+    decimals: 2,
+    theme: 'history',
+    difficulty: 'medium',
+    min: 4,
+    max: 200,
+    source: 'BLS, CPI-U all items, US city average, annual averages (1968: 34.8; 2025: 321.943, mean of 11 published months)',
+    asOf: '2025',
+  },
 ];
