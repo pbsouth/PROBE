@@ -1058,6 +1058,8 @@ const PARKS: LexiconEntry[] = [
   e('Kings Canyon'),
   e('Bryce Canyon'),
   e('Redwood'),
+  e('Cuyahoga Valley'),
+  e('Shenandoah'),
 ];
 
 const ASTRONAUTS: LexiconEntry[] = [
@@ -2399,6 +2401,22 @@ const NUMBERS: LexiconEntry[] = [
   e('4321'),
   e('2001'),
   e('1010'),
+  e('1918'),
+  e('1917'),
+  e('1920'),
+  e('1919'),
+  e('1947'),
+  e('1980'),
+  e('1979'),
+  e('1974'),
+  e('1981'),
+  e('1946'),
+  e('1916'),
+  e('1921'),
+  e('1975'),
+  e('1942'),
+  e('1951'),
+  e('1948'),
 ];
 
 const POSITIONS: LexiconEntry[] = [
