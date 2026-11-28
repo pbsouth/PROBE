@@ -1,5 +1,5 @@
 import { emptyCounts, isScore, type Counts } from '../game/distribution';
-import { isDateKey } from '../game/schedule';
+import { addDays, isDateKey } from '../game/schedule';
 import { loadRounds, saveRounds, type CompletedRound, type StoredRound } from '../storage';
 import { commit, DOCUMENTS, readDocument, RemoteError, signIn } from './firebase';
 
@@ -55,13 +55,31 @@ export async function submitRound(round: CompletedRound): Promise<void> {
   }
 }
 
+/**
+ * `writableDate` in firestore.rules accepts a round only for a date from 30 days before the
+ * server's UTC date to one day after it. The outbox stops a day short of the old edge, so a
+ * device clock up to a day slow never offers a round the rules have just closed to.
+ */
+const OLDEST_OFFERED_DAYS = 29;
+const NEWEST_OFFERED_DAYS = 1;
+
+/** False for a round the rules would refuse on every try, by the device's UTC date. */
+function offered(date: string): boolean {
+  const today = new Date().toISOString().slice(0, 10);
+  return date >= addDays(today, -OLDEST_OFFERED_DAYS) && date <= addDays(today, NEWEST_OFFERED_DAYS);
+}
+
 let draining: Promise<StoredRound[]> | null = null;
 
-/** StrictMode, reopening Stats and reconnecting all join the same idempotent outbox. */
+/**
+ * StrictMode, reopening Stats and reconnecting all join the same idempotent outbox.
+ * A round outside the dates the rules accept is passed over: it stays stored and unsent, is
+ * never offered while it is outside, and does not hold back the rounds after it.
+ */
 export function syncPendingRounds(): Promise<StoredRound[]> {
   if (!draining) draining = (async () => {
     for (;;) {
-      const pending = loadRounds().find((round) => !round.sent);
+      const pending = loadRounds().find((round) => !round.sent && offered(round.date));
       if (!pending) return loadRounds();
       await submitRound(pending);
       saveRounds(loadRounds().map((round) => round.id === pending.id ? { ...round, sent: true } : round));
