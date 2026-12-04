@@ -11,7 +11,7 @@ PROBE is live at probedaily.com and this repository is public. Treat every chang
 5. The owner merges. Never merge a pull request or turn on auto-merge yourself.
 6. When the owner says it is merged, check with `gh pr view`, then run `git pull --rebase --autostash` in the main folder so Publish runs the merged code. `npm run ship` commits puzzle data to the local `main` without pushing, so local and remote `main` can differ; the rebase puts those data commits on top of the merged code, and `--autostash` keeps uncommitted puzzle data. If the pull stops on a conflict, run `git rebase --abort`, stop, and tell the owner; do not go on to the cleanup. When the pull succeeds, remove the worktree and its branch.
 
-Never commit code straight to `main`, and never force-push `main`.
+The `pr-open`, `pr-check` and `pr-merged` skills do steps 2 to 6; the owner types them. Never commit code straight to `main`, and never force-push `main`.
 
 ## The one exception: puzzle data
 
