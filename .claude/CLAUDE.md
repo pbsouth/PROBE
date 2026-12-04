@@ -22,6 +22,10 @@ PROBE Studio's Publish button runs `npm run ship`, which commits `src/data/` and
 - No co-author lines and no "generated with" footers, on commits or pull requests.
 - The commit hook typechecks and rejects emoji in `src/`; fix the cause, never skip the hook.
 
+## Tests never name a catalog prompt
+
+Each Publish adds prompts, records played days in `archive/days.jsonl` and can delete prompts. A test that names a prompt from `src/data/`, such as `e271`, breaks on a later deploy and stops Publish. Use `src/test/fixtures.ts`, or a made-up prompt with an id no day holds (`freshId`).
+
 ## Things that must not change by accident
 
 Rules, scoring, timers, saved-data formats, the Firestore score format and `firestore.rules`. `sh scripts/check-protected.sh` lists any such file a branch touched. `GAME_ARCHITECTURE.md` section 7 says how to change them safely.
