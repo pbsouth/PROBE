@@ -6,9 +6,10 @@ PROBE is live at probedaily.com and this repository is public. Treat every chang
 
 1. Work on a branch in a worktree under `.claude/worktrees/`. The main folder stays on `main`, because PROBE Studio publishes from it.
 2. Before pushing, run what CI runs: `npm run typecheck`, `npm run check:emoji`, `npm run validate:surveys`, `node scripts/check-contrast.mjs`, `npm run coverage`, `npm run build`.
-3. Push the branch and open a pull request against `main`, filling in the template.
+3. Push the branch and open a pull request against `main`, filling in the template. Give the owner the link and say in plain words what to do: wait for the green check, then click Merge.
 4. Wait for CI (`.github/workflows/ci.yml`) and the CodeRabbit review. Fix what they find, push again, and repeat until both are clean. Say so plainly if you disagree with a review comment instead of changing code to quiet it.
 5. The owner merges. Never merge a pull request or turn on auto-merge yourself.
+6. When the owner says it is merged, check with `gh pr view`, then run `git pull --ff-only` in the main folder so Publish runs the merged code. The pull keeps uncommitted puzzle data. Then remove the worktree and its branch.
 
 Never commit code straight to `main`, and never force-push `main`.
 
