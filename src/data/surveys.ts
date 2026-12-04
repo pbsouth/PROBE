@@ -276,4 +276,22 @@ export const SURVEYS: readonly Survey[] = [
     source: 'NHL.com / NHL Records, Stanley Cup champions (as of 2025)',
     asOf: '2025',
   },
+  {
+    id: 201,
+    question: 'According to the NFL, QBs with the most Super Bowl wins as starters, as of 2026',
+    qualifier: 'Super Bowl wins as starting QB',
+    unit: 'wins',
+    category: 'football-player',
+    theme: 'sports',
+    difficulty: 'easy',
+    items: [
+      { name: 'Tom Brady', aliases: ['Brady', 'Thomas Brady', 'TB12'], value: '7' },
+      { name: 'Terry Bradshaw', aliases: ['Bradshaw'], value: '4' },
+      { name: 'Joe Montana', aliases: ['Montana', 'Joseph Montana'], value: '4' },
+      { name: 'Patrick Mahomes', aliases: ['Mahomes', 'Pat Mahomes', 'Patrick Mahomes II'], value: '3' },
+      { name: 'Troy Aikman', aliases: ['Aikman'], value: '3' },
+    ],
+    source: 'NFL (NFL.com game coverage and the official Chiefs.com player bio), Super Bowl wins by starting quarterback through Super Bowl LX (2026)',
+    asOf: '2026',
+  },
 ];

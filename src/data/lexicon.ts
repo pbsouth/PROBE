@@ -2339,6 +2339,21 @@ const FOOTBALL_PLAYERS: LexiconEntry[] = [
   e('Derrick Henry'),
   e('Drew Brees', 'Brees'),
   e('Brett Favre', 'Favre'),
+  e('Terry Bradshaw'),
+  e('Joe Montana'),
+  e('Patrick Mahomes'),
+  e('Troy Aikman'),
+  e('Eli Manning'),
+  e('John Elway'),
+  e('Ben Roethlisberger'),
+  e('Roger Staubach'),
+  e('Bart Starr'),
+  e('Bob Griese'),
+  e('Jim Plunkett'),
+  e('Aaron Rodgers'),
+  e('Jalen Hurts'),
+  e('Sam Darnold'),
+  e('Kurt Warner'),
 ];
 
 const TEAMS: LexiconEntry[] = [
