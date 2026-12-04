@@ -8,7 +8,8 @@ import * as match from '../../src/game/match';
 import * as round from '../../src/game/round';
 import * as calendar from '../../src/game/schedule';
 import * as scheduler from '../../src/game/scheduler';
-import { SURVEYS as OLD_SURVEYS } from '../../src/test/fixtures';
+import { ESTIMATES as OLD_ESTIMATES, SURVEYS as OLD_SURVEYS } from '../../src/test/fixtures';
+import { playedRefs } from '../../scripts/archive.mjs';
 import { createHandler } from './index.mjs';
 import { bestDay, chooseIdeas, createStudio, decisionPatch, freshId, playOrder, successRates } from './studio.mjs';
 
@@ -204,8 +205,9 @@ describe('Studio edits', () => {
   });
 
   it('asks an unplayed prompt to keep its According to opening when edited', async () => {
-    const e271 = estimates.ESTIMATES.find((e) => e.id === 271)!;
-    const { problems } = await studio.checkDraft('e271', { ...e271, question: 'How many rotisserie chickens did Costco sell worldwide in fiscal 2025?' });
+    // A made-up prompt with an id no day holds, so it stays unplayed whatever later deploys record.
+    const ref = `e${freshId('estimate', [...E, ...playedRefs()])}`;
+    const { problems } = await studio.checkDraft(ref, { ...OLD_ESTIMATES[0]!, question: 'How many rotisserie chickens did Costco sell worldwide in fiscal 2025?' });
     expect(problems.join(' ')).toMatch(/must open "According to/);
   });
 
