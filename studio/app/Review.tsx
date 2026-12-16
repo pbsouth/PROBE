@@ -5,6 +5,8 @@ import { daySlots, pickLimit } from './slots';
 import { needText } from './status';
 import { FAILURE_GROUPS, failureGroup, plainFailure, type FailureGroup } from './failures';
 import { activate, CheckBadge, DaySlots, KindBadge, useAsk, useToast } from './ui';
+import { spreadOrder } from './order';
+import { mulberry32 } from '../../src/game/random';
 
 /** The site a source link points at, without www. */
 const host = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; } };
@@ -18,13 +20,6 @@ import { listQuestion } from '../../scripts/according.mjs';
  */
 type Tab = 'ideas' | 'ready';
 type Undo = { id: string; status: IdeaStatus };
-
-/** A stable mix, so neighbouring ideas come from different writers rather than one lens in a row. */
-const mix = (id: string) => {
-  let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return h >>> 0;
-};
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -188,7 +183,11 @@ function Filters({ kind, setKind, theme, setTheme }: { kind: string; setKind: (k
   );
 }
 
-/** Every idea nobody has said yes or no to, one at a time. The kind the next day is short of comes first. */
+/**
+ * Every idea nobody has said yes or no to, one at a time, in a shuffled order
+ * that keeps ideas from the same lens, theme or source apart. The kind the
+ * next day is short of comes first.
+ */
 function Inbox({ ideas, save, overview, writer }: {
   ideas: Idea[];
   save: (id: string, status: IdeaStatus) => void;
@@ -199,9 +198,15 @@ function Inbox({ ideas, save, overview, writer }: {
   const [theme, setTheme] = useState('');
   const [undo, setUndo] = useState<Undo[]>([]);
   const [currentId, setCurrentId] = useState<string | null>(null);
+  // A new shuffle each time the page opens; the order holds still while it stays open.
+  const [seed] = useState(() => Math.floor(Math.random() * 2 ** 32));
   const prefer = kind ? null : shortKind(overview, ideas, writer);
-  const queue = useMemo(() => ideas.filter((i) => i.status === 'new' && (!kind || i.kind === kind) && (!theme || i.theme === theme))
-    .sort((a, b) => Number(b.kind === prefer) - Number(a.kind === prefer) || mix(a.id) - mix(b.id)), [ideas, kind, theme, prefer]);
+  const queue = useMemo(() => {
+    // The cards just decided, so the next one is unlike them too.
+    const shown = undo.slice(-2).flatMap((u) => ideas.filter((i) => i.id === u.id));
+    const left = ideas.filter((i) => i.status === 'new' && (!kind || i.kind === kind) && (!theme || i.theme === theme));
+    return spreadOrder(left, mulberry32(seed), { first: prefer ? (i) => i.kind === prefer : undefined, after: shown });
+  }, [ideas, kind, theme, prefer, seed, undo]);
   // The card on screen stays put while the queue reorders behind it.
   const current = queue.find((i) => i.id === currentId) ?? queue[0];
   useEffect(() => { if (current && current.id !== currentId) setCurrentId(current.id); }, [current, currentId]);
