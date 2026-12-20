@@ -32,6 +32,7 @@ The owner is not a programmer. Report in plain words. The owner's only jobs are 
 
 - `git push -u origin <branch>`.
 - `gh pr create --base main` with a title in the commit style and a body that fills in `.github/pull_request_template.md`. No "generated with" footer.
+- Ask CodeRabbit for a review: `gh pr comment <n> --body "@coderabbitai review"`. It does not review this repository by itself, because the repository has fewer than 10 stars.
 - Call `mcp__ccd_pr__get_status`. If it does not show this pull request, call `mcp__ccd_pr__bind_pr` with its URL. Then turn on Auto-fix with `mcp__ccd_pr__set_monitor`, so the app wakes this session when CI fails or CodeRabbit comments.
 - Tell the owner the link, and that CI and CodeRabbit take about 10 minutes.
 
@@ -39,4 +40,4 @@ The owner is not a programmer. Report in plain words. The owner's only jobs are 
 
 - When the app wakes you, or the owner types `/pr-check`, follow the `pr-check` skill: fix valid findings, run `npm run ci`, commit, push.
 - Never poll CI or wait in a loop. If the app tools are missing, tell the owner to type `/pr-check` in about 10 minutes.
-- When CI is green and no CodeRabbit thread is open, tell the owner: "Ready to merge: <link>. Click Merge, then type `/pr-merged`."
+- When CI is green, CodeRabbit has posted a review (not only a "skipped" notice), and no CodeRabbit thread is open, tell the owner: "Ready to merge: <link>. Click Merge, then type `/pr-merged`."
