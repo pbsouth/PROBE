@@ -437,4 +437,22 @@ export const SURVEYS: readonly Survey[] = [
     source: 'USGS, Elevations and Distances in the United States (mean elevation by state); reprinted in US Census Bureau Statistical Abstract 2012, Table 366',
     asOf: '2012',
   },
+  {
+    id: 210,
+    question: 'According to Kelley Blue Book, the best-selling EV models in the US in 2025',
+    qualifier: 'by US unit sales, 2025',
+    unit: 'vehicles sold',
+    category: 'car',
+    theme: 'everyday',
+    difficulty: 'medium',
+    items: [
+      { name: 'Tesla Model Y', aliases: ['Model Y', 'Tesla Y'], value: '357.5K', alike: ['Tesla Model 3'] },
+      { name: 'Tesla Model 3', aliases: ['Model 3', 'Tesla 3'], value: '189.9K', alike: ['Tesla Model Y'] },
+      { name: 'Chevrolet Equinox', aliases: ['Chevrolet Equinox EV', 'Equinox EV', 'Chevy Equinox EV', 'Chevy Equinox'], value: '57.9K' },
+      { name: 'Ford Mustang Mach-E', aliases: ['Mustang Mach-E', 'Mach-E', 'Mach E', 'Ford Mach-E'], value: '51.6K' },
+      { name: 'Hyundai Ioniq 5', aliases: ['Ioniq 5', 'Ioniq5'], value: '47.0K' },
+    ],
+    source: 'Kelley Blue Book, Cox Automotive EV sales estimates, full-year 2025 (Jan 2026)',
+    asOf: '2025',
+  },
 ];

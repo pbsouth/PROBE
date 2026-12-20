@@ -2285,6 +2285,20 @@ const CARS: LexiconEntry[] = [
   e('Jeep Wrangler', 'Wrangler'),
   e('Subaru Outback', 'Outback'),
   e('Ford Mustang', 'Mustang'),
+  e('Ford Mustang Mach-E'),
+  e('Hyundai Ioniq 5'),
+  e('Honda Prologue'),
+  e('Ford F-150 Lightning'),
+  e('Rivian R1S'),
+  e('Chevrolet Blazer EV'),
+  e('Volkswagen ID.4'),
+  e('Nissan Leaf'),
+  e('Chevrolet Bolt'),
+  e('Kia EV6'),
+  e('Cadillac Lyriq'),
+  e('Rivian R1T'),
+  e('Tesla Cybertruck'),
+  e('Hyundai Ioniq 6'),
 ];
 
 const FIRST_NAMES: LexiconEntry[] = [

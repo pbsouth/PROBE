@@ -613,4 +613,18 @@ export const ESTIMATES: readonly Estimate[] = [
     source: 'Chick-fil-A Franchise Disclosure Document filed 2025, Item 19 (2024 results: $9,317,007), as reported by QSR Magazine and Franchise Times',
     asOf: '2024',
   },
+  {
+    id: 306,
+    question: 'According to NOAA, how many inches of snow fell at Mt. Baker Ski Area, WA, in the 1998-99 season?',
+    qualifier: 'Total snowfall, July 1, 1998 to June 30, 1999',
+    unit: 'inches',
+    answer: 1_140,
+    decimals: 0,
+    theme: 'nature',
+    difficulty: 'hard',
+    min: 50,
+    max: 5_000,
+    source: 'NOAA Climate Prediction Center, Expert Assessments 1999 (Mt. Baker Ski Area seasonal snowfall, 1998-99 US record)',
+    asOf: '1999',
+  },
 ];
