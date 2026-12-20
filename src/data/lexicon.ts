@@ -1659,6 +1659,23 @@ const CHARACTERS: LexiconEntry[] = [
   e('Jay Gatsby'),
   e('Willy Wonka'),
   e('Lex Luthor'),
+  e('Spider-Man'),
+  e('Princess'),
+  e('Witch'),
+  e('Ghost'),
+  e('Superhero'),
+  e('Superman'),
+  e('Wednesday Addams'),
+  e('KPop Demon Hunters'),
+  e('Pumpkin'),
+  e('Vampire'),
+  e('Pirate'),
+  e('Dinosaur'),
+  e('Ninja'),
+  e('Zombie'),
+  e('Minecraft Steve'),
+  e('Mario'),
+  e('Stitch'),
 ];
 
 const GAME_SPACES: LexiconEntry[] = [
@@ -2327,6 +2344,7 @@ const FIRST_NAMES: LexiconEntry[] = [
   e('Nora'),
   e('Hazel'),
   e('Emilia'),
+  e('Luca'),
 ];
 
 const BASKETBALL_PLAYERS: LexiconEntry[] = [
