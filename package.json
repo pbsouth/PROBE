@@ -24,7 +24,8 @@
     "archive": "node scripts/archive.mjs",
     "studio": "npm --prefix studio start",
     "studio:install": "npm --prefix studio run install-app",
-    "coverage": "vitest run --coverage"
+    "coverage": "vitest run --coverage",
+    "ci": "npm run typecheck && npm run check:emoji && npm run validate:surveys && node scripts/check-contrast.mjs && npm run coverage && npm run build"
   },
   "dependencies": {
     "react": "^18.3.1",
