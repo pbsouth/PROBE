@@ -285,7 +285,7 @@ firebase emulators:exec --only firestore --project demo-probe-score-rules 'npm r
 - Keep rules in pure modules and presentation in selectors/components. Retain public exported APIs and storage keys unless deliberately designing a migration.
 - Review real browsers for focus, keyboard, reduced motion, resizing, loading/retry states, and a complete round. jsdom does not render actual Canvas/WAAPI pixels or mobile keyboards. Deterministic scene/raster fingerprints help detect changes to generated art but are not screenshot tests.
 - When art changes the scene's fingerprints, `npm test` goes red on `scene.test.ts` hashes only. Review the world in the app at `--px` 2 and 1.6667, then run `npx vitest run src/motion/scene.test.ts -u` and commit the hashes with the art. Never update them as a reflex. New scene colours go in `readColors` as `#rrggbb` or `rgb()`, the two forms the fingerprint test reads.
-- After changing the sprites, the logotype or the palette, run `node --experimental-transform-types --no-warnings scripts/render-brand.mjs` to redraw `og-image.png` and `apple-touch-icon.png`. `favicon.svg` is hand-drawn to match.
+- After changing the sprites, the logotype or the palette, run `node scripts/render-brand.mjs` to redraw `og-image.png` and `apple-touch-icon.png`. `favicon.svg` is hand-drawn to match.
 
 Firebase deployment remains an explicit operational action using the project's hosting/rules configuration. Test rules locally and review the build before deploying. This audit did not deploy anything.
 

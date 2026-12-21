@@ -7,7 +7,7 @@
  * The sprites and the logotype are loaded through Vite, as scripts/game.mjs loads the game.
  * Usage: node scripts/render-brand.mjs [out-dir]
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
@@ -167,5 +167,6 @@ function touchIcon() {
   return png(art, 3);
 }
 
+mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'og-image.png'), preview());
 writeFileSync(join(out, 'apple-touch-icon.png'), touchIcon());
