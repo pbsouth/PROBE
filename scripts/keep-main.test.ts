@@ -114,6 +114,16 @@ describe('keeping the main folder on main', () => {
     expect(check('echo $(cd .claude/worktrees/y && pwd); git switch -c claude/x')).toMatch(/stays on main/);
   });
 
+  it('does not read the ) of a case pattern as the end of a subshell', () => {
+    expect(check('( cd .claude/worktrees/y; case $x in a) git checkout -b claude/x;; esac )')).toBeNull();
+    expect(check('( cd .claude/worktrees/y; case $x in (a|b) true;; *) git switch -c claude/x;; esac )')).toBeNull();
+    expect(check('( cd .claude/worktrees/y; case $x in a) (cd /repo && git status);; esac; git checkout -b claude/x )')).toBeNull();
+    // The subshell still ends after esac, and a subshell inside an arm still ends at its own ).
+    expect(check('( cd .claude/worktrees/y; case $x in a) true;; esac ); git checkout -b claude/x')).toMatch(/stays on main/);
+    expect(check('case $x in a) (cd .claude/worktrees/y && npm ci); git checkout -b claude/x;; esac')).toMatch(/stays on main/);
+    expect(check('case $x in a) git checkout -b claude/x;; esac')).toMatch(/stays on main/);
+  });
+
   it('follows cd - back to the folder before', () => {
     expect(check('cd .claude/worktrees/y; cd -; git checkout -b claude/x')).toMatch(/stays on main/);
     expect(check('cd /repo; cd -; git checkout -b claude/x', '/repo/.claude/worktrees/y')).toBeNull();

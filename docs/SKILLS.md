@@ -122,7 +122,7 @@ The five puzzle data files are `schedule.json`, `retired.json`, `surveys.ts`, `e
 
 | Guard | Where | What it does | Its limit |
 | --- | --- | --- | --- |
-| keep-main hook | `.claude/hooks/keep-main.mjs` | Stops a Claude session from running `git checkout`, `git switch` or `gh pr checkout` in a way that takes the main folder off `main`. After each git or gh command, it also tells the session if the main folder is no longer on `main` | Not a full shell parser. It lets through what it cannot read. It never stops a command in a worktree |
+| keep-main hook | `.claude/hooks/keep-main.mjs` | Stops a Claude session from running `git checkout`, `git switch` or `gh pr checkout` in a way that takes the main folder off `main`. After each git or gh command, it also tells the session if the main folder is no longer on `main` | Not a full shell parser. It lets through what it cannot read. It does not stop the usual commands in a worktree |
 | post-checkout hook | `.githooks/post-checkout` | Prints a warning when the main folder lands on another branch | Warns only |
 | Commit hook | `.githooks/commit-msg` | Runs the typecheck and the emoji check before each commit | Does not run the tests |
 | check-protected | `sh scripts/check-protected.sh origin/main...HEAD` | Lists rule, scoring, timer, storage, online and puzzle-data files that a branch touched, and exits 1. Exits 0 with no output when clean. Exits 2 when Git cannot read the base | A listed file is not an error; the pull request must explain it |

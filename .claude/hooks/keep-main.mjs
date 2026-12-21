@@ -11,7 +11,7 @@
  *
  * It reads the hook input on stdin and, to stop a command, prints a deny
  * decision. Anything it cannot read, it lets through: it is not a full shell
- * parser. It follows `cd`, subshells, a few wrappers (`timeout`, `xargs`,
+ * parser. It follows `cd`, subshells, `case`, a few wrappers (`timeout`, `xargs`,
  * `sh -c`, `eval`) and three variables, and it does not know every git
  * command that moves HEAD.
  *
@@ -199,6 +199,8 @@ export function blockedSwitch(command, cwd, isMain, isRef, env = process.env) {
   let previous;
   // A `cd` inside `( ... )` ends with the subshell.
   const scopes = [];
+  // The number of open subshells at each open `case`. A `)` at that depth ends a pattern, not a subshell.
+  const cases = [];
   const expand = (text) =>
     text
       .replace(/^~(?=\/|$)/, home)
@@ -209,10 +211,13 @@ export function blockedSwitch(command, cwd, isMain, isRef, env = process.env) {
       continue;
     }
     if (words === ')') {
+      if (cases.length && scopes.length === cases.at(-1)) continue;
       if (scopes.length) [dir, previous] = scopes.pop();
       continue;
     }
     const i = commandStart(words);
+    if (words[i] === 'case') cases.push(scopes.length);
+    else if (words[i] === 'esac') cases.pop();
     const tool = base(words[i] ?? '');
     const rest = words.slice(i + 1);
     if (tool === 'cd') {
