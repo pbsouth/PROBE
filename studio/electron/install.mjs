@@ -3,11 +3,11 @@
  * Builds "PROBE Studio.app" and puts it in /Applications (or ~/Applications when
  * /Applications is not writable). The app holds only a small loader that runs
  * studio/electron/main.mjs from this repo, so it always runs the repo's current
- * code and data: rebuild only after moving the repo or updating Electron.
+ * code and data: rebuild only after moving the repo or updating Electron. An
+ * app whose repo has moved says so when it is opened.
  *
  *   npm run studio:install
  */
-import { packager } from '@electron/packager';
 import { spawnSync } from 'node:child_process';
 import { accessSync, constants, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -63,6 +63,46 @@ export function linkedWorktree(cwd = STUDIO) {
   return Boolean(own && shared && own !== shared);
 }
 
+/**
+ * The app's entry file. It runs the Studio from the repo, and when that fails
+ * it says why: most often the PROBE folder was moved after the install.
+ */
+export function loaderSource(mainUrl, repo) {
+  return `// Runs the Studio from the PROBE repo, so the app always uses its current code.
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const MAIN = ${JSON.stringify(mainUrl)};
+const REPO = ${JSON.stringify(repo)};
+
+try {
+  await import(MAIN);
+} catch (error) {
+  const electron = await import('electron');
+  const { app, dialog } = electron.default ?? electron;
+  const text = existsSync(fileURLToPath(MAIN))
+    ? 'PROBE Studio could not load its code from ' + REPO + '.\\n\\n' + (error?.message ?? error)
+    : 'The PROBE folder is no longer at ' + REPO + '.\\n\\nIf it moved, open a terminal in its new place and run "npm run studio:install".';
+  dialog.showErrorBox('PROBE Studio could not start', text);
+  app.exit(1);
+}
+`;
+}
+
+/** Puts the built app at `target`. It is copied beside the old app first, so a copy that fails leaves the old app in place. */
+export function replaceApp(app, target) {
+  const staged = `${target}.new`;
+  rmSync(staged, { recursive: true, force: true });
+  try {
+    cpSync(app, staged, { recursive: true, verbatimSymlinks: true });
+  } catch (error) {
+    rmSync(staged, { recursive: true, force: true });
+    throw error;
+  }
+  rmSync(target, { recursive: true, force: true });
+  renameSync(staged, target);
+}
+
 async function main() {
   if (process.platform !== 'darwin') throw new Error(`${NAME}.app can only be built on macOS.`);
   // The app runs the code and data of the checkout that installed it, so that must be the folder that stays.
@@ -73,9 +113,11 @@ async function main() {
     mkdirSync(stage);
     const mainUrl = pathToFileURL(join(STUDIO, 'electron/main.mjs')).href;
     writeFileSync(join(stage, 'package.json'), JSON.stringify({ name: 'probe-studio', productName: NAME, version: '1.0.0', type: 'module', main: 'loader.mjs' }, null, 2));
-    writeFileSync(join(stage, 'loader.mjs'), `// Runs the Studio from the PROBE repo, so the app always uses its current code.\nawait import(${JSON.stringify(mainUrl)});\n`);
+    writeFileSync(join(stage, 'loader.mjs'), loaderSource(mainUrl, REPO.replace(/\/$/, '')));
     const electronVersion = JSON.parse(readFileSync(join(STUDIO, 'node_modules/electron/package.json'), 'utf8')).version;
     console.log(`Building ${NAME} with Electron ${electronVersion}`);
+    // Loaded here, so the helpers above can be used and tested without the packager.
+    const { packager } = await import('@electron/packager');
     const [built] = await packager({
       dir: stage,
       name: NAME,
@@ -93,12 +135,7 @@ async function main() {
     // Renaming the bundle invalidates Electron's signature; an ad-hoc one lets macOS run it.
     run('codesign', ['--force', '--deep', '--sign', '-', app]);
     const target = join(destination(), `${NAME}.app`);
-    // Copied beside the old app first, so a copy that fails leaves the old app in place.
-    const staged = `${target}.new`;
-    rmSync(staged, { recursive: true, force: true });
-    cpSync(app, staged, { recursive: true, verbatimSymlinks: true });
-    rmSync(target, { recursive: true, force: true });
-    renameSync(staged, target);
+    replaceApp(app, target);
     console.log(`Installed ${target}, which runs the Studio from ${REPO}`);
   } finally {
     rmSync(work, { recursive: true, force: true });
