@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Counts } from '../game/distribution';
 import { canSubmitScores, fetchCounts, syncPendingRounds } from '../online/scores';
-import { loadRounds, saveRounds, type CompletedRound } from '../storage';
+import { loadRounds, saveRounds, STORAGE_KEYS, type CompletedRound } from '../storage';
 
 export type ScoresState =
   | { status: 'loading' }
@@ -17,7 +17,11 @@ export function useRoundScores(date: string, completed: CompletedRound | null, a
 
   useEffect(() => {
     window.addEventListener('online', retry);
-    const onStorage = () => retry();
+    // Another tab saves the round in play on each keystroke; only its recorded scores matter here.
+    // A cleared store reports no key.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === STORAGE_KEYS.rounds) retry();
+    };
     window.addEventListener('storage', onStorage);
     return () => {
       window.removeEventListener('online', retry);
@@ -38,8 +42,14 @@ export function useRoundScores(date: string, completed: CompletedRound | null, a
     void (async () => {
       try {
         if (canSubmitScores()) {
-          const synced = await syncPendingRounds();
-          if (live) setRounds(synced);
+          // A failed upload leaves the round in the outbox. The distribution needs no sign-in, so it is still read.
+          try {
+            const synced = await syncPendingRounds();
+            if (live) setRounds(synced);
+          } catch {
+            // Rounds sent before the failure are already saved; the rest go on a later attempt.
+            if (live) setRounds(loadRounds());
+          }
         }
         if (!active || !live) return;
         const counts = await fetchCounts(date);

@@ -3,7 +3,7 @@ import { act, createElement, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Counts } from '../game/distribution';
-import { loadRounds, saveRounds, type CompletedRound, type StoredRound } from '../storage';
+import { loadRounds, saveRounds, STORAGE_KEYS, type CompletedRound, type StoredRound } from '../storage';
 import { useRoundScores } from './useRoundScores';
 
 const online = vi.hoisted(() => ({
@@ -166,20 +166,30 @@ describe('real score loading and outbox recovery', () => {
     expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 1200: 3 } }, mine: null });
   });
 
-  it('keeps an offline round pending and retries without creating another submission record', async () => {
+  it('shows the distribution when the upload fails, keeps the round pending and sends it on retry', async () => {
+    online.canSubmitScores.mockReturnValue(true);
+    online.syncPendingRounds.mockRejectedValueOnce(new Error('Sign-in blocked'));
+    online.fetchCounts.mockResolvedValue({ 2100: 1 });
+    const completed = { id: 'unsent', date: DAY, score: 2100 };
+
+    await render(completed, true);
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 2100: 1 } }, mine: null });
+    expect(loadRounds()).toEqual([{ ...completed, sent: false }]);
+
+    await retry();
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 2100: 1 } }, mine: 2100 });
+    expect(loadRounds()).toEqual([{ ...completed, sent: true }]);
+  });
+
+  it('shows the error state when the upload and the distribution read both fail', async () => {
     online.canSubmitScores.mockReturnValue(true);
     online.syncPendingRounds.mockRejectedValueOnce(new Error('Offline'));
-    online.fetchCounts.mockResolvedValue({ 2100: 1 });
+    online.fetchCounts.mockRejectedValueOnce(new Error('Offline'));
     const completed = { id: 'offline', date: DAY, score: 2100 };
 
     await render(completed, true);
     expect(snapshot()).toEqual({ scores: { status: 'error' }, mine: null });
     expect(loadRounds()).toEqual([{ ...completed, sent: false }]);
-    expect(online.fetchCounts).not.toHaveBeenCalled();
-
-    await retry();
-    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 2100: 1 } }, mine: 2100 });
-    expect(loadRounds()).toEqual([{ ...completed, sent: true }]);
   });
 
   it('handles a failed distribution read and retries on browser reconnection', async () => {
@@ -202,10 +212,25 @@ describe('real score loading and outbox recovery', () => {
     saveRounds([{ ...completed, sent: true }, { id: 'other-tab', date: DAY, score: 3200, sent: true }]);
     online.fetchCounts.mockResolvedValue({ 1000: 1, 3200: 1 });
 
-    await act(async () => window.dispatchEvent(new Event('storage')));
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEYS.rounds })));
     expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 1000: 1, 3200: 1 } }, mine: 3200 });
     expect(loadRounds()).toHaveLength(2);
     expect(online.syncPendingRounds).not.toHaveBeenCalled();
+  });
+
+  it("ignores another tab's writes to other saved data", async () => {
+    await render(null, true);
+    expect(online.fetchCounts).toHaveBeenCalledTimes(1);
+
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'probe.other-data' })));
+    expect(online.fetchCounts).toHaveBeenCalledTimes(1);
+
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEYS.rounds })));
+    expect(online.fetchCounts).toHaveBeenCalledTimes(2);
+
+    // A cleared store reports no key.
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: null })));
+    expect(online.fetchCounts).toHaveBeenCalledTimes(3);
   });
 });
 
