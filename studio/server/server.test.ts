@@ -169,14 +169,18 @@ describe('saves over the API', () => {
   };
   const until = async (ready: () => boolean) => { while (!ready()) await new Promise((r) => setTimeout(r, 5)); };
   const pause = () => new Promise((r) => setTimeout(r, 40));
+  // Counts the tasks handed to the lock, so a test can wait until a request stands in line.
+  let queued = 0;
+  const inner = createLock();
+  const lock = <T>(task: () => T | Promise<T>) => { queued += 1; return inner(task); };
 
   beforeAll(async () => {
-    server = createServer(createHandler({ studio: fake, jobs, token: 'secret', port: () => port, lock: createLock() }));
+    server = createServer(createHandler({ studio: fake, jobs, token: 'secret', port: () => port, lock }));
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     port = (server.address() as { port: number }).port;
   });
   afterAll(() => new Promise<void>((r) => server.close(() => r())));
-  beforeEach(() => { log = []; release = {}; deploy = null; overviewOptions = []; });
+  beforeEach(() => { log = []; release = {}; deploy = null; overviewOptions = []; queued = 0; });
 
   const send = (method: string, path: string, body?: unknown) => fetch(`http://127.0.0.1:${port}${path}`, {
     method, headers: { 'x-studio-token': 'secret', 'content-type': 'application/json' }, ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -200,12 +204,16 @@ describe('saves over the API', () => {
     const days = send('PUT', '/api/days', { changes: {} });
     await until(() => log.includes('days starts'));
     const started = send('POST', '/api/deploy', {});
-    await pause();
+    // The deploy must stand in line before the late save is sent, or the save would run first.
+    await until(() => queued === 2);
     // No deploy runs yet, so this save gets past the first check and waits in line.
     const late = send('PUT', '/api/prompts/e900001', { prompt: {} });
-    await pause();
+    await until(() => queued === 3);
     expect(log).toEqual(['days starts']);
     release.days!();
+    // Whatever stood next in line has started. A late save that ran after all is let go, so a wrong order fails here and does not wait for the timeout.
+    await until(() => log.length >= 3);
+    release.prompt?.();
     expect((await days).status).toBe(200);
     expect((await started).status).toBe(200);
     expect((await late).status).toBe(409);
