@@ -6,7 +6,7 @@ import { Editor } from './Editor';
 import { Review } from './Review';
 import { StatusStrip } from './StatusStrip';
 import { publishableNotice, watchWriteUps } from './notices';
-import { notify, useToast } from './ui';
+import { notify, useJob, useToast } from './ui';
 import { Week } from './Week';
 
 type Section = 'review' | 'week' | 'archive' | 'deploy';
@@ -53,6 +53,8 @@ export function App() {
   }, [toast]);
 
   useEffect(() => { reload(true); }, [reload]);
+  // The deploy is followed here, not on the Publish page, so it is followed from every page and its result is kept.
+  const deploy = useJob(() => reload(true), 'deploy');
   useEffect(() => { sessionStorage.setItem('studio-section', section); }, [section]);
   useEffect(() => {
     const onFocus = () => reload();
@@ -63,7 +65,16 @@ export function App() {
       if (n >= 1 && n <= SECTIONS.length) { e.preventDefault(); setSection(SECTIONS[n - 1]![0]); }
     };
     window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('keydown', onKey); };
+    // A window left open and in front gets no focus event, so "today" would stay on the old day past midnight.
+    const onVisible = () => { if (document.visibilityState === 'visible') reload(); };
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(() => reload(), 5 * 60_000);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+    };
   }, [reload]);
 
   // Tell the editor when a batch of write-ups finishes or a day fills: a Mac notification while they are away, a toast while they look.
@@ -150,7 +161,7 @@ export function App() {
           : section === 'review' ? <Review overview={overview} writer={writer} refreshWriter={refreshWriter} onCounts={onCounts} openPrompt={setEditing} version={version} />
             : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} version={version} onFindIdeas={findIdeas} />
                 : section === 'archive' ? <Archive overview={overview} openPrompt={setEditing} />
-                  : <Deploy overview={overview} reload={reload} publishAsk={publishAsk} />}
+                  : <Deploy overview={overview} reload={reload} deploy={deploy} publishAsk={publishAsk} />}
       </main>
       {editing && <Editor key={editing} promptRef={editing} onClose={closeEditor} onChanged={changed} onOpen={setEditing} />}
     </div>

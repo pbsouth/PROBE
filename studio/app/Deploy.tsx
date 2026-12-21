@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, fullDate, shortDate, type Day, type Job, type Overview } from './api';
-import { publishSummary, rangeText } from './status';
+import { deployResult, publishSummary, rangeText, uncheckedForDeploy } from './status';
 import { daySlots } from './slots';
-import { DaySlots, StatusBadge, useAsk, useJob } from './ui';
+import { DaySlots, StatusBadge, useAsk } from './ui';
 
 /** Counts of `publishAsk` already answered, so coming back to this page does not ask again. */
 let answered = 0;
@@ -32,19 +32,20 @@ function dayText(d: Day) {
   return d.status === 'live' ? 'On the site.' : 'Filled here, not on the site yet.';
 }
 
-export function Deploy({ overview, reload, publishAsk = 0 }: {
+export function Deploy({ overview, reload, deploy, publishAsk = 0 }: {
   overview: Overview;
   reload: (refreshLive?: boolean) => void;
+  /** The deploy job, followed by the app itself so it is still here after a visit to another page. */
+  deploy: { job: Job | null; setJob: (job: Job) => void; running: boolean };
   /** Bumped by the sidebar's Publish button: ask to go live straight away. */
   publishAsk?: number;
 }) {
   const ask = useAsk();
-  const { job, setJob, running } = useJob(() => reload(true), 'deploy');
+  const { job, setJob, running } = deploy;
   const [error, setError] = useState<string | null>(null);
   const logRef = useRef<HTMLPreElement>(null);
-  const ahead = overview.days.filter((d) => !d.today);
   const fresh = overview.days.filter((d) => d.status === 'changed').length;
-  const unchecked = ahead.flatMap((d) => d.prompts.filter((p) => p.check && p.check !== 'pass').map((p) => ({ ...p, date: d.date })));
+  const unchecked = uncheckedForDeploy(overview);
 
   // The site still runs the first build, which draws a random old puzzle on unwritten days.
   const firstNewBuild = overview.live.ok && !overview.live.closes;
@@ -74,7 +75,7 @@ export function Deploy({ overview, reload, publishAsk = 0 }: {
   }, [publishAsk, running]);
 
   const preview = job?.lines.join('\n').match(/https:\/\/[\w-]+--[\w-]+\.web\.app/)?.[0];
-  const result = job?.done ? (job.ok ? job.lines.filter((l) => /^(Live at|Deployed|Dry run)/.test(l) || /^== Dry run/.test(l)).at(-1)?.replace(/^== /, '') ?? 'Finished.' : job.lines.filter((l) => /Stopped:|failed/.test(l)).at(-1) ?? 'Stopped.') : null;
+  const result = job ? deployResult(job) : null;
 
   return (
     <div className="page">

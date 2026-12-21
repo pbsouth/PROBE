@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Day, DayStatus, Overview, Summary } from './api';
-import { dateRanges, needText, publishSummary, rangeText, siteStatus } from './status';
+import { dateRanges, deployResult, needText, publishSummary, rangeText, siteStatus, uncheckedForDeploy } from './status';
 
 const DATES = ['2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'];
 const prompt = (kind: 'rank' | 'estimate') => ({ ref: `${kind[0]}1`, kind, check: 'pass' }) as Summary;
@@ -124,5 +124,63 @@ describe('publishSummary', () => {
 
   it('says when nothing has changed', () => {
     expect(publishSummary(overview({ today: { status: 'today', source: 'written' } }))[0]).toBe('No day has changed since the last publish.');
+  });
+});
+
+describe('uncheckedForDeploy', () => {
+  const made = (ref: string, check: Summary['check']) => ({ ref, kind: ref.startsWith('r') ? 'rank' : 'estimate', check, question: ref }) as Summary;
+  const withDay = (o: Overview, i: number, prompts: Summary[], extra: Partial<Day> = {}) => {
+    o.days[i] = { ...o.days[i]!, prompts, refs: prompts.map((p) => p.ref), ...extra };
+    return o;
+  };
+
+  it('counts unverified prompts on full days ahead, published or not', () => {
+    const o = overview({ today: { status: 'today', source: 'written' }, ahead: ['live', 'changed', 'empty', 'empty', 'empty', 'empty', 'empty'] });
+    withDay(o, 1, [made('e900001', 'stale'), made('e900002', 'pass')]);
+    withDay(o, 2, [made('e900003', 'fail'), made('e900004', 'none')]);
+    expect(uncheckedForDeploy(o).map((p) => `${p.date} ${p.ref}`)).toEqual(['2026-11-27 e900001', '2026-11-28 e900003', '2026-11-28 e900004']);
+  });
+
+  it('leaves out draft days, which a deploy does not ship', () => {
+    const o = overview({ today: { status: 'today', source: 'written' }, ahead: ['draft', 'empty', 'empty', 'empty', 'empty', 'empty', 'empty'] });
+    withDay(o, 1, [made('e900001', 'none')]);
+    expect(uncheckedForDeploy(o)).toEqual([]);
+  });
+
+  it('counts only the prompts a changed today adds to what players have', () => {
+    const o = overview({ today: { status: 'changed', source: 'written' } });
+    withDay(o, 0, [made('e900001', 'none'), made('e900002', 'stale')], { live: ['e900001', 'e900009'] });
+    expect(uncheckedForDeploy(o).map((p) => p.ref)).toEqual(['e900002']);
+  });
+
+  it('counts every prompt of a today that is closed on the site, and none of a today left as it is', () => {
+    const opening = withDay(overview({ today: { status: 'changed', source: 'closed' } }), 0, [made('e900001', 'none')]);
+    expect(uncheckedForDeploy(opening).map((p) => p.ref)).toEqual(['e900001']);
+    const kept = withDay(overview({ today: { status: 'today', source: 'written' } }), 0, [made('e900001', 'stale')]);
+    expect(uncheckedForDeploy(kept)).toEqual([]);
+  });
+});
+
+describe('deployResult', () => {
+  const job = (ok: boolean | null, lines: string[], done = true) => ({ done, ok, lines });
+
+  it('says nothing while the job runs', () => {
+    expect(deployResult(job(null, ['== Building'], false))).toBeNull();
+  });
+
+  it('shows the Stopped line, not a row of the list under it', () => {
+    const lines = ['== Checking the fact checks', 'Stopped: 2 prompts in the days ahead have not passed a fact check:', '  e900001: failed its check', '  e900002: failed its check', 'Check them in the Studio (Week, Check week), fix any that fail, then deploy again.'];
+    expect(deployResult(job(false, lines))).toBe('Stopped: 2 prompts in the days ahead have not passed a fact check:');
+  });
+
+  it('falls back to the last line that says something failed', () => {
+    expect(deployResult(job(false, ['== Running the tests', 'The tests failed. Nothing was deployed.']))).toBe('The tests failed. Nothing was deployed.');
+    expect(deployResult(job(false, ['== Building']))).toBe('Stopped.');
+  });
+
+  it('shows where a finished deploy went', () => {
+    expect(deployResult(job(true, ['== Building', 'Live at https://probedaily.com']))).toBe('Live at https://probedaily.com');
+    expect(deployResult(job(true, ['== Dry run: nothing was deployed']))).toBe('Dry run: nothing was deployed');
+    expect(deployResult(job(true, []))).toBe('Finished.');
   });
 });
