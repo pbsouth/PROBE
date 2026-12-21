@@ -16,7 +16,7 @@
  * rewrite history. (Days before 25 November 2026 marked "random draw" ran on
  * the first build, which drew a round from puzzles that have since been deleted.)
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,8 +35,14 @@ export function readJsonl(file) {
 export function writeJsonl(file, rows) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : ''));
-  renameSync(tmp, file);
+  try {
+    writeFileSync(tmp, rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : ''));
+    renameSync(tmp, file);
+  } catch (error) {
+    // A failed write leaves no temporary file behind. One left by a killed process is kept out of git by .gitignore.
+    rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 /** schedule.json text: one day per line, so a diff shows exactly which days changed. */

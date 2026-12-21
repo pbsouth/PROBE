@@ -1,8 +1,11 @@
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as round from '../src/game/round';
 import * as calendar from '../src/game/schedule';
 import { ESTIMATES, SURVEYS } from '../src/test/fixtures';
-import { formatSchedule, parseBundleSchedule, playedRefs, syncArchive } from './archive.mjs';
+import { formatSchedule, parseBundleSchedule, playedRefs, readJsonl, syncArchive, writeJsonl } from './archive.mjs';
 
 /** A game holding only the test prompts, so nothing here depends on the catalog. */
 const resolvePrompt = (ref: string) => {
@@ -23,6 +26,27 @@ describe('the live schedule', () => {
 
   it('is written as an empty object when no day is written', () => {
     expect(formatSchedule({})).toBe('{}\n');
+  });
+});
+
+describe('a jsonl file', () => {
+  it('is written whole, with no temporary file left beside it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jsonl-'));
+    writeJsonl(join(dir, 'rows.jsonl'), [{ a: 1 }, { b: 2 }]);
+    expect(readJsonl(join(dir, 'rows.jsonl'))).toEqual([{ a: 1 }, { b: 2 }]);
+    expect(readdirSync(dir)).toEqual(['rows.jsonl']);
+  });
+
+  it('leaves no temporary file behind when the write fails', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jsonl-'));
+    // A folder stands where the file should go, so the rename fails.
+    mkdirSync(join(dir, 'rows.jsonl'));
+    expect(() => writeJsonl(join(dir, 'rows.jsonl'), [{ a: 1 }])).toThrow();
+    expect(readdirSync(dir)).toEqual(['rows.jsonl']);
+  });
+
+  it('keeps a temporary file a killed write left in the archive out of git', () => {
+    expect(readFileSync('.gitignore', 'utf8').split('\n')).toContain('archive/*.tmp');
   });
 });
 
