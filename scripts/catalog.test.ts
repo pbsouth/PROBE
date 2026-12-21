@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ESTIMATES } from '../src/data/estimates';
 import { SURVEYS } from '../src/data/surveys';
-import { ESTIMATES as OLD } from '../src/test/fixtures';
+import { ESTIMATES as OLD, SURVEYS as OLD_SURVEYS } from '../src/test/fixtures';
 import { FILES, findEntry, number, quote, serialize, withLexiconNames, withPrompt } from './catalog.mjs';
 
 // The catalogs are plain object literals, so a serialized entry reads back as JavaScript.
@@ -17,13 +17,19 @@ describe('catalog writer', () => {
     for (const e of ESTIMATES) expect(evaluate(serialize('estimate', e))).toEqual(e);
   });
 
+  it('writes made-up prompts back to the same objects, whatever the catalog holds', () => {
+    for (const s of OLD_SURVEYS) expect(evaluate(serialize('rank', s))).toEqual(s);
+    for (const e of OLD) expect(evaluate(serialize('estimate', e))).toEqual(e);
+  });
+
   it('matches the file byte for byte for almost every entry', () => {
     const text = readFileSync(FILES.rank, 'utf8');
     const same = SURVEYS.filter((s) => {
       const at = findEntry(text, s.id)!;
       return text.slice(at.start, at.end) === serialize('rank', s);
     });
-    expect(same.length).toBeGreaterThan(SURVEYS.length * 0.95);
+    // Counted as misses, so a catalog with no rank prompt passes.
+    expect(SURVEYS.length - same.length).toBeLessThan(SURVEYS.length * 0.05 || 1);
   });
 
   it('replaces one entry and leaves every other line alone', () => {
