@@ -47,7 +47,7 @@ describe('a jsonl file', () => {
   });
 
   it('keeps a temporary file a killed write left in the archive out of git', () => {
-    expect(readFileSync('.gitignore', 'utf8').split('\n')).toContain('archive/*.tmp');
+    expect(readFileSync(new URL('../.gitignore', import.meta.url), 'utf8').split('\n')).toContain('archive/*.tmp');
   });
 
   it('takes one more line at its end, and is made when it is missing', () => {
