@@ -4,13 +4,13 @@ This document describes the implementation in this repository. PROBE is a daily,
 
 ## 1. Game overview
 
-Each local calendar date has one seven-prompt round: **three rank prompts and four estimate prompts**, worth up to **1,000 points each**, for **7,000 total**. The round is identical for players on the same date, rather than everyone changing over at one global instant. Day 1 is October 20, 2026; earlier dates display day 1.
+Each calendar date in New York has one seven-prompt round: **three rank prompts and four estimate prompts**, worth up to **1,000 points each**, for **7,000 total**. The round is identical for every player, and everyone changes over at one instant: midnight in New York (`ZONE` in `src/game/schedule.ts` is `America/New_York`). Day 1 is October 20, 2026; earlier dates display day 1.
 
 1. Dismiss the opening popup, watch the arrival, and press Begin (Resume when between prompts).
 2. The prompt prints before its clock starts.
 3. Play a rank or estimate prompt, see its score card, and press Continue.
 4. After prompt seven, Finish plays the departure and opens the round results.
-5. Results can be expanded and shared. A new round becomes available at local midnight.
+5. Results can be expanded and shared. A new round becomes available at midnight in New York.
 
 ### Rank prompts
 
@@ -87,7 +87,7 @@ stateDiagram-v2
 
 Dialogs make the background inert and trap/restore focus. **They do not pause the prompt clock.** Reducer guards make duplicate submit/timeout/Skip actions harmless after a prompt has ended. Normal submit is gated by the phase, while Skip also compares its event time with the deadline; changing that distinction requires a gameplay decision.
 
-`useDayRollover` checks local midnight and rechecks on focus, visibility changes, and page restoration. An opening round reloads immediately after rollover. A round already underway finishes first; results then offer the new day. Calendar arithmetic accounts for daylight-saving changes rather than assuming every local day is 24 hours.
+`useDayRollover` checks midnight in New York and rechecks on focus, visibility changes, and page restoration. An opening round reloads immediately after rollover. A round already underway finishes first; results then offer the new day. Calendar arithmetic accounts for daylight-saving changes rather than assuming every day is 24 hours.
 
 ### Choosing a daily lineup
 
@@ -125,7 +125,7 @@ Reduced motion uses `prefers-reduced-motion` and the alternate timings in `REDUC
 
 ## 4. Data schema and storage
 
-All game models are readonly TypeScript data. Content is bundled into the client: there are currently **123 surveys**, **164 estimates**, and category-specific lexicon entries. Answers are inspectable by anyone with the bundle; this is not a server-secret quiz.
+All game models are readonly TypeScript data. Content is bundled into the client: the surveys, the estimates and the category-specific lexicon entries in `src/data/`. Their counts change with each Publish, so this guide does not state them. Answers are inspectable by anyone with the bundle; this is not a server-secret quiz.
 
 | Model | Important fields / relationships |
 | --- | --- |
@@ -136,7 +136,7 @@ All game models are readonly TypeScript data. Content is bundled into the client
 | `GameState` | Survey ID, five slots, canonical guess history, strike records pointing into that history, selected rank, status. |
 | `PromptResult` | Rank: survey ID, canonical slots, locked count, points, ending. Estimate: estimate ID, guess/null, answer, ratio/null, points. |
 | `AppState` | Day/seed/round ID, seven prompts, current index, results, phase, rank game/null, draft, deadline/null, numbered last guess/toast, dialog, sequence counter. |
-| `Schedule` | Object mapping local date keys to seven refs such as `r110` and `e20`; refs resolve against stable content IDs. |
+| `Schedule` | Object mapping New York date keys to seven refs such as `r110` and `e20`; refs resolve against stable content IDs. |
 
 Local storage retains the existing keys and JSON formats:
 
@@ -199,7 +199,7 @@ Sharing produces spoiler-free five-cell summaries and scores. Touch-first device
 | `index.html`, `src/main.tsx` | Metadata, fonts, root mounting, global styles/motion variables, StrictMode, development-only routes. |
 | `src/App.tsx`, `src/App.module.css` | Daily boot, app composition, effects, refs, focus, responsive screen layout. |
 | `src/app/reducer.ts`, `selectors.ts`, `copy.ts`, `keys.ts` | State transitions/save restoration, view models, player copy, Escape behavior. |
-| `src/app/usePromptClock.ts`, `useDayRollover.ts` | Prompt timer and local-day lifecycle. |
+| `src/app/usePromptClock.ts`, `useDayRollover.ts` | Prompt timer and day-rollover lifecycle. |
 | `src/app/useMotion.ts`, `useKeyboardViewport.ts` | Animation orchestration and mobile keyboard/viewport adaptation. |
 | `src/app/useRoundScores.ts`, `shareResult.ts` | Score loading/retries/local marker and platform sharing. |
 | `src/game/types.ts`, `engine.ts`, `match.ts` | Content/state types, rank engine, spelling/alias matching. |
@@ -213,12 +213,14 @@ Sharing produces spoiler-free five-cell summaries and scores. Touch-first device
 | `src/styles/`, `public/` | Design tokens/reset, licensed local fonts, favicon/touch icon/social image. |
 | `src/storage.ts`, `src/online/` | Validated local persistence, anonymous authentication, Firestore REST transport, idempotent score outbox. |
 | `src/dev/` | Isolated component/motion kit, flourish preview and support/icon previews; excluded from production branches. |
-| `scripts/` | Emoji check, contrast check, protected-path check, brand asset renderer, survey validator, schedule CLI, localhost-only Firestore rules tests and TypeScript declarations. |
+| `scripts/` | Emoji check, contrast check, protected-path check, merged-branch check, brand asset renderer, survey validator, the content pipeline (ideas, approvals, write-up, fact check, usage log, archive), the deploy script (`ship.mjs`), localhost-only Firestore rules tests and TypeScript declarations. |
 | `**/*.test.ts` | Vitest unit and jsdom React interaction/lifecycle tests beside the modules they exercise. |
 | `vite.config.ts`, `tsconfig.json` | Build/test/coverage setup and strict TypeScript options. |
 | `firebase.json`, `firestore.rules`, `.firebaserc` | Static hosting/cache config, database security rules, default Firebase project. |
-| `.githooks/commit-msg` | Typecheck and source emoji checks before a commit is accepted, configured by npm prepare. |
-| `docs/STATS.md`, `docs/AUDIT.md` | Detailed statistics operations/limits and audit findings/validation. |
+| `.githooks/commit-msg`, `post-checkout` | Typecheck and source emoji checks before a commit is accepted, and a warning when the main checkout leaves `main`. Configured by npm prepare. |
+| `docs/STATS.md`, `docs/AUDIT.md` | Detailed statistics operations/limits, and the historical record of the October 2026 audit. |
+| `.claude/`, `docs/SKILLS.md` | The agent workflow: project instructions, the seven skills, the hook that keeps the main checkout on `main`, and a cheat sheet for the skills. |
+| `.coderabbit.yaml`, `.github/dependabot.yml` | Review instructions for CodeRabbit, and weekly dependency update pull requests. |
 | `.github/workflows/ci.yml` | The checks every pull request and every push to `main` must pass: typecheck, emoji and contrast checks, survey validation, tests with coverage thresholds, the production build, and the Firestore rules tests on the emulator. |
 
 `dist/`, `coverage/`, `node_modules/`, and `.firebase/` are generated/ignored, not source to edit.
@@ -227,7 +229,7 @@ Sharing produces spoiler-free five-cell summaries and scores. Touch-first device
 
 ### Install and run
 
-Use Node **22.12+ in the 22.x line, or a current 24+ release** with npm; the installed Vite/Vitest packages specify their engine ranges. The audit ran on Node 25.5.0/npm 11.8.0. Install the committed dependency versions:
+Use Node **22.12+ in the 22.x line, or a current 24+ release** with npm; the installed Vite/Vitest packages specify their engine ranges. The October 2026 audit ran on Node 25.5.0/npm 11.8.0; CI runs Node 24. Install the committed dependency versions:
 
 ```sh
 npm ci
@@ -238,7 +240,7 @@ npm run dev
 
 Developer routes:
 
-- `/?day=2026-10-21` previews a valid date in development. It still uses that date's local save; use a separate browser profile when testing recovery.
+- `/?day=YYYY-MM-DD` previews a date in development. Use a date that `src/data/schedule.json` holds: a date with no lineup shows "Closed for maintenance". It still uses that date's local save; use a separate browser profile when testing recovery.
 - `/dev/kit` reviews components and motion at every pixel unit; `/dev/screens` holds the score cards (four tiers), round results (three tiers), the ready glass and the dialogs still, with `?unit=2` for one unit and `?dialog=howto` to open a dialog pinned to it; `/dev/flourishes` plays every cheer and groan over a rank guess or an estimate on the real scene and pad; `/dev/tipping` and `/dev/tip-icons` review support UI.
 - Development exposes `window.probeScene` for scene inspection. These routes/branches are absent in production.
 
@@ -250,6 +252,8 @@ npm run preview
 The build typechecks and writes `dist/`. Preview serves that production output locally; its hostname does not allow score uploads.
 
 ### Checks
+
+`npm run ci` runs the checks of the first CI job in one command: typecheck, the emoji check, survey validation, the contrast check, the tests with coverage, and the build. Run it before each push. The single commands are:
 
 ```sh
 npm test
@@ -268,7 +272,15 @@ sh scripts/check-protected.sh origin/main...HEAD
 
 There is no separate ESLint configuration. Strict compiler checks, the source emoji policy, content validation, and tests are the current checks. Vitest defaults to Node; DOM tests opt into jsdom. The configured test timezone is America/New_York so daylight-saving assertions are stable. Coverage enforces 100% statements/branches/functions/lines for the engine and matcher; the report covers selected game/app/storage/motion-token files, not every UI module.
 
-For security rules, install the official Firebase CLI and a compatible Java runtime, then run only the demo emulator project:
+CI is `.github/workflows/ci.yml`. It runs on every pull request and every push to `main`, in two jobs: "Typecheck, test and build" (the steps of `npm run ci`) and "Firestore rules" (the rules tests on the emulator). `npm run ci` does not run the second job.
+
+For security rules, install a compatible Java runtime, then run the demo emulator project. `npm run test:rules:emulator` is the command CI uses; it fetches a pinned Firebase CLI with `npx`:
+
+```sh
+npm run test:rules:emulator
+```
+
+With the Firebase CLI already installed, the same run is:
 
 ```sh
 firebase emulators:exec --only firestore --project demo-probe-score-rules 'npm run test:rules'
@@ -278,16 +290,16 @@ firebase emulators:exec --only firestore --project demo-probe-score-rules 'npm r
 
 ### Safely edit content or code
 
-- Add regression/characterization tests before changing matching, timers, scoring, persistence, schedules, or animation lifecycle. Keep seed algorithms and content order stable: both affect unscheduled future rounds.
+- Add regression/characterization tests before changing matching, timers, scoring, persistence, schedules, or animation lifecycle. Keep the seed algorithms stable: the date seed draws each day's scene.
 - Preserve content IDs and canonical names in released lineups. A lineup key records refs, not a content revision; editing answers under existing IDs can change restore/replay results.
 - Run survey validation after editing survey names/aliases/noise or the lexicon. Estimate and daily-lineup tests validate their respective datasets. Sources/as-of fields are authoring metadata, not fetched during play.
-- PROBE Studio (`npm run studio`, or the installed `PROBE Studio.app`) is the only place the schedule is edited. The editor says yes or no to ideas on its Ideas page; each yes is written up and fact-checked by the Studio (`studio/server/writer.mjs`), and verified prompts go onto the next open day by themselves. Its Week page reorders and swaps the next 7 days, and its Publish button runs `npm run ship`, which keeps today's live puzzle when nothing is written for today. Past dates cannot change. Today can, at the editor's choice: deploying a new lineup for today restarts anyone partway through it, and `archive/days.jsonl` keeps the earlier lineup under `earlier`.
+- PROBE Studio (`npm run studio`, or the installed `PROBE Studio.app`) is the only place the schedule is edited. The editor says yes or no to ideas on its Ideas page, then picks which yeses to write up. The Studio writes up and fact-checks each picked idea (`studio/server/writer.mjs`); nothing is written by itself. Verified prompts go onto the next open day by themselves. Its Week page reorders and swaps the next 7 days, and its Publish button runs `npm run ship`, which keeps today's live puzzle when nothing is written for today. Past dates cannot change. Today can, at the editor's choice: deploying a new lineup for today restarts anyone partway through it, and `archive/days.jsonl` keeps the earlier lineup under `earlier`.
 - Keep rules in pure modules and presentation in selectors/components. Retain public exported APIs and storage keys unless deliberately designing a migration.
 - Review real browsers for focus, keyboard, reduced motion, resizing, loading/retry states, and a complete round. jsdom does not render actual Canvas/WAAPI pixels or mobile keyboards. Deterministic scene/raster fingerprints help detect changes to generated art but are not screenshot tests.
 - When art changes the scene's fingerprints, `npm test` goes red on `scene.test.ts` hashes only. Review the world in the app at `--px` 2 and 1.6667, then run `npx vitest run src/motion/scene.test.ts -u` and commit the hashes with the art. Never update them as a reflex. New scene colours go in `readColors` as `#rrggbb` or `rgb()`, the two forms the fingerprint test reads.
 - After changing the sprites, the logotype or the palette, run `node --experimental-transform-types --no-warnings scripts/render-brand.mjs` to redraw `og-image.png` and `apple-touch-icon.png`. `favicon.svg` is hand-drawn to match.
 
-Firebase deployment remains an explicit operational action using the project's hosting/rules configuration. Test rules locally and review the build before deploying. This audit did not deploy anything.
+Firebase deployment remains an explicit operational action. The live site is deployed from `main` by `npm run ship` (`scripts/ship.mjs`), which PROBE Studio's Publish button runs; it deploys Hosting only. The security rules are deployed separately with the Firebase CLI. Test rules on the emulator before deploying them.
 
 ## 8. Remaining technical debt and risks
 
@@ -296,10 +308,10 @@ Firebase deployment remains an explicit operational action using the project's h
 - **Bounded/offline persistence:** three days and 100 scores are retained. More than 100 pending rounds can evict old uploads. Blocked storage falls back only for the current page session. There is no account-based cross-device restore.
 - **Outbox/auth recovery:** a persistent failure for the first pending round blocks later uploads. A stored round whose receipt belongs to a lost identity cannot be acknowledged by a new one. Token refresh currently clears identity on any HTTP 400; classifying only permanent token failures needs a separate reviewed change.
 - **Timing policy:** delayed submit callbacks are phase-gated rather than timestamp-judged, unlike Skip. System clock changes affect absolute deadlines. Preserve the existing policy until approved; do not silently introduce a stricter submission rule.
-- **Content/scheduling:** short scheduler horizons can fail the heuristic; curated exceptions, fallback reuse, comma parsing, and prelaunch numbering are intentional or established behaviors. Source facts can age; update them with editorial review and save-compatibility consideration.
+- **Content/scheduling:** short scheduler horizons can fail the heuristic; curated exceptions, comma parsing, and prelaunch numbering are intentional or established behaviors. Source facts can age; update them with editorial review and save-compatibility consideration.
 - **Duplicate lexicon entries:** the country pool repeats Soviet Union with different aliases; the island pool repeats Sicily. For survey items, the last matching entry supplies lexicon aliases, so the earlier Soviet Russia alias is inactive when Soviet Union is on the answer list. Off-list duplicates can make an otherwise recognized spelling unknown or ambiguous. Consolidation needs explicit matching-policy review and tests because it can change accepted answers and duplicate detection; the current validator does not check uniqueness across the whole lexicon.
 - **Legacy interfaces:** selected-slot/misplaced engine rules, per-survey `stats.ts`, and some exported helpers have no current production consumers. They remain to honor existing interfaces. Remove them only in an intentional compatibility cleanup.
-- **Browser/build verification:** mobile keyboard behavior and the complete browser/device matrix remain manual checks. The build currently emits an upstream PostCSS missing-`from` warning; generated assets compile successfully. There is no CI workflow or general-purpose style linter in this repository.
+- **Browser/build verification:** mobile keyboard behavior and the complete browser/device matrix remain manual checks. The build currently emits an upstream PostCSS missing-`from` warning; generated assets compile successfully. There is no general-purpose style linter in this repository; CI is `.github/workflows/ci.yml`.
 - **Operational limits:** Firestore dates stop at 2099; public aggregate reads are not rate-limited by these rules. Hot daily aggregate documents and unbounded private receipt retention should be monitored if traffic grows. No error telemetry or server-side monitoring is configured here.
 
-See `docs/AUDIT.md` for the changes made and the validation performed during this audit.
+See `docs/AUDIT.md` for the changes made and the validation performed during the October 2026 audit. It is a historical record, not a description of the repository today.
