@@ -11,10 +11,10 @@ import { ScoreCard, ScoreDock } from '../components/ScoreCard';
 import { ScoreDistribution } from '../components/ScoreDistribution';
 import { StatsPanel } from '../components/StatsPanel';
 import { TipDialog } from '../components/TipSupport';
-import { dailyPrompts } from '../data/daily';
-import { closeness, estimateScore, formatNumber, PROMPT_MAX, ROUND_MAX, ROUND_SIZE, sliderPosition, type PromptSpec } from '../game/round';
-import type { Rank, Survey } from '../game/types';
+import { closeness, estimateScore, formatNumber, PROMPT_MAX, ROUND_MAX, ROUND_SIZE, sliderPosition } from '../game/round';
+import type { Rank } from '../game/types';
 import { Button } from '../ui/Button';
+import { EXAMPLE_ESTIMATE, EXAMPLE_PROMPTS, EXAMPLE_SURVEY } from './examplePrompts';
 import { SAMPLE_COUNTS } from './Kit';
 import styles from './Screens.module.css';
 
@@ -37,11 +37,9 @@ const DIALOGS: Array<[ScreenDialog, string]> = [
 ];
 
 // Example rounds remain in memory: this page never loads or saves a played round.
-const PROMPTS = dailyPrompts('2026-10-20')!;
-const isRank = (p: PromptSpec): p is Extract<PromptSpec, { kind: 'rank' }> => p.kind === 'rank';
-const isEstimate = (p: PromptSpec): p is Extract<PromptSpec, { kind: 'estimate' }> => p.kind === 'estimate';
-const SURVEY = PROMPTS.find(isRank)?.survey as Survey;
-const ESTIMATE = (PROMPTS.find(isEstimate) as Extract<PromptSpec, { kind: 'estimate' }>).estimate;
+const PROMPTS = EXAMPLE_PROMPTS;
+const SURVEY = EXAMPLE_SURVEY;
+const ESTIMATE = EXAMPLE_ESTIMATE;
 
 const base = (question: string, points: number, total: number, fanfare: ScoreCardView['fanfare']) => ({
   question,

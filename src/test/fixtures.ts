@@ -1,7 +1,8 @@
 /**
- * Prompts for tests only. They were in the game before the catalog was cleared
- * on 24 November 2026; tests keep them so they do not depend on whatever the
- * catalog holds today. Never imported by the game.
+ * Prompts for tests and for the dev review screens (`src/dev/`). They were in the
+ * game before the catalog was cleared on 24 November 2026; tests and review screens
+ * keep them so they do not depend on whatever the catalog holds today. Never
+ * imported by the game.
  */
 import type { Estimate, Survey } from '../game/types';
 

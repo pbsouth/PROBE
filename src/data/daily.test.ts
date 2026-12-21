@@ -4,6 +4,7 @@ import { isDateKey } from '../game/schedule';
 import { candidates, DAILY, dailyPrompts, dateSeed, lineupKey, resolvePrompt, RETIRED } from './daily';
 import { ESTIMATES } from './estimates';
 import { SURVEYS } from './surveys';
+import { ESTIMATES as FIXED_ESTIMATES, SURVEYS as FIXED_SURVEYS } from '../test/fixtures';
 
 const idOf = (p: PromptSpec) => (p.kind === 'rank' ? `rank:${p.survey.id}` : `estimate:${p.estimate.id}`);
 
@@ -34,7 +35,8 @@ describe('the written days', () => {
 
 describe('an unwritten day', () => {
   it('is closed: no round at all', () => {
-    for (const date of ['2030-10-24', '2030-10-25', '2031-02-14']) {
+    // Far past any day the schedule will hold.
+    for (const date of ['2999-10-24', '2999-10-25', '2999-12-31']) {
       expect(DAILY[date]).toBeUndefined();
       expect(dailyPrompts(date)).toBeNull();
     }
@@ -49,8 +51,9 @@ describe('an unwritten day', () => {
 
 describe('lineupKey', () => {
   it('names a lineup by its refs', () => {
-    const prompts: PromptSpec[] = [{ kind: 'estimate', estimate: ESTIMATES[0]! }, { kind: 'rank', survey: SURVEYS[0]! }];
-    expect(lineupKey(prompts)).toBe(`e${ESTIMATES[0]!.id} r${SURVEYS[0]!.id}`);
+    // Fixed prompts: the catalog can be empty, and its first prompt changes with each Publish.
+    const prompts: PromptSpec[] = [{ kind: 'estimate', estimate: FIXED_ESTIMATES[0]! }, { kind: 'rank', survey: FIXED_SURVEYS[0]! }];
+    expect(lineupKey(prompts)).toBe(`e${FIXED_ESTIMATES[0]!.id} r${FIXED_SURVEYS[0]!.id}`);
     for (const [date, refs] of Object.entries(DAILY)) expect(lineupKey(dailyPrompts(date)!)).toBe(refs.join(' '));
   });
 });
@@ -70,12 +73,15 @@ describe('retired prompts', () => {
 });
 
 describe('resolvePrompt', () => {
-  it('finds a prompt by its ref', () => {
-    expect(resolvePrompt(`r${SURVEYS[0]!.id}`)).toEqual({ kind: 'rank', survey: SURVEYS[0] });
-    expect(resolvePrompt(`e${ESTIMATES[0]!.id}`)).toEqual({ kind: 'estimate', estimate: ESTIMATES[0] });
+  // Every prompt the catalog holds today, however many that is; an empty catalog has none to find.
+  it('finds each prompt by its ref', () => {
+    for (const survey of SURVEYS) expect(resolvePrompt(`r${survey.id}`)).toEqual({ kind: 'rank', survey });
+    for (const estimate of ESTIMATES) expect(resolvePrompt(`e${estimate.id}`)).toEqual({ kind: 'estimate', estimate });
   });
 
   it('refuses an id that does not exist', () => {
-    for (const ref of ['r9999', 'e9999', 'x1', 'r', '12']) expect(() => resolvePrompt(ref)).toThrow(/no prompt/);
+    // One past the highest id in use, so no later prompt can take it.
+    const unused = Math.max(0, ...SURVEYS.map((s) => s.id), ...ESTIMATES.map((e) => e.id)) + 1;
+    for (const ref of [`r${unused}`, `e${unused}`, 'x1', 'r', '12']) expect(() => resolvePrompt(ref)).toThrow(/no prompt/);
   });
 });

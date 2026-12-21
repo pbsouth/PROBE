@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Button } from '../ui/Button';
 import { cx } from '../ui/cx';
 import { Logotype, PixelIcon } from '../ui/PixelArt';
@@ -14,11 +15,19 @@ export interface HeaderProps {
   onTip?: () => void;
   tipIcon?: IconName;
   onShare?: () => void;
+  /** Set while the header is faded out: an invisible key must not take focus or a tap. */
+  inert?: boolean;
 }
 
-export function Header({ day, progress, onHowTo, onStats, onTip, tipIcon = 'gift', onShare }: HeaderProps) {
+export function Header({ day, progress, onHowTo, onStats, onTip, tipIcon = 'gift', onShare, inert = false }: HeaderProps) {
+  const ref = useRef<HTMLElement>(null);
+  // A layout effect, so the header is live again before focus moves to the next screen.
+  useLayoutEffect(() => {
+    if (ref.current) ref.current.inert = inert;
+  }, [inert]);
+
   return (
-    <header className={styles.header}>
+    <header ref={ref} className={styles.header}>
       <div className={styles.bar}>
         <h1 className={styles.wordmark}>
           <Logotype scale={2} className={styles.logo} />

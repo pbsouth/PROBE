@@ -17,6 +17,7 @@ import { useDayRollover } from './app/useDayRollover';
 import { useKeyboardViewport } from './app/useKeyboardViewport';
 import { useMotion } from './app/useMotion';
 import { usePromptClock } from './app/usePromptClock';
+import { useRoundFocus } from './app/useRoundFocus';
 import { useRoundScores } from './app/useRoundScores';
 import { Datapad } from './components/Datapad';
 import { EndingFrame } from './components/EndingFrame';
@@ -130,17 +131,7 @@ function Round({ today, prompts, preview }: { today: string; prompts: PromptSpec
     if (padRef.current) padRef.current.inert = cinematic;
   }, [cinematic]);
 
-  // Focus follows the round: Begin, the field when a prompt goes live, the one key on a card.
-  useEffect(() => {
-    const pad = padRef.current;
-    if (!pad || state.dialog) return;
-    if (state.phase === 'ready') pad.querySelector<HTMLElement>('[data-begin]')?.focus();
-    if (state.phase === 'prompt') inputRef.current?.focus();
-    if (state.phase === 'score') pad.querySelector<HTMLElement>('[data-continue]')?.focus();
-    if (state.phase === 'results') pad.querySelector<HTMLElement>('[data-share]')?.focus({ preventScroll: true });
-    if (state.phase === 'finish') appRef.current?.querySelector<HTMLElement>('[data-ending-skip]')?.focus({ preventScroll: true });
-    // Dialogs restore their own focus. Only a new prompt or report moves it here.
-  }, [state.phase, state.index]);
+  useRoundFocus(state, { app: appRef, pad: padRef, input: inputRef });
 
   const keyState = useRef({ draft: state.draft, dialogOpen: false });
   keyState.current = { draft: state.draft, dialogOpen: blocked };
@@ -193,7 +184,7 @@ function Round({ today, prompts, preview }: { today: string; prompts: PromptSpec
     glass = <ReadyGlass {...(resuming ? { resumeAt: `${state.index + 1} / ${ROUND_SIZE}` } : {})} />;
     dock = <ReadyDock enabled={state.phase === 'ready'} resuming={resuming} onBegin={() => dispatch({ type: 'begin' })} />;
   } else if (state.phase === 'results') {
-    glass = <RoundResults view={selectRoundResults(state)} distribution={<ScoreDistribution scores={shared.scores} mine={shared.mine} onRetry={shared.retry} animate={false} />} />;
+    glass = <RoundResults view={selectRoundResults(state)} distribution={<ScoreDistribution scores={shared.scores} mine={shared.mine} pending={shared.pending} onRetry={shared.retry} animate={false} />} />;
     dock = <ResultsDock rolled={rolled} onShare={() => void onShare()} onNewDay={() => window.location.reload()} />;
   } else if ((state.phase === 'score' || state.phase === 'finish') && card) {
     glass = <ScoreCard view={card} />;
@@ -245,6 +236,7 @@ function Round({ today, prompts, preview }: { today: string; prompts: PromptSpec
             onHowTo={() => dispatch({ type: 'openDialog', dialog: 'howto' })}
             onStats={cinematic ? undefined : () => dispatch({ type: 'openDialog', dialog: 'stats' })}
             onTip={cinematic ? undefined : () => dispatch({ type: 'openDialog', dialog: 'tip' })}
+            inert={cinematic}
           />
 
           <main className={state.phase === 'welcome' ? `${styles.main} ${styles.waiting}` : styles.main}>
@@ -268,7 +260,7 @@ function Round({ today, prompts, preview }: { today: string; prompts: PromptSpec
       <Toast toast={state.toast} tone={state.toast?.message === SHARE_TOAST.failed ? 'warn' : 'ok'} onDone={onToastDone} />
       {state.phase === 'welcome' && <OpeningDialog resuming={resuming} onOk={() => dispatch({ type: 'welcomeDone' })} />}
       {state.dialog === 'howto' && <HowToPlay onClose={closeDialog} />}
-      {state.dialog === 'stats' && <StatsPanel scores={shared.scores} mine={shared.mine} onClose={closeDialog} onRetry={shared.retry} />}
+      {state.dialog === 'stats' && <StatsPanel scores={shared.scores} mine={shared.mine} pending={shared.pending} onClose={closeDialog} onRetry={shared.retry} />}
       {state.dialog === 'tip' && <TipDialog onClose={closeDialog} />}
     </>
   );

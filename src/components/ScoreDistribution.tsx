@@ -9,6 +9,8 @@ export interface ScoreDistributionProps {
   scores: ScoresState;
   /** The most recent round confirmed by the shared score log. */
   mine: number | null;
+  /** The player finished the day's round, but it has not reached the shared score log. */
+  pending?: boolean;
   onRetry?: () => void;
   animate?: boolean;
 }
@@ -141,7 +143,7 @@ function Plot({ cols, unit, counts, mine }: { cols: number; unit: number; counts
   );
 }
 
-export function ScoreDistribution({ scores, mine, onRetry, animate = true }: ScoreDistributionProps) {
+export function ScoreDistribution({ scores, mine, pending = false, onRetry, animate = true }: ScoreDistributionProps) {
   const id = useId();
   const counts = scores.status === 'ready' ? scores.counts : null;
   const rounds = counts ? totalRounds(counts) : null;
@@ -153,19 +155,23 @@ export function ScoreDistribution({ scores, mine, onRetry, animate = true }: Sco
     ['Rounds', rounds === null ? '—' : number(rounds)],
   ];
 
+  // The scores were read, but this player's finished round was not sent. Retry sends it again.
+  const unsent = scores.status === 'ready' && mine === null && pending;
   const message = scores.status === 'error'
     ? 'Scores unavailable.'
     : scores.status === 'loading'
       ? 'Loading scores…'
-      : rounds === 0
-        ? 'No completed rounds yet.'
-        : place?.beat === null
-          ? ''
-          : mine === null
-            ? 'Finish a round to see your place.'
-            : place
-              ? `Better than ${place.beat}% of other rounds.`
-              : 'Your score is being recorded.';
+      : unsent
+        ? 'Your score is not recorded yet.'
+        : rounds === 0
+          ? 'No completed rounds yet.'
+          : place?.beat === null
+            ? ''
+            : mine === null
+              ? 'Finish a round to see your place.'
+              : place
+                ? `Better than ${place.beat}% of other rounds.`
+                : 'Your score is being recorded.';
 
   return (
     <section
@@ -188,7 +194,7 @@ export function ScoreDistribution({ scores, mine, onRetry, animate = true }: Sco
       {message && (
         <div className={styles.status}>
           <p id={id} className={scores.status === 'error' ? `${styles.caption} ${styles.failed}` : styles.caption} role="status">{message}</p>
-          {scores.status === 'error' && onRetry && <Button small tone="warn" onClick={onRetry}>Retry</Button>}
+          {(scores.status === 'error' || unsent) && onRetry && <Button small tone="warn" onClick={onRetry}>Retry</Button>}
         </div>
       )}
       <Histogram counts={counts} mine={mine} />
