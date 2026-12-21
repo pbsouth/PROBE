@@ -8,11 +8,12 @@ description: After the owner merges a PROBE pull request, bring main into the ma
 "The main folder" is the primary checkout of the repository: the first line of `git worktree list`. PROBE Studio publishes from it.
 
 1. **Confirm the merge.** `gh pr view <n> --json state,mergedAt,headRefName`. If it is not `MERGED`, say so and stop.
-2. **Update the main folder.** In the main folder, confirm `git branch --show-current` is `main`, then run `git pull --rebase --autostash`. `npm run ship` commits puzzle data to the local `main` without pushing, so the rebase puts those commits on top of the merged code; `--autostash` keeps uncommitted puzzle data.
+2. **Update the main folder.** In the main folder, confirm `git branch --show-current` is `main`, note the commit with `git rev-parse HEAD`, then run `git pull --rebase --autostash`. `npm run ship` commits puzzle data to the local `main` without pushing, so the rebase puts those commits on top of the merged code; `--autostash` keeps uncommitted puzzle data.
 3. **Check for conflicts after every pull, even one that succeeded.** Run `git status`.
    - **The rebase stopped on a conflict** (`git status` says a rebase is in progress): run `git rebase --abort`, check that `git status` shows the puzzle data again, stop, and tell the owner.
    - **The pull finished, but files are still unresolved** (`git diff --name-only --diff-filter=U` lists any file; this catches every conflict code, such as `UU` and `DU`): restoring the uncommitted puzzle data clashed with the merged code. Do not run `git rebase --abort`, because no rebase is in progress. Do not drop the stash: `git stash list` still holds the puzzle data. Stop and tell the owner which files clash.
    - In both cases, stop here: no push, no cleanup, and no "ready to Publish" report.
+   - **No conflict: install packages if a lockfile changed.** Run `git diff --name-only <commit from step 2> HEAD -- package-lock.json studio/package-lock.json`. If it lists `package-lock.json`, run `npm ci` in the main folder. Publish tests and builds with the installed packages, so they must match the lockfile that CI tested. If it lists `studio/package-lock.json`, ask the owner to quit PROBE Studio, then run `npm ci` in `studio/`.
 4. **Push data commits, and only data commits.** Run `git fetch origin`, then `git diff --name-only origin/main...main`.
    - It prints nothing: there is nothing to push.
    - Every path is under `archive/`, or is one of the five files Publish commits (`src/data/schedule.json`, `src/data/retired.json`, `src/data/surveys.ts`, `src/data/estimates.ts`, `src/data/lexicon.ts`): these are Publish data commits. Run `git push origin main`.

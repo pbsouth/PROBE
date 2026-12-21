@@ -76,7 +76,7 @@ A request that is already there comes before the two "no request yet" rows: the 
 | | |
 | --- | --- |
 | Trigger | `/pr-merged`, or "the pull request is merged" |
-| What it does | Confirms the merge. Runs `git pull --rebase --autostash` in the main folder. Checks for conflicts. Pushes `main` if the unpushed commits are puzzle data only. Removes the worktree and branch when `sh scripts/branch-on-main.sh <branch>` exits 0. |
+| What it does | Confirms the merge. Runs `git pull --rebase --autostash` in the main folder. Checks for conflicts. Runs `npm ci` if the pull changed a lockfile. Pushes `main` if the unpushed commits are puzzle data only. Removes the worktree and branch when `sh scripts/branch-on-main.sh <branch>` exits 0. |
 | What it never does | Goes on after a conflict. Pushes a commit that touches a path outside `archive/` and the five puzzle data files in `src/data/`. Deletes a branch that may hold work `main` lacks, or a worktree with uncommitted work, without a question. |
 | How it ends | "The main folder now has the change. Click Publish in PROBE Studio when you want." |
 
