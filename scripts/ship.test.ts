@@ -119,6 +119,16 @@ describe('the checkout a live deploy builds from', { timeout: 30_000 }, () => {
     expect(checkoutProblem(repo.work)).toMatch(/behind origin\/main/);
   });
 
+  it('reads origin/main afresh even when the checkout does not track that branch', () => {
+    const repo = clonedRepo();
+    // A clone made for one other branch: a plain fetch of main would leave origin/main unset.
+    repo.work('git', ['config', 'remote.origin.fetch', '+refs/heads/other:refs/remotes/origin/other']);
+    repo.work('git', ['update-ref', '-d', 'refs/remotes/origin/main']);
+    expect(checkoutProblem(repo.work)).toBeNull();
+    repo.commitOnOrigin('src/app/App.tsx');
+    expect(checkoutProblem(repo.work)).toMatch(/1 commit behind origin\/main/);
+  });
+
   it('lets data commits that wait for a push through', () => {
     const repo = clonedRepo();
     repo.commitLocally('src/data/schedule.json');
@@ -144,13 +154,17 @@ describe('the checkout a live deploy builds from', { timeout: 30_000 }, () => {
       calls.push(args[0]!);
       return { ok: false, out: '' };
     };
-    expect(checkoutProblem(offline)).toMatch(/origin\/main could not be fetched/);
+    const problem = checkoutProblem(offline);
+    expect(problem).toMatch(/origin\/main could not be fetched/);
+    expect(problem).toMatch(/git fetch origin main/);
     expect(calls).toEqual(['fetch']);
   });
 
   it('stops when the checkout cannot be compared with origin/main', () => {
     const noCounts = (_command: string, args: string[]) => ({ ok: args[0] === 'fetch', out: '' });
-    expect(checkoutProblem(noCounts)).toMatch(/could not be compared with origin\/main/);
+    const problem = checkoutProblem(noCounts);
+    expect(problem).toMatch(/could not be compared with origin\/main/);
+    expect(problem).toMatch(/git fetch origin main/);
   });
 });
 

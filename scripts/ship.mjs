@@ -102,13 +102,14 @@ export function parseArgs(argv) {
  * through a pull request. `exec` runs a command the way `run` does.
  */
 export function checkoutProblem(exec = run) {
-  if (!exec('git', ['fetch', '-q', 'origin', 'main'], { capture: true, timeout: 60_000 }).ok) {
-    return 'origin/main could not be fetched, so this checkout cannot be compared with GitHub and may hold old code. Check the connection, then deploy again.';
+  // The fetch names where the branch goes, so origin/main is fresh whatever branches this checkout tracks.
+  if (!exec('git', ['fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main'], { capture: true, timeout: 60_000 }).ok) {
+    return 'origin/main could not be fetched, so this checkout cannot be compared with GitHub and may hold old code. Check the connection, then deploy again. If it stops again, run `git fetch origin main` in the main folder to see the error.';
   }
   const counts = exec('git', ['rev-list', '--left-right', '--count', 'origin/main...HEAD'], { capture: true });
   const [behind, ahead] = counts.out.trim().split(/\s+/).map(Number);
   if (!counts.ok || !Number.isInteger(behind) || !Number.isInteger(ahead)) {
-    return 'This checkout could not be compared with origin/main, so it may hold old code. Nothing was deployed.';
+    return 'This checkout could not be compared with origin/main, so it may hold old code. Nothing was deployed. Run `git fetch origin main` in the main folder to see the error, then deploy again.';
   }
   if (behind > 0) {
     return `main is ${behind} commit${behind === 1 ? '' : 's'} behind origin/main, so this build would put old code on the live site. Run /pr-merged, or \`git pull --rebase --autostash\` in the main folder, then deploy again.`;
