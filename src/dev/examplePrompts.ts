@@ -14,10 +14,17 @@ if (surveys.length < RANK_PROMPTS || estimates.length < ESTIMATE_PROMPTS) {
 }
 
 /** A full round. The two kinds alternate while both last, as they mix in a real lineup. */
-export const EXAMPLE_PROMPTS: readonly PromptSpec[] = estimates.flatMap((estimate, i): PromptSpec[] => {
-  const survey = surveys[i];
-  return survey ? [{ kind: 'estimate', estimate }, { kind: 'rank', survey }] : [{ kind: 'estimate', estimate }];
-});
+export const EXAMPLE_PROMPTS: readonly PromptSpec[] = Array.from(
+  { length: Math.max(RANK_PROMPTS, ESTIMATE_PROMPTS) },
+  (_, i): PromptSpec[] => {
+    const estimate = estimates[i];
+    const survey = surveys[i];
+    return [
+      ...(estimate ? [{ kind: 'estimate' as const, estimate }] : []),
+      ...(survey ? [{ kind: 'rank' as const, survey }] : []),
+    ];
+  },
+).flat();
 
 export const EXAMPLE_SURVEY: Survey = surveys[0]!;
 export const EXAMPLE_ESTIMATE: Estimate = estimates[0]!;
