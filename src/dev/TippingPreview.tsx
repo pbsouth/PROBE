@@ -8,15 +8,15 @@ import { RoundResults } from '../components/RoundResults';
 import { SceneLayer } from '../components/SceneLayer';
 import { StatsPanel } from '../components/StatsPanel';
 import { TipDialog } from '../components/TipSupport';
-import { dailyPrompts } from '../data/daily';
 import { closeness, estimateScore, formatNumber, ROUND_MAX, ROUND_SIZE } from '../game/round';
 import type { Rank } from '../game/types';
 import type { Scene } from '../motion/scene';
 import { Button } from '../ui/Button';
+import { EXAMPLE_PROMPTS } from './examplePrompts';
 import styles from '../App.module.css';
 
 // Example results remain in memory: this page never loads or saves a played round.
-const rows: ResultsRow[] = dailyPrompts('2026-10-20')!.map((prompt, index) => {
+const rows: ResultsRow[] = EXAMPLE_PROMPTS.map((prompt, index) => {
   if (prompt.kind === 'rank') {
     return {
       index, kind: 'Rank', question: prompt.survey.question, points: 600,
