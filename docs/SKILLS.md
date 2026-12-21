@@ -122,7 +122,7 @@ The five puzzle data files are `schedule.json`, `retired.json`, `surveys.ts`, `e
 
 | Guard | Where | What it does | Its limit |
 | --- | --- | --- | --- |
-| keep-main hook | `.claude/hooks/keep-main.mjs` | Stops a Claude session from running `git checkout`, `git switch` or `gh pr checkout` in a way that takes the main folder off `main` | Not a full shell parser. It lets through what it cannot read. It never stops a command in a worktree |
+| keep-main hook | `.claude/hooks/keep-main.mjs` | Stops a Claude session from running `git checkout`, `git switch` or `gh pr checkout` in a way that takes the main folder off `main`. After each git or gh command, it also tells the session if the main folder is no longer on `main` | Not a full shell parser. It lets through what it cannot read. It never stops a command in a worktree |
 | post-checkout hook | `.githooks/post-checkout` | Prints a warning when the main folder lands on another branch | Warns only |
 | Commit hook | `.githooks/commit-msg` | Runs the typecheck and the emoji check before each commit | Does not run the tests |
 | check-protected | `sh scripts/check-protected.sh origin/main...HEAD` | Lists rule, scoring, timer, storage, online and puzzle-data files that a branch touched, and exits 1. Exits 0 with no output when clean. Exits 2 when Git cannot read the base | A listed file is not an error; the pull request must explain it |
@@ -150,3 +150,4 @@ The five puzzle data files are `schedule.json`, `retired.json`, `surveys.ts`, `e
 | Publish says a prompt is not approved, or has not passed a fact check | Fix it in PROBE Studio: swap it on the Week page, or run Check week. Then Publish again. |
 | A hand-fixed prompt or new idea does not show in PROBE Studio | It was written in a worktree. Do it again in the main folder. |
 | `check-protected.sh` exits 2 | Git could not read the base. Run `git fetch origin` and try again. |
+| The repository folder moved or was renamed | The installed PROBE Studio app loads `studio/electron/main.mjs` by its absolute path, so it no longer starts. Run `npm run studio:install` again from the main folder. Then run `git worktree repair .claude/worktrees/*` there, so each worktree finds the repository again. |

@@ -47,6 +47,8 @@ npm run dev
 
 No `.env` file is needed. The Firebase identifiers in `src/online/firebase.ts` are public by design; access is decided by the security rules, not by the key.
 
+PROBE Studio has its own packages: run `npm ci` in `studio/` once. `npm run studio` starts it, and `npm run studio:install` builds a macOS app for it. The installed app loads `studio/electron/main.mjs` by its absolute path, so run `npm run studio:install` again after the repository folder moves. Linked Git worktrees also need `git worktree repair` after a move.
+
 ## Checks
 
 `npm run ci` runs all six of these in one command:
