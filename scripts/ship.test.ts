@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import SCHEDULE from '../src/data/schedule.json';
 import { formatSchedule } from './archive.mjs';
-import { blockingChanges, buildEnv, checkoutProblem, commitData, commitRecord, DATA_FILES, keepToday, liveReadProblem, parseArgs, recordWentLive } from './ship.mjs';
+import { blockingChanges, buildEnv, checkoutProblem, checkoutWarning, commitData, commitRecord, DATA_FILES, keepToday, liveReadProblem, parseArgs, recordWentLive, savedCopy } from './ship.mjs';
 
 /**
  * Git in a throwaway folder, in the shape ship.mjs runs commands. The GIT_ variables are
@@ -154,6 +154,43 @@ describe('the checkout a live deploy builds from', { timeout: 30_000 }, () => {
   });
 });
 
+describe('the checkout on a dry run', { timeout: 30_000 }, () => {
+  it('says nothing when a live deploy would pass', () => {
+    expect(checkoutWarning('main', clonedRepo().work)).toBeNull();
+  });
+
+  it('warns, without stopping, when a live deploy would stop on a main that is behind', () => {
+    const repo = clonedRepo();
+    repo.commitOnOrigin('src/app/App.tsx');
+    const warning = checkoutWarning('main', repo.work);
+    expect(warning).toMatch(/^Warning: a live deploy would stop here\. main is 1 commit behind origin\/main/);
+  });
+
+  it('warns about a branch other than main without comparing it with origin/main', () => {
+    const calls: string[] = [];
+    const exec = (_command: string, args: string[]) => {
+      calls.push(args[0]!);
+      return { ok: true, out: '' };
+    };
+    expect(checkoutWarning('fix/a-branch', exec)).toMatch(/^Warning: a live deploy would stop here\. On branch fix\/a-branch\. The live site ships only from main\./);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('a preview from a branch', () => {
+  it('puts the schedule file back as it was, once', () => {
+    const dir = scratch();
+    const file = join(dir, 'schedule.json');
+    writeFileSync(file, 'before\n');
+    const putBack = savedCopy(file);
+    expect(putBack()).toBe(false);
+    writeFileSync(file, 'kept for the build\n');
+    expect(putBack()).toBe(true);
+    expect(readFileSync(file, 'utf8')).toBe('before\n');
+    expect(putBack()).toBe(false);
+  });
+});
+
 describe('reading the live site before a deploy', () => {
   const down = { ok: false, error: 'offline', dates: {} };
 
@@ -263,6 +300,18 @@ describe('the archive after a live deploy', () => {
     expect(lines.join(' ')).toMatch(/Warning: .*offline/);
     expect(synced).toBe(false);
     expect(seen.opened).toBe(0);
+  });
+
+  it('warns when the site did not show the new days, since the archive may still hold the old lineup', async () => {
+    const { open } = fakeGame();
+    const lines = await recordWentLive({ live, today: '2026-11-19', schedule: {}, open, unconfirmed: ['2026-11-20'], sync: () => ({ recorded: [], corrected: [], revised: [] }) });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^Warning: the site does not show the new days yet, so the archive may not show what went live\. The Studio records it/);
+  });
+
+  it('gives no such warning when every day was confirmed', async () => {
+    const { open } = fakeGame();
+    expect(await recordWentLive({ live, today: '2026-11-19', schedule: {}, open, unconfirmed: [], sync: () => ({ recorded: [], corrected: [], revised: [] }) })).toEqual([]);
   });
 
   it('warns instead of failing a deploy that is already live', async () => {

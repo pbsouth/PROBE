@@ -18,8 +18,10 @@
  *
  * A live deploy runs only from main, level with origin/main: it stops when main
  * is behind, when origin/main cannot be fetched, when main holds local commits
- * outside the puzzle data, and when the live site cannot be read. A preview
- * commits nothing and leaves archive/deploys.jsonl alone.
+ * outside the puzzle data, and when the live site cannot be read. A dry run
+ * makes the same comparison and only warns. A preview commits nothing and
+ * leaves archive/deploys.jsonl alone. A preview from a branch other than main
+ * also puts src/data/schedule.json back as it was once the site is built.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -120,6 +122,29 @@ export function checkoutProblem(exec = run) {
 }
 
 /**
+ * What a dry run says about the checkout, or null: the line names what would
+ * stop a live deploy. A dry run goes on either way.
+ */
+export function checkoutWarning(branch, exec = run) {
+  const problem = branch === 'main' ? checkoutProblem(exec) : `On branch ${branch}. The live site ships only from main.`;
+  return problem ? `Warning: a live deploy would stop here. ${problem}` : null;
+}
+
+/**
+ * Remember a file as it is now. The function returned writes that text back,
+ * and returns true when it did: once, and only when the file has changed.
+ */
+export function savedCopy(file) {
+  let before = readFileSync(file, 'utf8');
+  return () => {
+    if (before === null || readFileSync(file, 'utf8') === before) return false;
+    writeFileSync(file, before);
+    before = null;
+    return true;
+  };
+}
+
+/**
  * Why the run must stop when the live site could not be read, or null. Without
  * the live schedule a live deploy cannot keep today's puzzle for the players on
  * it, and would treat every prompt already live today as new.
@@ -153,10 +178,11 @@ export function commitRecord(today, exec = run) {
 /**
  * After a live deploy, bring the archive up to what the site now shows, so the
  * lineup that just went live is on record with this deploy and not only once
- * the Studio next reads the site. Returns the lines to print. It never throws:
+ * the Studio next reads the site. Returns the lines to print, with a warning
+ * when `unconfirmed` names days the site did not show yet. It never throws:
  * the deploy is already live, and the Studio makes the same record later.
  */
-export async function recordWentLive({ live, today, schedule, open, sync = syncArchive }) {
+export async function recordWentLive({ live, today, schedule, open, unconfirmed = [], sync = syncArchive }) {
   const later = 'The Studio records it when it next reads the live site.';
   if (!live?.ok) return [`Warning: the live site could not be read after the deploy (${live?.error ?? 'no answer'}), so the archive may not show what went live. ${later}`];
   let game;
@@ -167,6 +193,8 @@ export async function recordWentLive({ live, today, schedule, open, sync = syncA
     return [
       ...(result.recorded ?? []).map((d) => `Recorded ${d.date}, day ${d.day} (${d.source})`),
       ...(result.revised ?? []).map(() => "Recorded today's new lineup, keeping the earlier one"),
+      // The last read may still be the site as it was before the deploy, and that read is all the archive got.
+      ...(unconfirmed.length ? [`Warning: the site does not show the new days yet, so the archive may not show what went live. ${later}`] : []),
     ];
   } catch (error) {
     return [`Warning: the archive was not updated after the deploy (${error.message}). ${later}`];
@@ -205,6 +233,9 @@ async function main() {
   if (!preview && !dry) {
     const stale = checkoutProblem();
     if (stale) throw new Error(stale);
+  } else if (dry) {
+    const warning = checkoutWarning(branch);
+    if (warning) console.log(warning);
   }
   console.log(`On ${branch}, nothing unexpected changed.`);
 
@@ -213,6 +244,11 @@ async function main() {
   const game = await openGame();
   let today;
   let future;
+  // A preview from a branch leaves no data change behind: the schedule is put back once the site is built.
+  let putBack = () => false;
+  const restore = () => {
+    if (putBack()) console.log('Put src/data/schedule.json back as it was: a preview from a branch changes no data.');
+  };
   try {
     const loaded = await game.load();
     today = loaded.calendar.dateKey(new Date());
@@ -234,7 +270,10 @@ async function main() {
     const schedule = keepToday(written, today, playing);
     if (schedule !== written) {
       // Nothing is written for today, and this build would close it for players already on it.
-      if (!dry) writeFileSync(SCHEDULE_FILE, formatSchedule(schedule));
+      if (!dry) {
+        if (preview && branch !== 'main') putBack = savedCopy(SCHEDULE_FILE);
+        writeFileSync(SCHEDULE_FILE, formatSchedule(schedule));
+      }
       console.log(`${dry ? 'Would keep' : 'Keeping'} today's puzzle as players have it now.`);
     } else if (!schedule[today]) {
       console.log('Nothing is written for today, so today shows Closed for maintenance.');
@@ -278,16 +317,23 @@ async function main() {
     } else {
       console.log(`All ${gated.length} prompts going out have passed their fact checks.`);
     }
+  } catch (error) {
+    restore();
+    throw error;
   } finally {
     await game.close();
   }
 
-  step('Validating rank answers');
-  must('npm', ['run', '--silent', 'validate:surveys'], 'Validation');
-  step('Running the tests');
-  must('npm', ['test', '--silent'], 'The tests');
-  step('Building the site');
-  must('npm', ['run', '--silent', 'build'], 'The build', { env: buildEnv(process.env) });
+  try {
+    step('Validating rank answers');
+    must('npm', ['run', '--silent', 'validate:surveys'], 'Validation');
+    step('Running the tests');
+    must('npm', ['test', '--silent'], 'The tests');
+    step('Building the site');
+    must('npm', ['run', '--silent', 'build'], 'The build', { env: buildEnv(process.env) });
+  } finally {
+    restore();
+  }
 
   if (dry) {
     step('Dry run finished: checks pass and the build is ready. Nothing was committed or deployed.');
@@ -330,7 +376,7 @@ async function main() {
     console.log(`Preview record (not saved): ${JSON.stringify(record)}`);
   } else {
     appendDeploy(record);
-    const lines = await recordWentLive({ live: shown ?? await fetchLive(site), today, schedule: JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8')), open: openGame });
+    const lines = await recordWentLive({ live: shown ?? await fetchLive(site), today, schedule: JSON.parse(readFileSync(SCHEDULE_FILE, 'utf8')), open: openGame, unconfirmed: missing });
     for (const line of lines) console.log(line);
     if (!commitRecord(today)) console.log('Warning: the deploy record could not be committed. It stays in archive/ and goes out with the next deploy.');
   }
