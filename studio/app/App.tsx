@@ -6,7 +6,7 @@ import { Editor } from './Editor';
 import { Review } from './Review';
 import { StatusStrip } from './StatusStrip';
 import { publishableNotice, watchWriteUps } from './notices';
-import { notify, useToast } from './ui';
+import { notify, useJob, useToast } from './ui';
 import { Week } from './Week';
 
 type Section = 'review' | 'week' | 'archive' | 'deploy';
@@ -53,6 +53,8 @@ export function App() {
   }, [toast]);
 
   useEffect(() => { reload(true); }, [reload]);
+  // The deploy is followed here, not on the Publish page, so it is followed from every page and its result is kept.
+  const deploy = useJob(() => reload(true), 'deploy');
   useEffect(() => { sessionStorage.setItem('studio-section', section); }, [section]);
   useEffect(() => {
     const onFocus = () => reload();
@@ -63,7 +65,16 @@ export function App() {
       if (n >= 1 && n <= SECTIONS.length) { e.preventDefault(); setSection(SECTIONS[n - 1]![0]); }
     };
     window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('keydown', onKey); };
+    // A window left open and in front gets no focus event, so "today" would stay on the old day past midnight.
+    const onVisible = () => { if (document.visibilityState === 'visible') reload(); };
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(() => reload(), 5 * 60_000);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+    };
   }, [reload]);
 
   // Tell the editor when a batch of write-ups finishes or a day fills: a Mac notification while they are away, a toast while they look.
@@ -87,13 +98,14 @@ export function App() {
 
   const changed = useCallback(() => { reload(); setVersion((v) => v + 1); }, [reload]);
   // Each write-up that lands changes Ready and may fill a day, so every list reloads.
-  const landedAt = writer?.recent[0]?.at ?? 0;
-  const seenLanded = useRef<number | null>(null);
+  // The days it filled can arrive after the write-up itself, so they count as a change too.
+  const landed = writer ? writer.recent.map((r) => `${r.at}:${r.filled?.length ?? ''}`).join(' ') : '';
+  const seenLanded = useRef<string | null>(null);
   useEffect(() => {
     if (!writer) return;
-    if (seenLanded.current !== null && landedAt !== seenLanded.current) changed();
-    seenLanded.current = landedAt;
-  }, [writer, landedAt, changed]);
+    if (seenLanded.current !== null && landed !== seenLanded.current) changed();
+    seenLanded.current = landed;
+  }, [writer, landed, changed]);
   const closeEditor = useCallback(() => setEditing(null), []);
   const onCounts = useCallback(() => reload(), [reload]);
 
@@ -149,7 +161,7 @@ export function App() {
           : section === 'review' ? <Review overview={overview} writer={writer} refreshWriter={refreshWriter} onCounts={onCounts} openPrompt={setEditing} version={version} />
             : section === 'week' ? <Week overview={overview} setOverview={setOverview} openPrompt={setEditing} version={version} onFindIdeas={findIdeas} />
                 : section === 'archive' ? <Archive overview={overview} openPrompt={setEditing} />
-                  : <Deploy overview={overview} reload={reload} publishAsk={publishAsk} />}
+                  : <Deploy overview={overview} reload={reload} deploy={deploy} publishAsk={publishAsk} />}
       </main>
       {editing && <Editor key={editing} promptRef={editing} onClose={closeEditor} onChanged={changed} onOpen={setEditing} />}
     </div>

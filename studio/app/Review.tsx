@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type UsageRow, type UsageSum, type UsageTotals, type WriterState, type WriteStep } from './api';
 import { formatSeconds, formatTokens, formatUsd, writeEstimate } from './format';
 import { daySlots, pickLimit } from './slots';
@@ -6,6 +6,7 @@ import { needText } from './status';
 import { FAILURE_GROUPS, failureGroup, plainFailure, type FailureGroup } from './failures';
 import { activate, CheckBadge, DaySlots, KindBadge, useAsk, useToast } from './ui';
 import { spreadOrder } from './order';
+import { listTurns } from './turns';
 import { mulberry32 } from '../../src/game/random';
 
 /** The site a source link points at, without www. */
@@ -37,7 +38,16 @@ export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, 
   useEffect(() => { sessionStorage.setItem('studio-stage', tab); }, [tab]);
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [ready, setReady] = useState<Summary[] | null>(null);
-  const loadIdeas = useCallback(() => api<Idea[]>('GET', '/api/ideas').then(setIdeas).catch((e) => toast({ text: e.message, tone: 'bad' })), [toast]);
+  // A list read before a yes or no must not arrive after it and undo it on screen.
+  const ideasTurns = useRef(listTurns()).current;
+  const loadIdeas = useCallback((): Promise<void> => {
+    const take = ideasTurns.read();
+    return api<Idea[]>('GET', '/api/ideas').then((list) => {
+      const what = take();
+      if (what === 'use') setIdeas(list);
+      if (what === 'again') return loadIdeas();
+    }).catch((e) => toast({ text: e.message, tone: 'bad' }));
+  }, [toast, ideasTurns]);
   const loadReady = useCallback(() => api<Summary[]>('GET', '/api/pool').then(setReady).catch((e) => toast({ text: e.message, tone: 'bad' })), [toast]);
   useEffect(() => { loadIdeas(); loadReady(); }, [loadIdeas, loadReady, version]);
   // Claude may refill the pile while the window is in the background.
@@ -48,16 +58,20 @@ export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, 
   }, [loadIdeas, loadReady]);
 
   const save = useCallback(async (id: string, status: IdeaStatus) => {
+    const saved = ideasTurns.change();
     setIdeas((list) => list?.map((i) => (i.id === id ? { ...i, status, failed: undefined } : i)) ?? null);
+    let ok = true;
     try {
       await api('PATCH', `/api/ideas/${id}`, { status });
       onCounts();
       refreshWriter();
     } catch (e) {
+      ok = false;
       toast({ text: `Not saved: ${(e as Error).message}`, tone: 'bad' });
-      loadIdeas();
     }
-  }, [onCounts, refreshWriter, toast, loadIdeas]);
+    // Reads the list again after a save that failed, or when a read was dropped for this decision.
+    if (saved(ok)) loadIdeas();
+  }, [onCounts, refreshWriter, toast, loadIdeas, ideasTurns]);
 
   const inbox = (ideas ?? []).filter((i) => i.status === 'new').length;
   // The Queue's ticks, kept here so Pick a day for me can tick what it picks.
@@ -229,6 +243,8 @@ function Inbox({ ideas, save, overview, writer }: {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A held key decides one idea, not one for each repeat.
+      if (e.repeat) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       if (document.querySelector('.drawer, .dialog')) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); undoLast(); return; }

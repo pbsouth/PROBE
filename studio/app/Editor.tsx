@@ -42,6 +42,9 @@ export function Editor({ promptRef, onClose, onChanged, onOpen }: {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const checkTimer = useRef<number>();
+  // The form as it is now, for a save to compare with what it sent.
+  const latest = useRef({ form, items });
+  latest.current = { form, items };
   // The drawer takes keyboard focus while it is open and gives it back when it closes.
   const drawer = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -94,9 +97,11 @@ export function Editor({ promptRef, onClose, onChanged, onOpen }: {
     if (!detail) return;
     setSaving(true);
     try {
-      const next = await api<PromptDetail>('PUT', `/api/prompts/${promptRef}`, { prompt: toPayload(detail.kind, form, items, detail.prompt), addNames: true });
+      const sent = toPayload(detail.kind, form, items, detail.prompt);
+      const next = await api<PromptDetail>('PUT', `/api/prompts/${promptRef}`, { prompt: sent, addNames: true });
       setDetail(next);
-      setDirty(false);
+      // Anything typed while the save was on its way is not saved yet.
+      setDirty(JSON.stringify(toPayload(detail.kind, latest.current.form, latest.current.items, detail.prompt)) !== JSON.stringify(sent));
       onChanged();
       toast({ text: checks.missingNames.length ? `Saved, and added ${checks.missingNames.join(', ')} to the lexicon.` : 'Saved.' });
     } catch (e) {

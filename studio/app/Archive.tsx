@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, fullDate, playedAnswer, shortDate, THEMES, type ArchivedDay, type Overview, type PlayedPrompt } from './api';
-import { activate, KindBadge, StatusBadge, useToast } from './ui';
+import { KindBadge, StatusBadge, useToast } from './ui';
 
 type Row = PlayedPrompt & { dates: string[] };
 
@@ -97,9 +97,10 @@ export function Archive({ overview, openPrompt }: { overview: Overview; openProm
             <thead><tr><th>Prompt, as played</th><th>Kind</th><th>Theme</th><th>Played</th></tr></thead>
             <tbody>
               {shownRows.map((r) => (
-                <tr key={r.ref} className="click" {...activate(() => openPrompt(r.ref))}>
+                // The row stays a table row for screen readers; the question is the button, and a click anywhere on the row works too.
+                <tr key={r.ref} className="click" onClick={() => openPrompt(r.ref)}>
                   <td>
-                    <div className="q">{r.question} <span className="ref">{r.ref}</span></div>
+                    <div className="q"><button type="button" onClick={(e) => { e.stopPropagation(); openPrompt(r.ref); }}>{r.question}</button> <span className="ref">{r.ref}</span></div>
                     <div className="a">{playedAnswer(r)}</div>
                   </td>
                   <td><KindBadge kind={r.kind} /></td>

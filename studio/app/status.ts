@@ -2,7 +2,7 @@
  * What players see on probedaily.com against what is filled here, in words:
  * the strip at the top of every page and the Publish dialog.
  */
-import type { Day, Overview } from './api';
+import type { Day, Job, Overview, Summary } from './api';
 import { shortDate } from './dates';
 
 export type SiteStatus = { tone: 'bad' | 'warn' | 'good'; text: string; action: 'publish' | 'ideas' | null };
@@ -91,4 +91,27 @@ export function publishSummary(o: Overview): string[] {
     closed.length ? `Stays closed (not filled): ${rangeText(dateRanges(closed))}.` : '',
     'Checks run first. If any fails, nothing is published.',
   ].filter(Boolean);
+}
+
+/**
+ * The prompts a live deploy would stop on: not passed their fact check, on a
+ * day the deploy checks. That is every full day ahead, and on a changed today
+ * only the prompts players do not have yet (scripts/ship.mjs). Draft days are
+ * not shipped, so they are not counted.
+ */
+export function uncheckedForDeploy(o: Overview): (Summary & { date: string })[] {
+  return o.days
+    .filter((d) => d.status === 'changed' || (!d.today && d.status === 'live'))
+    .flatMap((d) => {
+      const playing = d.today ? d.live ?? [] : [];
+      return d.prompts.filter((p) => !playing.includes(p.ref) && p.check && p.check !== 'pass').map((p) => ({ ...p, date: d.date }));
+    });
+}
+
+/** The one line that says how a finished deploy ended. Null while it runs. */
+export function deployResult(job: Pick<Job, 'done' | 'ok' | 'lines'>): string | null {
+  if (!job.done) return null;
+  if (job.ok) return job.lines.filter((l) => /^(Live at|Deployed|Dry run)/.test(l) || /^== Dry run/.test(l)).at(-1)?.replace(/^== /, '') ?? 'Finished.';
+  // The Stopped line leads a list whose rows can also say "failed", so it is looked for first.
+  return job.lines.filter((l) => l.startsWith('Stopped:')).at(-1) ?? job.lines.filter((l) => /failed/.test(l)).at(-1) ?? 'Stopped.';
 }

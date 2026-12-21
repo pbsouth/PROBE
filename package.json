@@ -14,6 +14,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "typecheck:studio": "tsc --noEmit -p studio/tsconfig.json",
     "test": "vitest run",
     "test:rules": "node --test scripts/score-rules.test.mjs",
     "check:emoji": "node scripts/check-emoji.mjs src",
@@ -25,7 +26,7 @@
     "studio": "npm --prefix studio start",
     "studio:install": "npm --prefix studio run install-app",
     "coverage": "vitest run --coverage",
-    "ci": "npm run typecheck && npm run check:emoji && npm run validate:surveys && node scripts/check-contrast.mjs && npm run coverage && npm run build"
+    "ci": "npm run typecheck && npm run typecheck:studio && npm run check:emoji && npm run validate:surveys && node scripts/check-contrast.mjs && npm run coverage && npm run build"
   },
   "dependencies": {
     "react": "^18.3.1",

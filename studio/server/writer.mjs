@@ -64,7 +64,7 @@ export function createWriter({
         if (!isSignInError(entry.text)) try { failIfKept(idea.id, { failed: entry.text }); } catch { /* the idea went away */ }
         return false;
       })
-      .then(async (result) => {
+      .then((result) => {
         active.delete(idea.id);
         const ready = entry.step === 'READY' ? /^(\S+) (PASS|FAIL|UNCHECKED)\s?(.*)$/.exec(entry.text) : null;
         const done = {
@@ -82,15 +82,15 @@ export function createWriter({
           waiting.length = 0;
           forced.clear();
         }
-        try {
-          Object.assign(done, await onLanded(done));
-        } catch (error) {
-          console.error(error);
-        }
+        // Shown and the free place refilled first: the hook can wait a long time (a fill waits for a running deploy).
         recent.unshift(done);
         recent.length = Math.min(recent.length, RECENT);
+        // state() hands out this same object, so what the hook returns shows when it arrives.
+        Promise.resolve().then(() => onLanded(done)).then((extra) => Object.assign(done, extra)).catch((error) => console.error(error));
         pump();
-      });
+      })
+      // An error here (an idea pile that cannot be read) must not end the server as an unhandled rejection.
+      .catch((error) => console.error(error));
   }
 
   function pump() {
@@ -108,7 +108,11 @@ export function createWriter({
   function enqueue(id, { delay = grace } = {}) {
     if (known(id)) return;
     if (delay > 0) {
-      const timer = setTimeout(() => { timers.delete(id); waiting.push(id); pump(); }, delay);
+      const timer = setTimeout(() => {
+        timers.delete(id);
+        waiting.push(id);
+        try { pump(); } catch (error) { console.error(error); }
+      }, delay);
       timer.unref?.();
       timers.set(id, timer);
     } else {

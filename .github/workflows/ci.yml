@@ -26,6 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      # The Studio's screens. Its own packages (Electron and the packager) are not needed for this or for the tests.
+      - run: npm run typecheck:studio
       - run: npm run check:emoji
       - run: npm run validate:surveys
       - run: node scripts/check-contrast.mjs

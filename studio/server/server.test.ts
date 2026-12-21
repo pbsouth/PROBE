@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as daily from '../../src/data/daily';
 import * as estimates from '../../src/data/estimates';
 import * as lexicon from '../../src/data/lexicon';
@@ -10,14 +13,14 @@ import * as calendar from '../../src/game/schedule';
 import * as scheduler from '../../src/game/scheduler';
 import { ESTIMATES as OLD_ESTIMATES, SURVEYS as OLD_SURVEYS } from '../../src/test/fixtures';
 import { playedRefs } from '../../scripts/archive.mjs';
-import { createHandler } from './index.mjs';
+import { createLock } from '../../scripts/writeup.mjs';
+import { createHandler, createJobs, startToken } from './index.mjs';
 import { bestDay, chooseIdeas, createStudio, decisionPatch, freshId, playOrder, successRates } from './studio.mjs';
 
 const game = { load: async () => ({ daily, estimates, lexicon, surveys, match, round, calendar, scheduler }) };
 const offline = async () => ({ ok: false, error: 'offline', dates: {} });
 const studio = createStudio({ game, live: offline, clock: () => new Date('2026-11-03T15:00:00-05:00') });
-// The catalog as it is, by kind. None of these has been played.
-const R = surveys.SURVEYS.map((s) => `r${s.id}`);
+// The catalog as it is, by kind. Most of these prompts have been played.
 const E = estimates.ESTIMATES.map((e) => `e${e.id}`);
 // r1 was played in October 2026 and later deleted. A game that still holds it shows how a played prompt is treated.
 const played = OLD_SURVEYS[0]!;
@@ -29,6 +32,26 @@ const gameWithPlayed = {
   }),
 };
 const studioWithPlayed = createStudio({ game: gameWithPlayed, live: offline, clock: () => new Date('2026-11-03T15:00:00-05:00') });
+// Made-up prompts with ids no day holds, so the rules on a day's shape do not depend on the size of the catalog.
+const madeRanks = Array.from({ length: 4 }, (_, i) => ({ ...OLD_SURVEYS[0]!, id: 900001 + i }));
+const madeEstimates = Array.from({ length: 8 }, (_, i) => ({ ...OLD_ESTIMATES[0]!, id: 900001 + i }));
+const MR = madeRanks.map((s) => `r${s.id}`);
+const ME = madeEstimates.map((e) => `e${e.id}`);
+const gameWithMadeUp = {
+  load: async () => ({
+    lexicon, match, round, calendar, scheduler,
+    surveys: { SURVEYS: madeRanks },
+    estimates: { ESTIMATES: madeEstimates },
+    daily: {
+      ...daily,
+      candidates: () => [
+        ...madeRanks.map((s) => ({ ref: `r${s.id}`, kind: 'rank', theme: s.theme, difficulty: s.difficulty })),
+        ...madeEstimates.map((e) => ({ ref: `e${e.id}`, kind: 'estimate', theme: e.theme, difficulty: e.difficulty })),
+      ],
+    },
+  }),
+};
+const studioWithMadeUp = createStudio({ game: gameWithMadeUp, live: offline, clock: () => new Date('2026-11-03T15:00:00-05:00') });
 
 describe('the Studio API', () => {
   let server: Server;
@@ -121,15 +144,153 @@ describe('the write-up queue over the API', () => {
   });
 });
 
+describe('saves over the API', () => {
+  let server: Server;
+  let port = 0;
+  let log: string[] = [];
+  let release: Record<string, () => void> = {};
+  let deploy: { id: string; done: boolean } | null = null;
+  let overviewOptions: unknown[] = [];
+  // Each save starts, then waits until the test lets it finish.
+  const slow = (name: string) => async () => {
+    log.push(`${name} starts`);
+    await new Promise<void>((resolve) => { release[name] = resolve; });
+    log.push(`${name} ends`);
+    return {};
+  };
+  const fake = {
+    saveDays: slow('days'), fill: slow('fill'), savePrompt: slow('prompt'),
+    overview: async (options: unknown) => { overviewOptions.push(options); return {}; },
+  };
+  const jobs = {
+    start: () => { log.push('deploy starts'); deploy = { id: 'd1', done: false }; return deploy; },
+    get: () => null,
+    latest: () => deploy,
+  };
+  const until = async (ready: () => boolean) => { while (!ready()) await new Promise((r) => setTimeout(r, 5)); };
+  const pause = () => new Promise((r) => setTimeout(r, 40));
+  // Counts the tasks handed to the lock, so a test can wait until a request stands in line.
+  let queued = 0;
+  const inner = createLock();
+  const lock = <T>(task: () => T | Promise<T>) => { queued += 1; return inner(task); };
+
+  beforeAll(async () => {
+    server = createServer(createHandler({ studio: fake, jobs, token: 'secret', port: () => port, lock }));
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    port = (server.address() as { port: number }).port;
+  });
+  afterAll(() => new Promise<void>((r) => server.close(() => r())));
+  beforeEach(() => { log = []; release = {}; deploy = null; overviewOptions = []; queued = 0; });
+
+  const send = (method: string, path: string, body?: unknown) => fetch(`http://127.0.0.1:${port}${path}`, {
+    method, headers: { 'x-studio-token': 'secret', 'content-type': 'application/json' }, ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+
+  it('runs one save at a time', async () => {
+    const days = send('PUT', '/api/days', { changes: {} });
+    await until(() => log.includes('days starts'));
+    const fill = send('POST', '/api/fill');
+    await pause();
+    expect(log).toEqual(['days starts']);
+    release.days!();
+    await until(() => log.includes('fill starts'));
+    release.fill!();
+    expect((await days).status).toBe(200);
+    expect((await fill).status).toBe(200);
+    expect(log).toEqual(['days starts', 'days ends', 'fill starts', 'fill ends']);
+  });
+
+  it('starts a deploy after the save in flight, and refuses a save that waited behind it', async () => {
+    const days = send('PUT', '/api/days', { changes: {} });
+    await until(() => log.includes('days starts'));
+    const started = send('POST', '/api/deploy', {});
+    // The deploy must stand in line before the late save is sent, or the save would run first.
+    await until(() => queued === 2);
+    // No deploy runs yet, so this save gets past the first check and waits in line.
+    const late = send('PUT', '/api/prompts/e900001', { prompt: {} });
+    await until(() => queued === 3);
+    expect(log).toEqual(['days starts']);
+    release.days!();
+    // Whatever stood next in line has started. A late save that ran after all is let go, so a wrong order fails here and does not wait for the timeout.
+    await until(() => log.length >= 3);
+    release.prompt?.();
+    expect((await days).status).toBe(200);
+    expect((await started).status).toBe(200);
+    expect((await late).status).toBe(409);
+    expect(log).toEqual(['days starts', 'days ends', 'deploy starts']);
+  });
+
+  it('does not record the archive while a deploy runs', async () => {
+    await send('GET', '/api/overview');
+    deploy = { id: 'd1', done: false };
+    await send('GET', '/api/overview');
+    expect(overviewOptions).toEqual([{ refreshLive: false, record: true }, { refreshLive: false, record: false }]);
+  });
+
+  it('refuses a body that is not a JSON object', async () => {
+    for (const body of [null, [], 'text', 5]) {
+      const res = await send('PUT', '/api/days', body);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/JSON object/);
+    }
+    expect(log).toEqual([]);
+  });
+
+  it('refuses an empty token or a flag in its place', () => {
+    expect(() => startToken('')).toThrow(/--token/);
+    expect(() => startToken('--port')).toThrow(/--token/);
+    expect(startToken('dev')).toBe('dev');
+    expect(startToken(undefined)).toMatch(/^[0-9a-f]{48}$/);
+  });
+});
+
+describe('server jobs', () => {
+  it('stops a running fact check when asked, and says when no job runs', async () => {
+    // A stand-in script that would run for a minute, so no real check or deploy starts.
+    const dir = mkdtempSync(join(tmpdir(), 'studio-jobs-'));
+    const script = join(dir, 'wait.mjs');
+    writeFileSync(script, 'setTimeout(() => {}, 60_000);\n');
+    try {
+      const jobs = createJobs({ scripts: { verify: script, deploy: script } });
+      await jobs.idle('verify');
+      const job = jobs.start('verify', []);
+      expect(() => jobs.start('verify', [])).toThrow(/already running/);
+      jobs.stop('verify');
+      await jobs.idle('verify');
+      expect(job).toMatchObject({ done: true, ok: false });
+      // Nothing runs now, so stopping again does nothing.
+      jobs.stop('verify');
+      jobs.stop('deploy');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('Studio edits', () => {
+  it('refuses a week save built on a day that has changed since', async () => {
+    // The made-up ref is on no day, so what the caller saw can never match.
+    await expect(studioWithMadeUp.saveDays({ '2026-11-05': [] }, { before: { '2026-11-05': [ME[0]] } })).rejects.toMatchObject({ status: 409, message: expect.stringMatching(/changed/) });
+  });
+
+  it('needs a reason in words to retire a prompt', async () => {
+    await expect(studioWithPlayed.retire('r1', 5)).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/Say why/) });
+    await expect(studioWithPlayed.retire('r1', '   ')).rejects.toThrow(/Say why/);
+  });
+
+  it('needs a list of names for the lexicon, and words for an idea', async () => {
+    await expect(studio.addNames('country', 'France')).rejects.toMatchObject({ status: 400 });
+    expect(() => studio.addIdea(5)).toThrow(/Type the idea/);
+  });
+
   it('refuses to change a day that has passed, but lets today through', async () => {
     await expect(studio.saveDays({ '2026-10-25': [] })).rejects.toThrow(/has passed/);
     // Today gets past the date check and stops at the next rule instead.
-    await expect(studio.saveDays({ '2026-11-03': [...E.slice(0, 3), ...R.slice(0, 4)] })).rejects.toThrow(/three rank prompts/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-03': [...ME.slice(0, 3), ...MR.slice(0, 4)] })).rejects.toThrow(/three rank prompts/);
   });
 
   it('refuses the same prompt twice on a day', async () => {
-    await expect(studio.saveDays({ '2026-11-03': [E[0], E[0]] })).rejects.toThrow(/same prompt twice/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-03': [ME[0], ME[0]] })).rejects.toThrow(/same prompt twice/);
   });
 
   it('refuses a prompt that no longer exists', async () => {
@@ -138,9 +299,9 @@ describe('Studio edits', () => {
   });
 
   it('keeps a day under seven prompts as a draft, but no more than 3 rank or 4 estimate', async () => {
-    await expect(studio.saveDays({ '2026-11-05': R.slice(0, 4) })).rejects.toThrow(/three rank prompts/);
-    await expect(studio.saveDays({ '2026-11-05': E.slice(0, 5) })).rejects.toThrow(/four estimates/);
-    await expect(studio.saveDays({ '2026-11-05': E.slice(0, 8) })).rejects.toThrow(/at most seven/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-05': MR.slice(0, 4) })).rejects.toThrow(/three rank prompts/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-05': ME.slice(0, 5) })).rejects.toThrow(/four estimates/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-05': ME.slice(0, 8) })).rejects.toThrow(/at most seven/);
   });
 
   it('refuses a day gaining a played prompt, and will not edit one', async () => {
@@ -211,9 +372,10 @@ describe('Studio edits', () => {
     expect(problems.join(' ')).toMatch(/must open "According to/);
   });
 
-  it('does not ask an existing prompt to open According to', async () => {
-    const e264 = estimates.ESTIMATES.find((e) => e.id === 264)!;
-    const { problems } = await studio.checkDraft('e264', { ...e264 });
+  it('does not ask a played prompt to open According to', async () => {
+    // r1 is the played fixture prompt. Its question does not open "According to".
+    expect(playedRefs().has('r1')).toBe(true);
+    const { problems } = await studioWithPlayed.checkDraft('r1', { ...played });
     expect(problems.join(' ')).not.toMatch(/According to/);
   });
 
@@ -226,7 +388,7 @@ describe('Studio edits', () => {
 
   it('flags a question over the limit and a broken slider', async () => {
     const ref = 'e1';
-    const { problems } = await studio.checkDraft(ref, { ...estimates.ESTIMATES[0], question: 'x'.repeat(111), min: 200, max: 100 });
+    const { problems } = await studio.checkDraft(ref, { ...OLD_ESTIMATES[0]!, question: 'x'.repeat(111), min: 200, max: 100 });
     expect(problems.join(' ')).toMatch(/111 characters/);
     expect(problems.join(' ')).toMatch(/Slider/);
   });

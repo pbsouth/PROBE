@@ -32,6 +32,8 @@ export function Week({ overview, setOverview, openPrompt, version, onFindIdeas }
   const [poolVersion, setPoolVersion] = useState(0);
   const days = overview.days;
   const byDate = useMemo(() => new Map(days.map((d) => [d.date, d])), [days]);
+  // A drag from a day names a place in it, which may hold another prompt once the days have reloaded.
+  useEffect(() => { setDrag((d) => (d && !('pool' in d) ? null : d)); }, [days]);
   const verify = useJob(async (job) => {
     setOverview(await api<Overview>('GET', '/api/overview'));
     setPoolVersion((v) => v + 1);
@@ -46,12 +48,15 @@ export function Week({ overview, setOverview, openPrompt, version, onFindIdeas }
     const before: Changes = Object.fromEntries(Object.keys(changes).map((d) => [d, byDate.get(d)?.refs ?? []]));
     setBusy(true);
     try {
-      setOverview(await api<Overview>('PUT', '/api/days', { changes }));
+      // `before` is what this change was built on: the server refuses it if a day has changed since.
+      setOverview(await api<Overview>('PUT', '/api/days', { changes, before }));
       setPoolVersion((v) => v + 1);
       if (record) setHistory((h) => [...h.slice(-49), before]);
       return true;
     } catch (e) {
       toast({ text: (e as Error).message, tone: 'bad' });
+      // The week shown may be out of date, so it is read again.
+      api<Overview>('GET', '/api/overview').then(setOverview).catch(() => {});
       return false;
     } finally {
       setBusy(false);
@@ -186,7 +191,7 @@ export function Week({ overview, setOverview, openPrompt, version, onFindIdeas }
         </div>
       </div>
     </div>
-      {poolOpen && <Pool key={`${poolVersion}:${version}`} onDrag={(s) => setDrag(s ? { pool: s } : null)} openPrompt={openPrompt} />}
+      {poolOpen && <Pool reloadKey={`${poolVersion}:${version}`} onDrag={(s) => setDrag(s ? { pool: s } : null)} openPrompt={openPrompt} />}
     </div>
   );
 
@@ -264,14 +269,19 @@ export function Week({ overview, setOverview, openPrompt, version, onFindIdeas }
   }
 }
 
-function Pool({ onDrag, openPrompt }: { onDrag: (s: Summary | null) => void; openPrompt: (ref: string) => void }) {
+function Pool({ reloadKey, onDrag, openPrompt }: {
+  /** Changes when Ready may have changed. The list reloads and the search and filters stay. */
+  reloadKey: string;
+  onDrag: (s: Summary | null) => void;
+  openPrompt: (ref: string) => void;
+}) {
   const [pool, setPool] = useState<Summary[] | null>(null);
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('');
   const [theme, setTheme] = useState('');
   const [difficulty, setDifficulty] = useState('');
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { api<Summary[]>('GET', '/api/pool').then(setPool).catch((e) => setError((e as Error).message)); }, []);
+  useEffect(() => { api<Summary[]>('GET', '/api/pool').then(setPool).catch((e) => setError((e as Error).message)); }, [reloadKey]);
   const shown = (pool ?? []).filter((p) =>
     (!kind || p.kind === kind) && (!theme || p.theme === theme) && (!difficulty || p.difficulty === difficulty)
     && (!q || `${p.question} ${answerText(p)} ${p.ref}`.toLowerCase().includes(q.toLowerCase())));
