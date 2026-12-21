@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quitWarning, sameOrigin, unfinished } from '../electron/helpers.mjs';
+import { quitOffer, quitWarning, sameOrigin, unfinished } from '../electron/helpers.mjs';
 
 describe('sameOrigin', () => {
   const studio = 'http://127.0.0.1:5180';
@@ -46,6 +46,12 @@ describe('quitWarning', () => {
     expect(quitWarning({ deploying: true, writing: 0 })).toMatch(/^A publish is running\./);
   });
 
+  it('says the Studio stays open for a publish, not that the publish goes on without it', () => {
+    const text = quitWarning({ deploying: true, writing: 0 });
+    expect(text).toMatch(/stays open until it ends/);
+    expect(text).not.toMatch(/if you quit/);
+  });
+
   it('counts the write-ups in the singular and the plural', () => {
     expect(quitWarning({ deploying: false, writing: 1 })).toMatch(/^1 write-up is in progress\./);
     expect(quitWarning({ deploying: false, writing: 4 })).toMatch(/^4 write-ups are in progress\./);
@@ -53,5 +59,25 @@ describe('quitWarning', () => {
 
   it('gives both, each in its own paragraph', () => {
     expect(quitWarning({ deploying: true, writing: 2 }).split('\n\n')).toHaveLength(2);
+  });
+});
+
+describe('quitOffer', () => {
+  it('holds nothing when nothing is in progress', () => {
+    expect(quitOffer({ deploying: false, writing: 0 })).toBeNull();
+  });
+
+  it('offers no quit during a publish, only a quit after it ends', () => {
+    for (const writing of [0, 2]) {
+      const offer = quitOffer({ deploying: true, writing });
+      expect(offer?.buttons).toEqual(['Keep open', 'Quit when the publish ends']);
+      expect(offer?.quit).toBe('later');
+    }
+  });
+
+  it('offers a quit now when only write-ups are in progress', () => {
+    const offer = quitOffer({ deploying: false, writing: 1 });
+    expect(offer?.buttons).toEqual(['Keep open', 'Quit']);
+    expect(offer?.quit).toBe('now');
   });
 });

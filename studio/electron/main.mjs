@@ -1,8 +1,8 @@
 /**
  * PROBE Studio's window. Starts the local server (studio/server/index.mjs) with
  * the user's own node, waits for its address, and shows the app. Closing the
- * window quits the app and stops the server. While a publish or a write-up
- * runs, it asks first.
+ * window quits the app and stops the server. While a write-up runs, it asks
+ * first. While a publish runs, it stays open until the publish ends.
  *
  * Apps opened from the Dock get a bare PATH, so the user's login-shell PATH is
  * borrowed first: the server needs node, npm, git and firebase.
@@ -12,7 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { quitWarning, sameOrigin, unfinished } from './helpers.mjs';
+import { quitOffer, sameOrigin, unfinished } from './helpers.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const SERVER = join(REPO, 'studio/server/index.mjs');
@@ -59,6 +59,8 @@ function startServer() {
     server.on('error', (error) => { clearTimeout(timer); reject(new Error(`Could not run node: ${error.message}. Is Node.js installed?`)); });
     server.on('exit', (code) => {
       clearTimeout(timer);
+      // A server that is gone has no work to wait for.
+      work = IDLE;
       if (window && !app.isQuitting) {
         dialog.showErrorBox('PROBE Studio stopped', `The Studio server exited (code ${code}).\n\n${output.slice(-2000)}`);
         app.quit();
@@ -81,9 +83,21 @@ function menu() {
   ]);
 }
 
-/** Work the server has in hand that a quit would cut off or hide. Nothing when it cannot be asked. */
-async function unfinishedWork() {
-  if (!studioUrl) return { deploying: false, writing: 0 };
+const IDLE = { deploying: false, writing: 0 };
+/**
+ * The work the server had in hand when it was last asked. A quit must be held
+ * or let through at once, with no time to ask, so this is kept up to date by
+ * watchWork.
+ */
+let work = IDLE;
+/** Set by "Quit when the publish ends". */
+let quitAfterDeploy = false;
+let quitConfirmed = false;
+let quitAsking = false;
+
+/** Asks the server what a quit would cut off or hide. Keeps the last answer when it cannot be asked. */
+async function readWork() {
+  if (!studioUrl) return;
   const { origin, searchParams } = new URL(studioUrl);
   const ask = async (path) => {
     const res = await fetch(`${origin}${path}`, { headers: { 'x-studio-token': searchParams.get('t') ?? '' }, signal: AbortSignal.timeout(2000) });
@@ -91,42 +105,57 @@ async function unfinishedWork() {
   };
   try {
     const [{ job }, writer] = await Promise.all([ask('/api/jobs/latest/deploy'), ask('/api/writer')]);
-    return unfinished({ job }, writer);
+    work = unfinished({ job }, writer);
   } catch {
-    return { deploying: false, writing: 0 };
+    // The next turn asks again.
+  }
+  if (quitAfterDeploy && !work.deploying && !quitAsking) {
+    quitConfirmed = true;
+    app.quit();
   }
 }
 
-let quitConfirmed = false;
-let quitAsking = false;
+/** Reads the server's work every two seconds, one question at a time. */
+function watchWork() {
+  let asking = false;
+  setInterval(() => {
+    if (asking) return;
+    asking = true;
+    readWork().finally(() => { asking = false; });
+  }, 2000);
+}
 
 /**
- * Holds a quit or a window close until the editor has been asked about work
- * in progress. The server lets a running publish finish after the window is
- * gone, but then nobody sees how it ended.
+ * Holds a quit or a window close while a publish or a write-up runs, and asks
+ * the editor. Returns whether it held it. With nothing in progress it does
+ * not touch the event, so a restart or a log out of the Mac is not cancelled.
  */
 function holdQuit(event) {
-  if (quitConfirmed) return;
+  if (quitConfirmed) return false;
+  const offer = quitOffer(work);
+  if (!offer) return false;
   event.preventDefault();
-  if (quitAsking) return;
+  if (quitAsking) return true;
   quitAsking = true;
-  (async () => {
-    const detail = quitWarning(await unfinishedWork());
-    if (!detail) return true;
-    const options = { type: 'warning', message: 'PROBE Studio is still working', detail, buttons: ['Keep open', 'Quit'], defaultId: 0, cancelId: 0 };
-    const { response } = await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
-    return response === 1;
-  })().catch(() => true).then((quit) => {
+  const options = { type: 'warning', message: 'PROBE Studio is still working', detail: offer.detail, buttons: offer.buttons, defaultId: 0, cancelId: 0 };
+  (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options)).then(({ response }) => response === 1, () => false).then((agreed) => {
     quitAsking = false;
-    if (!quit) return;
+    if (!agreed) return;
+    if (offer.quit === 'later') {
+      // readWork quits when the deploy is done.
+      quitAfterDeploy = true;
+      return;
+    }
     quitConfirmed = true;
     app.quit();
   });
+  return true;
 }
 
 async function open() {
   const url = await startServer();
   studioUrl = url;
+  watchWork();
   const local = new URL(url).origin;
   window = new BrowserWindow({
     width: 1440,
@@ -166,8 +195,7 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.on('before-quit', (event) => {
-    holdQuit(event);
-    if (!quitConfirmed) return;
+    if (holdQuit(event)) return;
     app.isQuitting = true;
     server?.kill('SIGTERM');
   });

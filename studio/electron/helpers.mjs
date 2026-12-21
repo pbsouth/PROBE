@@ -22,10 +22,24 @@ export function unfinished({ job } = {}, writer = {}) {
   return { deploying: Boolean(job && !job.done), writing: (writer.active?.length ?? 0) + (writer.waiting?.length ?? 0) };
 }
 
-/** What a quit would cut off or hide, as the text of the question. Empty when there is nothing. */
+/** What a quit would cut off, as the text of the question. Empty when there is nothing. */
 export function quitWarning({ deploying, writing }) {
   return [
-    deploying && 'A publish is running. It will finish if you quit, but you will not see whether it worked.',
+    deploying && 'A publish is running. PROBE Studio stays open until it ends, so that you see whether it worked.',
     writing && `${writing} write-up${writing === 1 ? ' is' : 's are'} in progress. Quitting loses that work, and the ideas go back to the Queue.`,
   ].filter(Boolean).join('\n\n');
+}
+
+/**
+ * What to ask before a quit: null when nothing is in progress. During a
+ * publish there is no quit, only a quit after it ends: the server outlives
+ * the window until the deploy is done, and a Studio opened again in that
+ * time would start a second server on the same files.
+ */
+export function quitOffer(work) {
+  const detail = quitWarning(work);
+  if (!detail) return null;
+  return work.deploying
+    ? { detail, buttons: ['Keep open', 'Quit when the publish ends'], quit: 'later' }
+    : { detail, buttons: ['Keep open', 'Quit'], quit: 'now' };
 }
