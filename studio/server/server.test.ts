@@ -1,4 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as daily from '../../src/data/daily';
 import * as estimates from '../../src/data/estimates';
@@ -11,7 +14,7 @@ import * as scheduler from '../../src/game/scheduler';
 import { ESTIMATES as OLD_ESTIMATES, SURVEYS as OLD_SURVEYS } from '../../src/test/fixtures';
 import { playedRefs } from '../../scripts/archive.mjs';
 import { createLock } from '../../scripts/writeup.mjs';
-import { createHandler, startToken } from './index.mjs';
+import { createHandler, createJobs, startToken } from './index.mjs';
 import { bestDay, chooseIdeas, createStudio, decisionPatch, freshId, playOrder, successRates } from './studio.mjs';
 
 const game = { load: async () => ({ daily, estimates, lexicon, surveys, match, round, calendar, scheduler }) };
@@ -230,6 +233,29 @@ describe('saves over the API', () => {
     expect(() => startToken('--port')).toThrow(/--token/);
     expect(startToken('dev')).toBe('dev');
     expect(startToken(undefined)).toMatch(/^[0-9a-f]{48}$/);
+  });
+});
+
+describe('server jobs', () => {
+  it('stops a running fact check when asked, and says when no job runs', async () => {
+    // A stand-in script that would run for a minute, so no real check or deploy starts.
+    const dir = mkdtempSync(join(tmpdir(), 'studio-jobs-'));
+    const script = join(dir, 'wait.mjs');
+    writeFileSync(script, 'setTimeout(() => {}, 60_000);\n');
+    try {
+      const jobs = createJobs({ scripts: { verify: script, deploy: script } });
+      await jobs.idle('verify');
+      const job = jobs.start('verify', []);
+      expect(() => jobs.start('verify', [])).toThrow(/already running/);
+      jobs.stop('verify');
+      await jobs.idle('verify');
+      expect(job).toMatchObject({ done: true, ok: false });
+      // Nothing runs now, so stopping again does nothing.
+      jobs.stop('verify');
+      jobs.stop('deploy');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

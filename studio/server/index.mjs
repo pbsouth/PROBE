@@ -5,7 +5,10 @@
  * token printed at start, because it can edit the repo and deploy the site.
  *
  *   node studio/server/index.mjs          random port and token; prints STUDIO_READY <url>
- *   node studio/server/index.mjs --port 5180 --token dev   a fixed port and token, for the Browser pane
+ *   node studio/server/index.mjs --port 5180 --token dev   a fixed port and token
+ *
+ * This is the live Studio: it deploys the site and spends Claude usage. To try
+ * the screens in a browser, run the sandbox (studio/server/sandbox.mjs) instead.
  */
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -41,11 +44,11 @@ const STARTED_WITH = codeFingerprint();
 const stale = () => { try { return codeFingerprint() !== STARTED_WITH; } catch { return false; } };
 
 /** Deploys and fact checks, run as child scripts and kept in memory while the app is open. */
-function createJobs() {
+export function createJobs({ scripts = { deploy: 'scripts/ship.mjs', verify: 'scripts/verify.mjs' } } = {}) {
   const jobs = new Map();
   const running = new Map();
   const finished = new Map();
-  const scripts = { deploy: 'scripts/ship.mjs', verify: 'scripts/verify.mjs' };
+  const children = new Map();
   const busy = { deploy: 'A deploy is already running.', verify: 'A fact check is already running.' };
   return {
     start(kind, args) {
@@ -56,6 +59,7 @@ function createJobs() {
       const take = (chunk) => job.lines.push(...String(chunk).replace(/\x1b\[[0-9;]*m/g, '').split('\n').filter((l, i, a) => l || i < a.length - 1));
       child.stdout.on('data', take);
       child.stderr.on('data', take);
+      children.set(kind, child);
       finished.set(kind, new Promise((resolve) => {
         child.on('error', (error) => { job.lines.push(`Could not start: ${error.message}`); job.done = true; job.ok = false; resolve(); });
         child.on('close', (code) => { job.done = true; job.ok = code === 0; resolve(); });
@@ -68,6 +72,10 @@ function createJobs() {
     latest: (kind) => running.get(kind) ?? null,
     /** Resolves once no job of this kind is running. */
     idle: (kind) => finished.get(kind) ?? Promise.resolve(),
+    /** Ends a running job of this kind. Meant for a fact check, which can be run again. */
+    stop(kind) {
+      if (running.get(kind) && !running.get(kind).done) children.get(kind)?.kill('SIGTERM');
+    },
   };
 }
 
@@ -243,8 +251,18 @@ async function main() {
       fillDays();
     },
   });
+  // When the window quits, its end of these pipes closes. A write to them must not end the wait below.
+  process.stdout.on('error', () => {});
+  process.stderr.on('error', () => {});
+  let stopping = false;
   const stop = async () => {
+    // A second signal does not wait.
+    if (stopping) process.exit(1);
+    stopping = true;
+    // A fact check can be run again. A deploy is left to finish: cut short, it can stop between its commit and the upload.
+    jobs.stop('verify');
     await Promise.allSettled([close(), game.close()]);
+    await jobs.idle('deploy');
     process.exit(0);
   };
   process.on('SIGINT', stop);
