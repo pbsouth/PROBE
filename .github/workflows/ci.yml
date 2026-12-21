@@ -24,8 +24,16 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            studio/package-lock.json
       - run: npm ci
+      # PROBE Studio has its own packages. The typecheck needs no Electron binary, so the download is skipped.
+      - run: npm --prefix studio ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: npm run typecheck
+      - run: npm run typecheck:studio
       - run: npm run check:emoji
       - run: npm run validate:surveys
       - run: node scripts/check-contrast.mjs
