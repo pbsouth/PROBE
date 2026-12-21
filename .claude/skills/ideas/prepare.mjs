@@ -28,8 +28,8 @@ const Q_MAX = { rank: 80, estimate: 110 };
 
 async function gamePrompts() {
   const { createServer } = await import(join(ROOT, 'node_modules/vite/dist/node/index.js'));
-  process.chdir(ROOT);
-  const server = await createServer({ appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
+  // The root is given to Vite, not set with chdir, so a relative <file> or <ideasDir> still means the folder the command ran in.
+  const server = await createServer({ root: ROOT, appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
   try {
     const [{ SURVEYS }, { ESTIMATES }] = await Promise.all([server.ssrLoadModule('/src/data/surveys.ts'), server.ssrLoadModule('/src/data/estimates.ts')]);
     const catalog = [
@@ -62,7 +62,9 @@ function closeTo(a, b) {
 // Compared without the "According to <source>, " opening, so a shared source never makes two ideas look alike.
 const shape = (idea) => ({ q: idea.q, words: words(splitAccording(idea.q)?.rest ?? idea.q), five: (idea.five ?? []).map(key) });
 
-function problem(idea) {
+/** Why an idea is malformed, or null. */
+export function problem(idea) {
+  if (!idea || typeof idea !== 'object' || Array.isArray(idea)) return 'not an object';
   if (typeof idea.q !== 'string' || !idea.q.trim()) return 'no question';
   if (!/^[\x20-\x7e]+$/.test(idea.q)) return 'question is not plain ASCII';
   const opening = openingProblems(idea.q)[0];
@@ -71,6 +73,7 @@ function problem(idea) {
   if (!THEMES.includes(idea.theme)) return `unknown theme ${idea.theme}`;
   if (idea.kind === 'rank') {
     if (!Array.isArray(idea.five) || idea.five.length !== 5) return 'not exactly five';
+    if (idea.five.some((n) => typeof n !== 'string' || !n.trim())) return 'a name is not text';
     if (new Set(idea.five.map(key)).size !== 5) return 'repeats a name';
     return null;
   }
@@ -78,44 +81,71 @@ function problem(idea) {
   return `unknown kind ${idea.kind}`;
 }
 
-async function add(ideasDir, dry) {
-  const seen = (await gamePrompts()).map(shape);
-  seen.push(...readIdeas().filter((d) => d.q).map(shape));
+/**
+ * Sort each lens file's ideas into those ready for the pile and those dropped, with why.
+ * `files` holds { lens, text }; `seen` holds the shapes of what exists and grows with each idea kept.
+ * A file or an idea that is malformed is dropped, never thrown on, so one bad entry cannot lose a batch.
+ */
+export function sift(files, seen) {
   const ready = [];
   const dropped = [];
-  for (const file of readdirSync(ideasDir).filter((f) => f.endsWith('.json')).sort()) {
-    const lens = file.slice(0, -5);
-    let kept = 0;
-    for (const idea of JSON.parse(readFileSync(join(ideasDir, file), 'utf8'))) {
+  const kept = {};
+  for (const { lens, text } of files) {
+    kept[lens] = 0;
+    let list;
+    try {
+      list = JSON.parse(text);
+    } catch {
+      dropped.push(`${lens}: file is not valid JSON`);
+      continue;
+    }
+    if (!Array.isArray(list)) {
+      dropped.push(`${lens}: file is not a JSON array`);
+      continue;
+    }
+    for (const idea of list) {
       const wrong = problem(idea);
-      const near = wrong ? null : seen.find((s) => closeTo(shape(idea), s));
+      const mine = wrong ? null : shape(idea);
+      const near = mine ? seen.find((s) => closeTo(mine, s)) : null;
       if (wrong || near) {
-        dropped.push(`${lens}: ${idea.q}  (${wrong ?? `close to: ${near.q}`})`);
+        dropped.push(`${lens}: ${typeof idea?.q === 'string' ? idea.q : JSON.stringify(idea)}  (${wrong ?? `close to: ${near.q}`})`);
         continue;
       }
-      seen.push(shape(idea));
+      seen.push(mine);
       const { kind, q, five, answer, hook, theme, difficulty, shaky, source } = idea;
       ready.push({
         kind, q, hook: hook ?? '', theme, difficulty: difficulty ?? '', lens,
         ...(five && { five }), ...(answer && { answer }), ...(shaky && { shaky: true }), ...(source && { source }),
       });
-      kept += 1;
+      kept[lens] += 1;
     }
-    console.log(`${lens}: ${kept}`);
   }
+  return { ready, dropped, kept };
+}
+
+async function add(ideasDir, dry) {
+  const seen = (await gamePrompts()).map(shape);
+  seen.push(...readIdeas().filter((d) => d.q).map(shape));
+  const files = readdirSync(ideasDir).filter((f) => f.endsWith('.json')).sort().map((file) => ({ lens: file.slice(0, -5), text: readFileSync(join(ideasDir, file), 'utf8') }));
+  const { ready, dropped, kept } = sift(files, seen);
+  for (const [lens, count] of Object.entries(kept)) console.log(`${lens}: ${count}`);
   if (!dry) addIdeas(ready);
   console.log(`\n${ready.length} ${dry ? 'would be added' : 'added to archive/ideas.jsonl'}, ${dropped.length} dropped`);
   for (const line of dropped) console.log(`  ${line}`);
 }
 
-const [mode, ...args] = process.argv.slice(2);
-if (mode === 'existing' && args[0]) {
-  const lines = (await gamePrompts()).map((p) => `${p.ref} [${p.theme}] ${p.q}: ${p.five?.length ? p.five.join(', ') : p.answer ?? ''}`);
-  writeFileSync(args[0], `${lines.join('\n')}\n`);
-  console.log(`${lines.length} prompts written`);
-} else if (mode === 'add' && args[0]) {
-  await add(args[0], args.includes('--dry'));
-} else {
-  console.error('usage: prepare.mjs existing <file> | add <ideasDir> [--dry]');
-  process.exitCode = 1;
+async function main() {
+  const [mode, ...args] = process.argv.slice(2);
+  if (mode === 'existing' && args[0]) {
+    const lines = (await gamePrompts()).map((p) => `${p.ref} [${p.theme}] ${p.q}: ${p.five?.length ? p.five.join(', ') : p.answer ?? ''}`);
+    writeFileSync(args[0], `${lines.join('\n')}\n`);
+    console.log(`${lines.length} prompts written`);
+  } else if (mode === 'add' && args[0]) {
+    await add(args[0], args.includes('--dry'));
+  } else {
+    console.error('usage: prepare.mjs existing <file> | add <ideasDir> [--dry]');
+    process.exitCode = 1;
+  }
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
