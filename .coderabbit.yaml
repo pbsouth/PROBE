@@ -2,6 +2,8 @@
 # CodeRabbit reviews each pull request. .claude/CLAUDE.md and CONTRIBUTING.md say how a change lands.
 language: en-US
 reviews:
+  # No poem in the review summary.
+  poem: false
   path_filters:
     # Generated output and records, not code to review.
     - "!dist/**"
