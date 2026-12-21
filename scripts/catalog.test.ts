@@ -45,6 +45,13 @@ describe('catalog writer', () => {
     expect(findEntry(next, 9999)).not.toBeNull();
   });
 
+  it('refuses an entry with no closing line instead of writing over the file', () => {
+    const text = `export const X = [\n${serialize('estimate', { ...OLD[0]!, id: 9998 })}${serialize('estimate', { ...OLD[1]!, id: 9999 }).replace(/  \},\n$/, '  }\n')}];\n`;
+    expect(findEntry(text, 9998)).not.toBeNull();
+    expect(() => findEntry(text, 9999)).toThrow(/no closing/);
+    expect(() => withPrompt(text, 'estimate', { ...OLD[1]!, id: 9999 })).toThrow(/no closing/);
+  });
+
   it('quotes and groups like the catalogs do', () => {
     expect(quote('Nile')).toBe("'Nile'");
     expect(quote("Domino's")).toBe('"Domino\'s"');

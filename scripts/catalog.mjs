@@ -70,6 +70,7 @@ export function findEntry(text, id) {
   const start = [number(id), String(id)].map((n) => text.indexOf(`\n  {\n    id: ${n},\n`)).find((i) => i !== -1) ?? -1;
   if (start === -1) return null;
   const end = text.indexOf('\n  },\n', start + 1);
+  if (end === -1) throw new Error(`catalog: entry ${id} has no closing "  }," line`);
   return { start: start + 1, end: end + '\n  },\n'.length };
 }
 
