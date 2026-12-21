@@ -9,17 +9,19 @@
  */
 import { packager } from '@electron/packager';
 import { spawnSync } from 'node:child_process';
-import { accessSync, constants, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const STUDIO = fileURLToPath(new URL('..', import.meta.url));
+const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const NAME = 'PROBE Studio';
 
 function run(command, args) {
   const result = spawnSync(command, args, { encoding: 'utf8' });
-  if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed:\n${result.stderr || result.stdout}`);
+  // A command that could not start has no output, only an error.
+  if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed:\n${result.error?.message ?? (result.stderr || result.stdout)}`);
   return result.stdout;
 }
 
@@ -50,7 +52,21 @@ function destination() {
   throw new Error('Neither /Applications nor ~/Applications is writable.');
 }
 
+/** Whether this checkout is a linked git worktree: a temporary folder for one branch. */
+export function linkedWorktree(cwd = STUDIO) {
+  const dir = (flag) => {
+    const result = spawnSync('git', ['rev-parse', '--path-format=absolute', flag], { cwd, encoding: 'utf8' });
+    return result.status === 0 ? result.stdout.trim() : '';
+  };
+  const own = dir('--git-dir');
+  const shared = dir('--git-common-dir');
+  return Boolean(own && shared && own !== shared);
+}
+
 async function main() {
+  if (process.platform !== 'darwin') throw new Error(`${NAME}.app can only be built on macOS.`);
+  // The app runs the code and data of the checkout that installed it, so that must be the folder that stays.
+  if (linkedWorktree()) throw new Error(`${REPO} is a git worktree. Run "npm run studio:install" in the main folder, or the app stops working when this worktree is removed.`);
   const work = mkdtempSync(join(tmpdir(), 'probe-studio-'));
   try {
     const stage = join(work, 'stage');
@@ -77,15 +93,21 @@ async function main() {
     // Renaming the bundle invalidates Electron's signature; an ad-hoc one lets macOS run it.
     run('codesign', ['--force', '--deep', '--sign', '-', app]);
     const target = join(destination(), `${NAME}.app`);
+    // Copied beside the old app first, so a copy that fails leaves the old app in place.
+    const staged = `${target}.new`;
+    rmSync(staged, { recursive: true, force: true });
+    cpSync(app, staged, { recursive: true, verbatimSymlinks: true });
     rmSync(target, { recursive: true, force: true });
-    cpSync(app, target, { recursive: true, verbatimSymlinks: true });
-    console.log(`Installed ${target}`);
+    renameSync(staged, target);
+    console.log(`Installed ${target}, which runs the Studio from ${REPO}`);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 }
 
-main().catch((error) => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
