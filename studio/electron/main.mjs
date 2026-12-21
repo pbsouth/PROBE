@@ -12,6 +12,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { quitWarning, sameOrigin, unfinished } from './helpers.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const SERVER = join(REPO, 'studio/server/index.mjs');
@@ -90,7 +91,7 @@ async function unfinishedWork() {
   };
   try {
     const [{ job }, writer] = await Promise.all([ask('/api/jobs/latest/deploy'), ask('/api/writer')]);
-    return { deploying: Boolean(job && !job.done), writing: (writer.active?.length ?? 0) + (writer.waiting?.length ?? 0) };
+    return unfinished({ job }, writer);
   } catch {
     return { deploying: false, writing: 0 };
   }
@@ -110,12 +111,8 @@ function holdQuit(event) {
   if (quitAsking) return;
   quitAsking = true;
   (async () => {
-    const { deploying, writing } = await unfinishedWork();
-    if (!deploying && !writing) return true;
-    const detail = [
-      deploying && 'A publish is running. It will finish if you quit, but you will not see whether it worked.',
-      writing && `${writing} write-up${writing === 1 ? ' is' : 's are'} in progress. Quitting loses that work, and the ideas go back to the Queue.`,
-    ].filter(Boolean).join('\n\n');
+    const detail = quitWarning(await unfinishedWork());
+    if (!detail) return true;
     const options = { type: 'warning', message: 'PROBE Studio is still working', detail, buttons: ['Keep open', 'Quit'], defaultId: 0, cancelId: 0 };
     const { response } = await (window ? dialog.showMessageBox(window, options) : dialog.showMessageBox(options));
     return response === 1;
@@ -148,10 +145,7 @@ async function open() {
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event, target) => {
-    // Compared as origins: a look-alike such as http://127.0.0.1:5180@evil.example starts with the same text.
-    let same = false;
-    try { same = new URL(target).origin === local; } catch { /* not a URL: blocked */ }
-    if (!same) {
+    if (!sameOrigin(target, local)) {
       event.preventDefault();
       if (/^https?:/.test(target)) shell.openExternal(target);
     }
