@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { readDays } from './archive.mjs';
 import { readIdeas, updateIdea } from './ideas.mjs';
 import { isSignInError, MODELS, recordUsage, usageOf } from './usage.mjs';
-import { promptHash, RESEARCH_FLAGS, researchDir, runCheck, saveCheck } from './verify.mjs';
+import { dropResearchDir, promptHash, RESEARCH_FLAGS, researchDir, runCheck, saveCheck } from './verify.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const BRIEF_FILE = join(ROOT, 'scripts/writeup-brief.md');
@@ -105,15 +105,17 @@ export function askClaude(prompt, schema = SCHEMA, label = 'write-up', { model =
       '--json-schema', JSON.stringify(schema),
       ...RESEARCH_FLAGS,
     ];
-    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: researchDir(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const dir = researchDir();
+    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new Error(`no answer within ${TIMEOUT_MS / 60_000} minutes`)); }, TIMEOUT_MS);
     child.stdout.on('data', (c) => { out += c; });
     child.stderr.on('data', (c) => { err += c; });
-    child.on('error', (e) => { clearTimeout(timer); reject(new Error(`could not run claude: ${e.message}`)); });
+    child.on('error', (e) => { clearTimeout(timer); dropResearchDir(dir); reject(new Error(`could not run claude: ${e.message}`)); });
     child.on('close', (code) => {
       clearTimeout(timer);
+      dropResearchDir(dir);
       let reply;
       try {
         reply = JSON.parse(out);
@@ -258,12 +260,18 @@ export function createLock() {
   };
 }
 
-async function main() {
-  const argv = process.argv.slice(2);
+/** The command line: the ideas to write up, each once, and how many run at a time. */
+export function parseArgs(argv) {
   const at = argv.indexOf('--parallel');
-  const parallel = at === -1 ? 3 : Number(argv[at + 1]) || 3;
-  const ids = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--parallel');
+  const parallel = at === -1 ? 3 : Number(argv[at + 1]);
+  if (!Number.isInteger(parallel) || parallel < 1) throw new Error('--parallel needs a whole number of 1 or more.');
+  const ids = [...new Set(argv.filter((a, i) => !a.startsWith('--') && (at === -1 || i !== at + 1)))];
   if (!ids.length) throw new Error('Name the kept ideas to write up.');
+  return { ids, parallel };
+}
+
+async function main() {
+  const { ids, parallel } = parseArgs(process.argv.slice(2));
   const ideas = readIdeas();
   const chosen = ids.map((id) => ideas.find((i) => i.id === id) ?? { id, missing: true });
   const { openGame } = await import('./game.mjs');

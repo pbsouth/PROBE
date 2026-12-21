@@ -3,7 +3,7 @@ import * as daily from '../src/data/daily';
 import * as estimates from '../src/data/estimates';
 import * as surveys from '../src/data/surveys';
 import * as round from '../src/game/round';
-import { createLock, ideaForBrief, writeBrief, writeUp } from './writeup.mjs';
+import { createLock, ideaForBrief, parseArgs, writeBrief, writeUp } from './writeup.mjs';
 
 const idea = { id: 'i1', kind: 'estimate', q: 'How tall is Everest?', answer: '8849 m', status: 'keep', note: 'in meters', ts: 1 };
 const draft = { ok: true, why: '', kind: 'estimate', prompt: { question: 'How tall is Mount Everest?', answer: 8849 }, nearMisses: [], sources: ['https://example.org/everest'] };
@@ -87,5 +87,20 @@ describe('the writer brief', () => {
     expect(brief).toContain('- Too easy: everyone knows it');
     expect(brief).not.toContain('- rewritten');
     expect(ideaForBrief({ ...idea, kind: 'raw' })).toMatch(/work out the prompt/);
+  });
+});
+
+describe('the write-up command line', () => {
+  it('takes the ideas named, each once, three at a time unless told', () => {
+    expect(parseArgs(['a', 'b', 'a'])).toEqual({ ids: ['a', 'b'], parallel: 3 });
+    expect(parseArgs(['a', '--parallel', '5', 'b'])).toEqual({ ids: ['a', 'b'], parallel: 5 });
+  });
+
+  it.each([['-1'], ['0'], ['0.5'], ['two'], []])('refuses --parallel %s, which would run nothing and report success', (...value) => {
+    expect(() => parseArgs(['a', '--parallel', ...value])).toThrow(/whole number/);
+  });
+
+  it('needs an idea to be named', () => {
+    expect(() => parseArgs(['--parallel', '2'])).toThrow(/Name the kept ideas/);
   });
 });
