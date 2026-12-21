@@ -95,8 +95,11 @@ export function writeBrief({ idea, categories, existing, retired }) {
     .replace('{{RETIRED}}', () => [...new Set(reasons)].map((r) => `- ${r}`).join('\n') || '(none)');
 }
 
-/** One structured answer from Claude Code, with web research only. */
-export function askClaude(prompt, schema = SCHEMA, label = 'write-up', { model = MODELS.write, onUsage = () => {} } = {}) {
+/**
+ * One structured answer from Claude Code, with web research only. A caller that
+ * passes `signal` can stop the run: the child process ends and the promise rejects.
+ */
+export function askClaude(prompt, schema = SCHEMA, label = 'write-up', { model = MODELS.write, onUsage = () => {}, signal } = {}) {
   return new Promise((resolve, reject) => {
     const args = [
       '-p', prompt,
@@ -106,13 +109,13 @@ export function askClaude(prompt, schema = SCHEMA, label = 'write-up', { model =
       ...RESEARCH_FLAGS,
     ];
     const dir = researchDir();
-    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], signal });
     let out = '';
     let err = '';
     const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new Error(`no answer within ${TIMEOUT_MS / 60_000} minutes`)); }, TIMEOUT_MS);
     child.stdout.on('data', (c) => { out += c; });
     child.stderr.on('data', (c) => { err += c; });
-    child.on('error', (e) => { clearTimeout(timer); dropResearchDir(dir); reject(new Error(`could not run claude: ${e.message}`)); });
+    child.on('error', (e) => { clearTimeout(timer); dropResearchDir(dir); reject(new Error(e.name === 'AbortError' ? `${label}: stopped` : `could not run claude: ${e.message}`)); });
     child.on('close', (code) => {
       clearTimeout(timer);
       dropResearchDir(dir);
