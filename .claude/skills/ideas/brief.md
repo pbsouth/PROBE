@@ -79,4 +79,4 @@ Your final message is one line: how many ideas you wrote and the rank/estimate s
 - Existing prompts, one per line: `<scratchpad>/existing.txt`
 - Write your file to: `<scratchpad>/ideas/<lens>.json`
 
-Do not touch anything under /Users/peter/PROBE.
+Do not change any file in the repository. Write only to the scratchpad path above.
