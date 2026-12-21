@@ -184,7 +184,7 @@ sequenceDiagram
   Scores-->>UI: Fetch current day's exact distribution
 ```
 
-`useRoundScores` records a completed total locally, attempts to drain pending rounds, and loads a distribution when Statistics/results is active. Reconnect, a change of the recorded rounds in another tab, and Retry trigger another attempt. A failed upload leaves the round in the outbox and the distribution is still read; the chart then says the score is not recorded yet and offers Retry. Concurrent requests join one sign-in and one outbox drain. HTTP calls time out after 12 seconds. A lost commit response is acknowledged only if a server receipt matches the round's UID, date, and score.
+`useRoundScores` records a completed total locally, attempts to drain pending rounds, and loads a distribution when Statistics/results is active. Reconnect, a change of the recorded rounds in another tab, and Retry trigger another attempt. A failed upload leaves the round in the outbox and the distribution is still read; the chart then says the score is not recorded yet and offers Retry. Dev and preview builds never upload, so they report nothing pending and keep the usual message. Concurrent requests join one sign-in and one outbox drain. HTTP calls time out after 12 seconds. A lost commit response is acknowledged only if a server receipt matches the round's UID, date, and score.
 
 Uploads are enabled in production builds only on `probedaily.com`, `probe-ee546.web.app`, and `probe-ee546.firebaseapp.com`. Local previews can read distributions but do not submit. This client hostname check protects previews from accidental uploads; Firestore rules provide authorization.
 

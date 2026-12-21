@@ -197,6 +197,17 @@ describe('real score loading and outbox recovery', () => {
     expect(pending()).toBe(false);
   });
 
+  it('reports nothing pending where uploads are off, so a preview does not offer a Retry that cannot send', async () => {
+    online.fetchCounts.mockResolvedValue({ 2100: 1 });
+    const completed = { id: 'preview-round', date: DAY, score: 2100 };
+
+    await render(completed, true);
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 2100: 1 } }, mine: null });
+    expect(pending()).toBe(false);
+    expect(loadRounds()).toEqual([{ ...completed, sent: false }]);
+    expect(online.syncPendingRounds).not.toHaveBeenCalled();
+  });
+
   it('shows the error state when the upload and the distribution read both fail', async () => {
     online.canSubmitScores.mockReturnValue(true);
     online.syncPendingRounds.mockRejectedValueOnce(new Error('Offline'));

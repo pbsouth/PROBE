@@ -11,6 +11,7 @@ export type ScoresState =
 /**
  * Today's shared scores, and the player's own once it is recorded. `date` picks the day compared against.
  * `pending` is true while the day's latest round is saved on this device but not yet sent.
+ * It stays false where uploads are off (dev and preview builds), because a retry there cannot send.
  */
 export function useRoundScores(date: string, completed: CompletedRound | null, active: boolean) {
   const [rounds, setRounds] = useState(loadRounds);
@@ -65,5 +66,5 @@ export function useRoundScores(date: string, completed: CompletedRound | null, a
   }, [date, completed?.id, completed?.score, active, attempt]);
 
   const latest = rounds.filter((round) => round.date === date).at(-1);
-  return { scores, mine: latest?.sent ? latest.score : null, pending: latest !== undefined && !latest.sent, retry };
+  return { scores, mine: latest?.sent ? latest.score : null, pending: canSubmitScores() && latest !== undefined && !latest.sent, retry };
 }
