@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { linkedWorktree, loaderSource, replaceApp } from '../electron/install.mjs';
 
 const made: string[] = [];
@@ -73,20 +73,34 @@ describe('the installed app\'s loader', () => {
 });
 
 describe('linkedWorktree', () => {
+  // Git settings and GIT_ variables of the machine must not reach these commands: a signing rule would stop the commit, and GIT_DIR would point them at another repository.
+  const env: NodeJS.ProcessEnv = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
   const git = (cwd: string, ...args: string[]) => {
-    const result = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'core.hooksPath=/dev/null', ...args], { cwd, encoding: 'utf8' });
+    const result = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8', env });
     if (result.status !== 0) throw new Error(result.stderr);
   };
-
-  it('is false in a main checkout and true in a worktree made from it', () => {
+  const checkouts = () => {
     const dir = scratch();
     const main = join(dir, 'main');
     mkdirSync(main);
     git(main, 'init', '--quiet');
     git(main, 'commit', '--quiet', '--allow-empty', '-m', 'Start');
     git(main, 'worktree', 'add', '--quiet', '-b', 'side', join(dir, 'side'));
+    return { main, side: join(dir, 'side') };
+  };
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('is false in a main checkout and true in a worktree made from it', () => {
+    const { main, side } = checkouts();
     expect(linkedWorktree(main)).toBe(false);
-    expect(linkedWorktree(join(dir, 'side'))).toBe(true);
+    expect(linkedWorktree(side)).toBe(true);
+  });
+
+  it('looks at the folder it is given, not at a repository named in GIT_DIR', () => {
+    const { main, side } = checkouts();
+    vi.stubEnv('GIT_DIR', join(main, '.git'));
+    expect(linkedWorktree(side)).toBe(true);
+    expect(linkedWorktree(main)).toBe(false);
   });
 
   it('is false outside a git repository', () => {

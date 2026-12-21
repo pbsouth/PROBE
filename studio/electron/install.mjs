@@ -54,8 +54,10 @@ function destination() {
 
 /** Whether this checkout is a linked git worktree: a temporary folder for one branch. */
 export function linkedWorktree(cwd = STUDIO) {
+  // A GIT_DIR or GIT_WORK_TREE left in the environment, as under a git hook, would make git answer for another repository.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
   const dir = (flag) => {
-    const result = spawnSync('git', ['rev-parse', '--path-format=absolute', flag], { cwd, encoding: 'utf8' });
+    const result = spawnSync('git', ['rev-parse', '--path-format=absolute', flag], { cwd, encoding: 'utf8', env });
     return result.status === 0 ? result.stdout.trim() : '';
   };
   const own = dir('--git-dir');
