@@ -12,7 +12,7 @@ One person, once a day, playing a short knowledge round in a browser. Phone and 
 
 ## Product Purpose
 
-PROBE is a daily single-player browser game. A visiting alien surveys the player's knowledge of Earth: seven prompts a day, the same seven for everyone on the same local date, each worth up to 1,000 points for a round out of 7,000. Success is a round that is quick to start, clear while the clock runs, satisfying to finish, and worth sharing, so the player comes back tomorrow.
+PROBE is a daily single-player browser game. A visiting alien surveys the player's knowledge of Earth: seven prompts a day, the same seven for everyone on the same date (the date in New York), each worth up to 1,000 points for a round out of 7,000. Success is a round that is quick to start, clear while the clock runs, satisfying to finish, and worth sharing, so the player comes back tomorrow.
 
 ## Positioning
 
@@ -21,29 +21,29 @@ Two prompt kinds no neighbouring daily game pairs: "rank" prompts (name any of a
 ## Operating Context
 
 - Played at `probedaily.com` (Firebase Hosting; also `probe-ee546.web.app`). No install, no account: an anonymous identity is created silently for score upload.
-- A round is seven timed prompts (today 60 s for rank, 30 s for estimate), a score card after each, then a results screen with a share action and a countdown to the next round at local midnight.
+- A round is seven timed prompts (today 60 s for rank, 30 s for estimate), a score card after each, then a results screen with a share action and a countdown to the next round at midnight in New York.
 - Progress is saved in the browser and resumes mid-round. A date with no written lineup shows "Closed for maintenance".
-- Content is written and scheduled by one editor in PROBE Studio, a separate desktop tool that is not part of this redesign.
+- Content is written and scheduled by one editor in PROBE Studio, a separate desktop tool in `studio/`. It is not part of the game that players see.
 
 ## Capabilities and Constraints
 
 - Client-rendered React 18, strict TypeScript, Vite, CSS Modules, Canvas 2D and the Web Animations API. React and React DOM are the only runtime packages; Firebase is reached through a small REST adapter.
 - Rules live in pure modules (`src/game/`), phase transitions in `src/app/reducer.ts`, presentation in `src/components/`, `src/ui/`, `src/motion/` and `src/styles/`.
-- Redesign scope (confirmed 2026-11-24): the world art is redrawn (alien, ship, sky, landscape, a new setting, more animation), the datapad is restyled to match it, and the usability problems found in the 2026-11-24 playthrough are fixed. Rules, timers, scoring, saved-data formats (`probe.days.v1`, `probe.round-scores.v2`, `probe.player.v1`), the Firestore score format and the share text do not change.
+- Fixed: rules, timers, scoring, saved-data formats (`probe.days.v1`, `probe.round-scores.v2`, `probe.player.v1`), the Firestore score format and the share text. They change only by a deliberate decision, as `GAME_ARCHITECTURE.md` section 7 describes. The world art, the datapad styling and usability details can change.
 - Answers ship in the bundle and scores are client-reported; this is not a competitive-integrity product.
-- Undecided: whether sound is in scope (the October plan excluded it).
+- The game has no sound. Adding sound is an open product decision.
 
 ## Brand Commitments
 
 - The name PROBE, the day number ("PROBE #36"), and the premise that an alien is surveying Earth.
 - The space-alien theme is binding (confirmed 2026-11-24): an alien visitor, its ship, and the datapad it hands the player.
 - Pixel art on one shared pixel grid is binding (confirmed 2026-11-24): the world and the datapad use the same pixel unit, with no smooth or vector art and no second pixel size.
-- Not binding: the night-desert setting, the current alien and saucer drawings, and the current datapad colours. The setting is open to change.
+- Not binding: the desert setting, the alien and ship drawings, and the datapad colours. They can change within the commitments above.
 
 ## Evidence on Hand
 
 - Real content: the surveys, estimates and lexicon in `src/data/`, and the dated lineups in `src/data/schedule.json`.
-- Real behaviour: a full played round captured on 2026-11-24 at 1440x900 and 390x844 in `.redesign-shots/2026-11-24-before/` (not committed).
+- Real behaviour: the running game (`npm run dev`), played through a full round at a desktop size and a phone size, such as 1440x900 and 390x844. No recorded playthrough is committed.
 - Real score distributions exist per date in Firestore once rounds are played; a new date starts empty. Do not fabricate player counts, rankings or testimonials.
 - `GAME_ARCHITECTURE.md` describes the current implementation.
 
@@ -57,6 +57,6 @@ Two prompt kinds no neighbouring daily game pairs: "rank" prompts (name any of a
 
 ## Accessibility & Inclusion
 
-- Text contrast of at least 4.5:1 is already enforced by `scripts/check-contrast.mjs`; the redesign keeps that floor.
-- Every animated sequence has a reduced-motion variant today (`prefers-reduced-motion`); the redesign keeps one for every sequence it adds.
+- Text contrast of at least 4.5:1 is enforced by `scripts/check-contrast.mjs` in CI; every change keeps that floor.
+- Every animated sequence has a reduced-motion variant (`prefers-reduced-motion`); every new sequence needs one.
 - Full keyboard play, live regions for outcomes, and a tested focus trap in dialogs exist today and must survive.
