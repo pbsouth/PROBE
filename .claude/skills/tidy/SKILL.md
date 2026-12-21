@@ -5,7 +5,7 @@ description: List PROBE's local and remote branches and worktrees, sort them int
 
 # Tidy branches and worktrees
 
-The owner is not a programmer. Report in plain words. Run everything from the main folder `/Users/peter/PROBE`.
+Run everything from the main folder `/Users/peter/PROBE`.
 
 1. **Look.** `git fetch --prune origin`, `git worktree list`, `git branch -a`, and `gh pr list --state all --limit 50 --json number,state,headRefName`.
 2. **Sort each branch** (with its worktree, if it has one):

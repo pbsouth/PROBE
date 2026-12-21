@@ -1,6 +1,6 @@
 # Working on PROBE
 
-PROBE is live at probedaily.com and this repository is public. Treat every change as going to production. The owner is not a programmer: report in plain words, with the one thing they do next.
+PROBE is live at probedaily.com and this repository is public. Treat every change as going to production. End each report with its state and the one thing the owner does next.
 
 ## How the owner works
 

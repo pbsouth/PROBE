@@ -5,7 +5,7 @@ description: Read the CI result and the CodeRabbit review on an open PROBE pull 
 
 # Check a pull request
 
-The owner is not a programmer. Report in plain words. This runs once and stops; it does not wait or poll.
+This runs once and stops; it does not wait or poll.
 
 1. **Find the pull request.** Use the number the user gave. Otherwise use the open pull request of the worktree you worked in, or `gh pr list --state open --author @me`. If more than one fits, ask which.
 2. **Read CI** with `gh pr checks <n>`.

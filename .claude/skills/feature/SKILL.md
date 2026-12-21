@@ -5,7 +5,7 @@ description: Build a PROBE feature or fix from idea to a pull request that is re
 
 # Build a feature
 
-The owner is not a programmer. Report in plain words. The owner's only jobs are to describe the idea, answer questions, and click Merge.
+The owner's only jobs are to describe the idea, answer questions, and click Merge.
 
 ## 1. Start clean
 
