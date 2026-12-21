@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { api, answerText, type CheckState, type Job, type Summary } from './api';
 import { listQuestion } from '../../scripts/according.mjs';
 import { activate } from './activate';
@@ -177,6 +177,7 @@ export const useAsk = () => useContext(AskContext);
 export function AskHost({ children }: { children: ReactNode }) {
   const [ask, setAsk] = useState<(Ask & { resolve: (v: string | null) => void }) | null>(null);
   const [value, setValue] = useState('');
+  const titleId = useId();
   const open = useCallback((a: Ask) => new Promise<string | null>((resolve) => { setValue(''); setAsk({ ...a, resolve }); }), []);
   const close = (v: string | null) => { ask?.resolve(v); setAsk(null); };
   useEffect(() => {
@@ -195,12 +196,13 @@ export function AskHost({ children }: { children: ReactNode }) {
             className="dialog panel"
             role="dialog"
             aria-modal="true"
+            aria-labelledby={titleId}
             onSubmit={(e) => { e.preventDefault(); if (ask.input === undefined || value.trim()) close(ask.input === undefined ? 'yes' : value.trim()); }}
           >
-            <h3>{ask.title}</h3>
+            <h3 id={titleId}>{ask.title}</h3>
             {ask.body && <div className="muted" style={{ whiteSpace: 'pre-line' }}>{ask.body}</div>}
             {ask.input !== undefined && (
-              <input className="input" autoFocus placeholder={ask.input} value={value} onChange={(e) => setValue(e.target.value)} />
+              <input className="input" autoFocus placeholder={ask.input} aria-label={ask.input} value={value} onChange={(e) => setValue(e.target.value)} />
             )}
             <div className="row" style={{ justifyContent: 'flex-end' }}>
               <button type="button" className="btn ghost" onClick={() => close(null)}>Cancel</button>
