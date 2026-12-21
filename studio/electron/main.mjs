@@ -2,7 +2,8 @@
  * PROBE Studio's window. Starts the local server (studio/server/index.mjs) with
  * the user's own node, waits for its address, and shows the app. Closing the
  * window quits the app and stops the server. While a write-up runs, it asks
- * first. While a publish runs, it stays open until the publish ends.
+ * first. While a publish runs, it stays open until the publish ends, and it
+ * stays open after a publish that failed.
  *
  * Apps opened from the Dock get a bare PATH, so the user's login-shell PATH is
  * borrowed first: the server needs node, npm, git and firebase.
@@ -12,7 +13,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { quitOffer, sameOrigin, unfinished } from './helpers.mjs';
+import { missedReads, quitLater, quitOffer, sameOrigin, unfinished } from './helpers.mjs';
 
 const REPO = fileURLToPath(new URL('../..', import.meta.url));
 const SERVER = join(REPO, 'studio/server/index.mjs');
@@ -83,13 +84,16 @@ function menu() {
   ]);
 }
 
-const IDLE = { deploying: false, writing: 0 };
+const IDLE = { deploying: false, deployFailed: false, writing: 0 };
 /**
  * The work the server had in hand when it was last asked. A quit must be held
  * or let through at once, with no time to ask, so this is kept up to date by
- * watchWork.
+ * watchWork. It can be two seconds old: a quit in the first two seconds of a
+ * publish is not held.
  */
 let work = IDLE;
+/** The reads in a row that the server did not answer. */
+let missed = 0;
 /** Set by "Quit when the publish ends". */
 let quitAfterDeploy = false;
 let quitConfirmed = false;
@@ -103,16 +107,32 @@ async function readWork() {
     const res = await fetch(`${origin}${path}`, { headers: { 'x-studio-token': searchParams.get('t') ?? '' }, signal: AbortSignal.timeout(2000) });
     return res.ok ? res.json() : {};
   };
+  let silent = false;
   try {
     const [{ job }, writer] = await Promise.all([ask('/api/jobs/latest/deploy'), ask('/api/writer')]);
     work = unfinished({ job }, writer);
+    missed = 0;
   } catch {
     // The next turn asks again.
+    ({ missed, silent } = missedReads(missed, false));
   }
-  if (quitAfterDeploy && !work.deploying && !quitAsking) {
-    quitConfirmed = true;
-    app.quit();
+  if (silent) {
+    // A server that stopped answering cannot say that its publish ended. The editor can quit by hand again.
+    work = IDLE;
+    quitAfterDeploy = false;
+    return;
   }
+  if (!quitAfterDeploy || quitAsking) return;
+  const next = quitLater(work);
+  if (next === 'wait') return;
+  quitAfterDeploy = false;
+  if (next === 'stay') {
+    // The publish failed: the window stays, in front, to show why.
+    window?.show();
+    return;
+  }
+  quitConfirmed = true;
+  app.quit();
 }
 
 /** Reads the server's work every two seconds, one question at a time. */
@@ -142,7 +162,7 @@ function holdQuit(event) {
     quitAsking = false;
     if (!agreed) return;
     if (offer.quit === 'later') {
-      // readWork quits when the deploy is done.
+      // readWork quits when the deploy ends well, and keeps the window when it fails.
       quitAfterDeploy = true;
       return;
     }

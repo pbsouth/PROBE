@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { quitOffer, quitWarning, sameOrigin, unfinished } from '../electron/helpers.mjs';
+import { MISSED_READS, missedReads, quitLater, quitOffer, quitWarning, sameOrigin, unfinished } from '../electron/helpers.mjs';
 
 describe('sameOrigin', () => {
   const studio = 'http://127.0.0.1:5180';
@@ -27,13 +27,50 @@ describe('sameOrigin', () => {
 
 describe('unfinished', () => {
   it('counts a deploy that has not ended, and the write-ups running or picked', () => {
-    expect(unfinished({ job: { done: false } }, { active: [{ id: 'a' }], waiting: ['b', 'c'] })).toEqual({ deploying: true, writing: 3 });
+    expect(unfinished({ job: { done: false } }, { active: [{ id: 'a' }], waiting: ['b', 'c'] })).toEqual({ deploying: true, deployFailed: false, writing: 3 });
   });
 
   it('finds nothing in a finished deploy, no deploy, or answers with fields missing', () => {
-    expect(unfinished({ job: { done: true } }, { active: [], waiting: [] })).toEqual({ deploying: false, writing: 0 });
-    expect(unfinished({ job: null }, {})).toEqual({ deploying: false, writing: 0 });
-    expect(unfinished({}, {})).toEqual({ deploying: false, writing: 0 });
+    const nothing = { deploying: false, deployFailed: false, writing: 0 };
+    expect(unfinished({ job: { done: true, ok: true } }, { active: [], waiting: [] })).toEqual(nothing);
+    expect(unfinished({ job: { done: true } }, {})).toEqual(nothing);
+    expect(unfinished({ job: null }, {})).toEqual(nothing);
+    expect(unfinished({}, {})).toEqual(nothing);
+  });
+
+  it('says when the last deploy ended in a failure, and only then', () => {
+    expect(unfinished({ job: { done: true, ok: false } }, {}).deployFailed).toBe(true);
+    expect(unfinished({ job: { done: false, ok: null } }, {}).deployFailed).toBe(false);
+  });
+});
+
+describe('quitLater', () => {
+  it('waits while the publish runs', () => {
+    expect(quitLater({ deploying: true, deployFailed: false, writing: 0 })).toBe('wait');
+  });
+
+  it('quits when the publish ended well', () => {
+    expect(quitLater({ deploying: false, deployFailed: false, writing: 0 })).toBe('quit');
+  });
+
+  it('stays open when the publish failed, so that the failure is seen', () => {
+    expect(quitLater({ deploying: false, deployFailed: true, writing: 0 })).toBe('stay');
+  });
+});
+
+describe('missedReads', () => {
+  it('starts again from zero after a read that was answered', () => {
+    expect(missedReads(3, true)).toEqual({ missed: 0, silent: false });
+  });
+
+  it('calls the server silent only after several reads in a row went unanswered', () => {
+    let missed = 0;
+    for (let i = 1; i < MISSED_READS; i += 1) {
+      const next = missedReads(missed, false);
+      expect(next.silent).toBe(false);
+      missed = next.missed;
+    }
+    expect(missedReads(missed, false)).toEqual({ missed: MISSED_READS, silent: true });
   });
 });
 
