@@ -1,11 +1,16 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { blockedSwitch } from '../.claude/hooks/keep-main.mjs';
+import { blockedSwitch, isRef as realIsRef } from '../.claude/hooks/keep-main.mjs';
 
 // The folder the Studio publishes from is /repo; its worktrees live under it.
 const isMain = (dir: string) => dir === '/repo';
 const REFS = ['main', 'HEAD', 'claude/according-to', 'origin/main', '9776e1b'];
 const isRef = (_dir: string, name: string) => REFS.includes(name);
-const check = (command: string, cwd = '/repo') => blockedSwitch(command, cwd, isMain, isRef);
+const ENV = { HOME: '/home/me', CLAUDE_PROJECT_DIR: '/repo' };
+const check = (command: string, cwd = '/repo') => blockedSwitch(command, cwd, isMain, isRef, ENV);
 
 describe('keeping the main folder on main', () => {
   it.each([
@@ -29,6 +34,30 @@ describe('keeping the main folder on main', () => {
     'git -C /repo checkout -b claude/x',
     '/usr/bin/git checkout -b claude/x',
     'GIT_TRACE=1 git checkout -b claude/x',
+    // After a shell keyword.
+    'if true; then git checkout -b claude/x; fi',
+    'if git checkout -b claude/x; then :; fi',
+    'if false; then :; else git checkout -b claude/x; fi',
+    'for b in claude/x; do git switch $b; done',
+    'while git switch -c claude/x; do :; done',
+    '{ git checkout -b claude/x; }',
+    '! git switch -c claude/x',
+    // A branch name followed by a bare `--` is still a branch switch.
+    'git checkout claude/according-to --',
+    // Behind a wrapper.
+    'timeout 5 git checkout -b claude/x',
+    'timeout -k 1 5 git checkout -b claude/x',
+    'nohup git checkout -b claude/x',
+    'echo claude/x | xargs git checkout -b',
+    'echo claude/x | xargs -n 1 git switch -c',
+    'bash -c "git checkout -b claude/x"',
+    "sh -c 'git status && git switch -c claude/x'",
+    'eval git checkout -b claude/x',
+    'eval "git checkout -b claude/x"',
+    'echo `git checkout -b claude/x`',
+    // The folder is named through a variable.
+    'git -C $CLAUDE_PROJECT_DIR checkout -b claude/x',
+    'git -C "${CLAUDE_PROJECT_DIR}" checkout -b claude/x',
   ])('stops %s in the main folder', (command) => {
     expect(check(command)).toMatch(/stays on main/);
   });
@@ -51,6 +80,16 @@ describe('keeping the main folder on main', () => {
     'echo git checkout -b claude/x',
     'git commit -F - <<EOF\nKeep main\n\ngit checkout -b claude/x\nEOF',
     "cat > notes.md <<'END'\ngit switch -c claude/x\nEND\ngit status",
+    'git checkout -- ',
+    'git checkout src/app/App.tsx --',
+    'if git diff --quiet; then git status; fi',
+    'for f in a b; do git checkout HEAD "$f"; done',
+    'timeout 5 git status',
+    'git diff --name-only | xargs git checkout --',
+    'bash -c "git status"',
+    'bash scripts/build.sh',
+    'eval "echo git checkout -b claude/x"',
+    'git commit -m "Use `git switch -c` only in a worktree"',
   ])('lets %s through', (command) => {
     expect(check(command)).toBeNull();
   });
@@ -67,10 +106,79 @@ describe('keeping the main folder on main', () => {
     expect(check('git -C .claude/worktrees/y switch -c claude/x')).toBeNull();
   });
 
+  it('forgets a cd made inside a subshell', () => {
+    expect(check('(cd .claude/worktrees/y && npm ci); git checkout -b claude/x')).toMatch(/stays on main/);
+    expect(check('(cd /repo && git status); git checkout -b claude/x', '/repo/.claude/worktrees/y')).toBeNull();
+    expect(check('(cd .claude/worktrees/y && git checkout -b claude/x)')).toBeNull();
+    expect(check('echo $(cd .claude/worktrees/y && pwd); git switch -c claude/x')).toMatch(/stays on main/);
+  });
+
+  it('follows cd - back to the folder before', () => {
+    expect(check('cd .claude/worktrees/y; cd -; git checkout -b claude/x')).toMatch(/stays on main/);
+    expect(check('cd /repo; cd -; git checkout -b claude/x', '/repo/.claude/worktrees/y')).toBeNull();
+  });
+
+  it('reads $HOME, $PWD and $CLAUDE_PROJECT_DIR in a folder name', () => {
+    expect(check('cd "$CLAUDE_PROJECT_DIR" && git checkout -b claude/x', '/repo/.claude/worktrees/y')).toMatch(/stays on main/);
+    expect(check('cd $HOME/../../repo && git switch -c claude/x', '/elsewhere')).toMatch(/stays on main/);
+    expect(check('git -C "$PWD" checkout -b claude/x')).toMatch(/stays on main/);
+    expect(check('cd "$CLAUDE_PROJECT_DIR/.claude/worktrees/y" && git checkout -b claude/x')).toBeNull();
+    expect(check('git -C "$PWD" checkout -b claude/x', '/repo/.claude/worktrees/y')).toBeNull();
+  });
+
+  it('never stops a command in a worktree, however it is wrapped', () => {
+    for (const command of [
+      'if true; then git checkout -b claude/x; fi',
+      '{ git switch -c claude/x; }',
+      'timeout 5 git checkout -b claude/x',
+      'bash -c "git checkout -b claude/x"',
+      'eval git switch claude/according-to',
+      'echo claude/x | xargs git checkout -b',
+      'git checkout claude/according-to --',
+      'git rebase origin/main',
+      'git merge origin/main',
+      'npm run ci',
+    ]) {
+      expect(check(command, '/repo/.claude/worktrees/y'), command).toBeNull();
+    }
+  });
+
   it('says what to do instead', () => {
     const reason = check('git checkout -b claude/x') ?? '';
     expect(reason).toContain('git checkout -b claude/x');
     expect(reason).toMatch(/Publish/);
     expect(reason).toMatch(/worktree/);
+  });
+
+  it('never tells a session to commit on main', () => {
+    const reason = check('git checkout -b claude/x') ?? '';
+    expect(reason).not.toMatch(/commit here/i);
+    expect(reason).toContain('-b feat/<name>');
+  });
+});
+
+describe('telling a branch from a file', () => {
+  it('counts a branch that only a remote has, which git checkout would create and switch to', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'keep-main-'));
+    try {
+      const git = (...args: string[]) => {
+        const result = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: repo, encoding: 'utf8' });
+        if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+      };
+      git('init', '-q', '-b', 'main');
+      writeFileSync(join(repo, 'notes.txt'), 'one\n');
+      git('add', '.');
+      git('commit', '-q', '-m', 'Base');
+      git('update-ref', 'refs/remotes/origin/feat/remote-only', 'HEAD');
+
+      expect(realIsRef(repo, 'main')).toBe(true);
+      expect(realIsRef(repo, 'feat/remote-only')).toBe(true);
+      expect(realIsRef(repo, 'notes.txt')).toBe(false);
+      expect(realIsRef(repo, 'feat')).toBe(false);
+      expect(realIsRef(repo, '*')).toBe(false);
+      expect(realIsRef(repo, '.')).toBe(false);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 });

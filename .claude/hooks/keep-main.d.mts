@@ -4,6 +4,7 @@ export function blockedSwitch(
   cwd: string,
   isMain: (dir: string) => boolean,
   isRef: (dir: string, name: string) => boolean,
+  env?: Record<string, string | undefined>,
 ): string | null;
 export function isMainCheckout(dir: string): boolean;
 export function isRef(dir: string, name: string): boolean;
