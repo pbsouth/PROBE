@@ -44,8 +44,9 @@ Answers in the pile are unverified sketches. Nothing reaches players without bei
    node .claude/skills/ideas/prepare.mjs existing <scratchpad>/existing.txt
    ```
 4. Write `<scratchpad>/idea-brief.md` from [brief.md](brief.md), filling in the two paths and adding a short "the owner likes / dislikes" section with real examples from step 1. Then spawn one subagent per lens, each pointed at the brief and given its lens, a count (about 80) and the output file `<scratchpad>/ideas/<lens>.json`. Rank lists of top countries collide with each other in the next step, so tell writers to avoid them and ask for extra ranks.
-5. When they finish, add them to the pile. This drops malformed ideas (including a question without the "According to <source>, " opening, or over 80 characters for rank or 110 for estimates) and anything close to the game's prompts, to a question players have had, or to an idea already in the pile. It compares questions without their opening, so a shared source never makes two ideas look alike. Run it with `--dry` first to see the counts:
+5. When they finish, add them to the pile. This drops malformed ideas (including a question without the "According to <source>, " opening, or over 80 characters for rank or 110 for estimates) and anything close to the game's prompts, to a question players have had, or to an idea already in the pile. It compares questions without their opening, so a shared source never makes two ideas look alike. Run it with `--dry` first to see the counts, then without it to add them:
    ```bash
+   node .claude/skills/ideas/prepare.mjs add <scratchpad>/ideas --dry
    node .claude/skills/ideas/prepare.mjs add <scratchpad>/ideas
    ```
 6. Tell the owner how many landed, by lens. They appear on the Studio's Ideas page straight away.
@@ -54,7 +55,7 @@ Answers in the pile are unverified sketches. Nothing reaches players without bei
 
 Prompts are made only from kept ideas. Since 24 November 2026 nothing is written by itself, because each write-up costs Claude usage: a yes sits in the Queue on the Ideas page until the owner ticks it and presses Write up selected. The Studio's server (`studio/server/writer.mjs`) then writes the picked ideas up, three at a time, and the page shows them under In progress, Complete or Failed.
 
-Each write-up is `writeUp` in `scripts/writeup.mjs`: Claude researches the idea on the web following `scripts/writeup-brief.md` (the `/add-prompts` content rules), the Studio's own checks catch anything mechanical (one fix-up round), `createFromIdea` in `studio/server/studio.mjs` saves the prompt and marks the idea `promoted`, and the fact check (`runCheck`) runs on it. The writer sees only the idea's question, kind, theme and difficulty: it finds the answer itself, since the pile's draft answers are unchecked sketches.
+Each write-up is `writeUp` in `scripts/writeup.mjs`: Claude researches the idea on the web following `scripts/writeup-brief.md` (the `/add-prompts` content rules), the Studio's own checks catch anything mechanical (up to two fix-up rounds; a second only when the first one leaves different problems), `createFromIdea` in `studio/server/studio.mjs` saves the prompt and marks the idea `promoted`, and the fact check (`runCheck`) runs on it. The writer sees only the idea's question, kind, theme and difficulty: it finds the answer itself, since the pile's draft answers are unchecked sketches.
 
 What happens next, with no step for the owner:
 
