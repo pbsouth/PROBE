@@ -47,16 +47,16 @@ Check the states in this order; the first match wins. For example, a pull reques
    ```bash
    gh api 'repos/{owner}/{repo}/issues/<n>/comments' --paginate --jq '.[] | select(.body|test("^@coderabbitai review\\s*$")) | .created_at'
    ```
-   Count the times that are later than the newest push to the pull request's branch. Use the time of the push, not the date of the commit: a commit can be made before an older request and pushed after it.
+   Count the times that are later than the newest push to the pull request's branch. If the notice says "Review limit reached", count only the times that are also later than the retry time (`updated_at` of the notice plus the wait it gives): one more request is allowed after a rate-limit wait ends. Use the time of the push, not the date of the commit: a commit can be made before an older request and pushed after it.
    ```bash
    gh pr view <n> --json headRefName --jq .headRefName
    gh api 'repos/{owner}/{repo}/activity?ref=<branch>&per_page=1' --jq '.[0].timestamp'
    ```
-   - **A request is already there since the newest push.** Do not post another: one request for each push is the limit. Go to "Review missing".
-   - **Rate limited, and no request yet** (the notice says "Review limit reached" and gives a wait, such as "Next included review available in 59 minutes"). The retry time is `updated_at` plus that wait.
+   - **A counted request is already there.** Do not post another: one request for each push is the limit, plus one after a rate-limit wait. Go to "Review missing".
+   - **Rate limited, and no counted request** (the notice says "Review limit reached" and gives a wait, such as "Next included review available in 59 minutes"). The retry time is `updated_at` plus that wait.
      - Before the retry time: post nothing. Report "not ready: CodeRabbit is rate limited, type `/pr-check` after <time>".
      - After the retry time: post one request, `gh pr comment <n> --body "@coderabbitai review"`. Report "not ready", and say the review takes about 10 minutes.
-   - **Not started, and no request yet** (any other notice that says no review ran, such as the notice about automatic reviews; or no `CodeRabbit` row and no notice yet, as on a pull request opened seconds ago). Post one request the same way. Report "not ready", and say the review takes about 10 minutes.
+   - **Not started, and no counted request** (any other notice that says no review ran, such as the notice about automatic reviews; or no `CodeRabbit` row and no notice yet, as on a pull request opened seconds ago). Post one request the same way. Report "not ready", and say the review takes about 10 minutes.
 
 **Review missing.** The fixes of steps 4 to 7 are already done. Tell the owner plainly: "CodeRabbit did not review the newest commit of <link>: <the notice in one line>. A merge without the review is your decision." Never call this "ready to merge".
 

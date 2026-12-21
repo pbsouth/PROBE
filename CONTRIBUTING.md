@@ -8,7 +8,7 @@ The source is public to be read. [LICENSE](LICENSE) grants no right to copy, mod
 
 1. **Branch.** Work on a branch named `feat/<name>` or `fix/<name>`, cut from `origin/main`. Never commit code to `main` directly.
 2. **Check locally.** Run `npm run ci`. It runs typecheck, the emoji check, survey validation, the contrast check, the tests with coverage, and the build. If `firestore.rules`, a file in `src/online/` or `scripts/score-rules.test.mjs` changed, also run `npm run test:rules:emulator` (it needs Java).
-3. **Check the protected files.** Run `sh scripts/check-protected.sh origin/main...HEAD`. It lists rule, scoring, timer, storage and online files that the branch touched. A listed file is allowed only when the pull request explains the change. [GAME_ARCHITECTURE.md](GAME_ARCHITECTURE.md) section 7 says how to change those files safely.
+3. **Check the protected files.** Run `sh scripts/check-protected.sh origin/main...HEAD`. It lists rule, scoring, timer, storage, online and puzzle-data files that the branch touched. A listed file is allowed only when the pull request explains the change. [GAME_ARCHITECTURE.md](GAME_ARCHITECTURE.md) section 7 says how to change those files safely.
 4. **Open a pull request** against `main` and fill in the template.
 5. **CI and review.** CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) must pass both jobs: "Typecheck, test and build" and "Firestore rules". CodeRabbit reviews the pull request ([.coderabbit.yaml](.coderabbit.yaml)). Fix what is valid. If you disagree with a review comment, say why; do not change code only to quiet it.
 6. **The maintainer merges.** Nobody else merges, and auto-merge stays off.
