@@ -16,8 +16,7 @@ import { bestDay, chooseIdeas, createStudio, decisionPatch, freshId, playOrder, 
 const game = { load: async () => ({ daily, estimates, lexicon, surveys, match, round, calendar, scheduler }) };
 const offline = async () => ({ ok: false, error: 'offline', dates: {} });
 const studio = createStudio({ game, live: offline, clock: () => new Date('2026-11-03T15:00:00-05:00') });
-// The catalog as it is, by kind. None of these has been played.
-const R = surveys.SURVEYS.map((s) => `r${s.id}`);
+// The catalog as it is, by kind. Most of these prompts have been played.
 const E = estimates.ESTIMATES.map((e) => `e${e.id}`);
 // r1 was played in October 2026 and later deleted. A game that still holds it shows how a played prompt is treated.
 const played = OLD_SURVEYS[0]!;
@@ -29,6 +28,26 @@ const gameWithPlayed = {
   }),
 };
 const studioWithPlayed = createStudio({ game: gameWithPlayed, live: offline, clock: () => new Date('2026-11-03T15:00:00-05:00') });
+// Made-up prompts with ids no day holds, so the rules on a day's shape do not depend on the size of the catalog.
+const madeRanks = Array.from({ length: 4 }, (_, i) => ({ ...OLD_SURVEYS[0]!, id: 900001 + i }));
+const madeEstimates = Array.from({ length: 8 }, (_, i) => ({ ...OLD_ESTIMATES[0]!, id: 900001 + i }));
+const MR = madeRanks.map((s) => `r${s.id}`);
+const ME = madeEstimates.map((e) => `e${e.id}`);
+const gameWithMadeUp = {
+  load: async () => ({
+    lexicon, match, round, calendar, scheduler,
+    surveys: { SURVEYS: madeRanks },
+    estimates: { ESTIMATES: madeEstimates },
+    daily: {
+      ...daily,
+      candidates: () => [
+        ...madeRanks.map((s) => ({ ref: `r${s.id}`, kind: 'rank', theme: s.theme, difficulty: s.difficulty })),
+        ...madeEstimates.map((e) => ({ ref: `e${e.id}`, kind: 'estimate', theme: e.theme, difficulty: e.difficulty })),
+      ],
+    },
+  }),
+};
+const studioWithMadeUp = createStudio({ game: gameWithMadeUp, live: offline, clock: () => new Date('2026-11-03T15:00:00-05:00') });
 
 describe('the Studio API', () => {
   let server: Server;
@@ -125,11 +144,11 @@ describe('Studio edits', () => {
   it('refuses to change a day that has passed, but lets today through', async () => {
     await expect(studio.saveDays({ '2026-10-25': [] })).rejects.toThrow(/has passed/);
     // Today gets past the date check and stops at the next rule instead.
-    await expect(studio.saveDays({ '2026-11-03': [...E.slice(0, 3), ...R.slice(0, 4)] })).rejects.toThrow(/three rank prompts/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-03': [...ME.slice(0, 3), ...MR.slice(0, 4)] })).rejects.toThrow(/three rank prompts/);
   });
 
   it('refuses the same prompt twice on a day', async () => {
-    await expect(studio.saveDays({ '2026-11-03': [E[0], E[0]] })).rejects.toThrow(/same prompt twice/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-03': [ME[0], ME[0]] })).rejects.toThrow(/same prompt twice/);
   });
 
   it('refuses a prompt that no longer exists', async () => {
@@ -138,9 +157,9 @@ describe('Studio edits', () => {
   });
 
   it('keeps a day under seven prompts as a draft, but no more than 3 rank or 4 estimate', async () => {
-    await expect(studio.saveDays({ '2026-11-05': R.slice(0, 4) })).rejects.toThrow(/three rank prompts/);
-    await expect(studio.saveDays({ '2026-11-05': E.slice(0, 5) })).rejects.toThrow(/four estimates/);
-    await expect(studio.saveDays({ '2026-11-05': E.slice(0, 8) })).rejects.toThrow(/at most seven/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-05': MR.slice(0, 4) })).rejects.toThrow(/three rank prompts/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-05': ME.slice(0, 5) })).rejects.toThrow(/four estimates/);
+    await expect(studioWithMadeUp.saveDays({ '2026-11-05': ME.slice(0, 8) })).rejects.toThrow(/at most seven/);
   });
 
   it('refuses a day gaining a played prompt, and will not edit one', async () => {
@@ -211,9 +230,10 @@ describe('Studio edits', () => {
     expect(problems.join(' ')).toMatch(/must open "According to/);
   });
 
-  it('does not ask an existing prompt to open According to', async () => {
-    const e264 = estimates.ESTIMATES.find((e) => e.id === 264)!;
-    const { problems } = await studio.checkDraft('e264', { ...e264 });
+  it('does not ask a played prompt to open According to', async () => {
+    // r1 is the played fixture prompt. Its question does not open "According to".
+    expect(playedRefs().has('r1')).toBe(true);
+    const { problems } = await studioWithPlayed.checkDraft('r1', { ...played });
     expect(problems.join(' ')).not.toMatch(/According to/);
   });
 
@@ -226,7 +246,7 @@ describe('Studio edits', () => {
 
   it('flags a question over the limit and a broken slider', async () => {
     const ref = 'e1';
-    const { problems } = await studio.checkDraft(ref, { ...estimates.ESTIMATES[0], question: 'x'.repeat(111), min: 200, max: 100 });
+    const { problems } = await studio.checkDraft(ref, { ...OLD_ESTIMATES[0]!, question: 'x'.repeat(111), min: 200, max: 100 });
     expect(problems.join(' ')).toMatch(/111 characters/);
     expect(problems.join(' ')).toMatch(/Slider/);
   });
