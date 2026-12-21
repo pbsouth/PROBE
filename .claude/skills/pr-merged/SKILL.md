@@ -5,8 +5,6 @@ description: After the owner merges a PROBE pull request, bring main into the ma
 
 # After a merge
 
-The owner is not a programmer. Report in plain words.
-
 1. **Confirm the merge.** `gh pr view <n> --json state,mergedAt,headRefName`. If it is not `MERGED`, say so and stop.
 2. **Update the main folder.** In `/Users/peter/PROBE`, confirm `git branch --show-current` is `main`, then run `git pull --rebase --autostash`. `npm run ship` commits puzzle data to the local `main` without pushing, so the rebase puts those commits on top of the merged code; `--autostash` keeps uncommitted puzzle data.
 3. **Check for conflicts after every pull, even one that succeeded.** Run `git status`.
