@@ -17,6 +17,7 @@ import { useDayRollover } from './app/useDayRollover';
 import { useKeyboardViewport } from './app/useKeyboardViewport';
 import { useMotion } from './app/useMotion';
 import { usePromptClock } from './app/usePromptClock';
+import { useRoundFocus } from './app/useRoundFocus';
 import { useRoundScores } from './app/useRoundScores';
 import { Datapad } from './components/Datapad';
 import { EndingFrame } from './components/EndingFrame';
@@ -130,17 +131,7 @@ function Round({ today, prompts, preview }: { today: string; prompts: PromptSpec
     if (padRef.current) padRef.current.inert = cinematic;
   }, [cinematic]);
 
-  // Focus follows the round: Begin, the field when a prompt goes live, the one key on a card.
-  useEffect(() => {
-    const pad = padRef.current;
-    if (!pad || state.dialog) return;
-    if (state.phase === 'ready') pad.querySelector<HTMLElement>('[data-begin]')?.focus();
-    if (state.phase === 'prompt') inputRef.current?.focus();
-    if (state.phase === 'score') pad.querySelector<HTMLElement>('[data-continue]')?.focus();
-    if (state.phase === 'results') pad.querySelector<HTMLElement>('[data-share]')?.focus({ preventScroll: true });
-    if (state.phase === 'finish') appRef.current?.querySelector<HTMLElement>('[data-ending-skip]')?.focus({ preventScroll: true });
-    // Dialogs restore their own focus. Only a new prompt or report moves it here.
-  }, [state.phase, state.index]);
+  useRoundFocus(state, { app: appRef, pad: padRef, input: inputRef });
 
   const keyState = useRef({ draft: state.draft, dialogOpen: false });
   keyState.current = { draft: state.draft, dialogOpen: blocked };
@@ -245,6 +236,7 @@ function Round({ today, prompts, preview }: { today: string; prompts: PromptSpec
             onHowTo={() => dispatch({ type: 'openDialog', dialog: 'howto' })}
             onStats={cinematic ? undefined : () => dispatch({ type: 'openDialog', dialog: 'stats' })}
             onTip={cinematic ? undefined : () => dispatch({ type: 'openDialog', dialog: 'tip' })}
+            inert={cinematic}
           />
 
           <main className={state.phase === 'welcome' ? `${styles.main} ${styles.waiting}` : styles.main}>
