@@ -93,7 +93,7 @@ Dialogs make the background inert and trap/restore focus. **They do not pause th
 
 `data/daily.ts` reads `data/schedule.json`: a date with a written lineup plays those seven prompts, and any other date is closed (the game says "Closed for maintenance" and offers no round). Lineups are filled and published from PROBE Studio (`npm run studio`), which also records what each day actually ran in `archive/days.jsonl`. Prompts listed in `data/retired.json` (ref to reason) are never picked again, though dates already written keep them.
 
-The catalog was cleared on 24 November 2026: every prompt from before then was deleted, along with the October lineups and the seeded random round the first build drew on unwritten dates. The archive keeps those days as players had them, and ids are never reused. `src/test/fixtures.ts` holds a few of the old prompts for tests only.
+The catalog was cleared on 24 November 2026: every prompt from before then was deleted, along with the October lineups and the seeded random round the first build drew on unwritten dates. The archive keeps those days as players had them, and ids are never reused. `src/test/fixtures.ts` holds a few of the old prompts for tests and the dev review screens (`src/dev/`).
 
 `game/scheduler.ts` is a separate authoring tool. It chooses previously unused, unretired prompts with theme-family, diversity, and difficulty constraints, using bounded retries and an estimate/rank alternating order. It rejects invalid arguments and any overlap with an already written date. Its urgency heuristic can fail to find a valid small plan even with a substantial pool; it is not a complete constraint solver. A one-day pick passes `horizon` (the days the unplayed pool could fill) so it is paced as the first day of a plan that long. `swapPrompt` replaces one prompt in a written day with an unplayed one of the same kind that keeps the mix healthy, or with a named one.
 
@@ -184,7 +184,7 @@ sequenceDiagram
   Scores-->>UI: Fetch current day's exact distribution
 ```
 
-`useRoundScores` records a completed total locally, attempts to drain pending rounds, and loads a distribution when Statistics/results is active. Reconnect, storage changes, and Retry trigger another attempt. Concurrent requests join one sign-in and one outbox drain. HTTP calls time out after 12 seconds. A lost commit response is acknowledged only if a server receipt matches the round's UID, date, and score.
+`useRoundScores` records a completed total locally, attempts to drain pending rounds, and loads a distribution when Statistics/results is active. Reconnect, a change of the recorded rounds in another tab, and Retry trigger another attempt. A failed upload leaves the round in the outbox and the distribution is still read; the chart then says the score is not recorded yet and offers Retry. Concurrent requests join one sign-in and one outbox drain. HTTP calls time out after 12 seconds. A lost commit response is acknowledged only if a server receipt matches the round's UID, date, and score.
 
 Uploads are enabled in production builds only on `probedaily.com`, `probe-ee546.web.app`, and `probe-ee546.firebaseapp.com`. Local previews can read distributions but do not submit. This client hostname check protects previews from accidental uploads; Firestore rules provide authorization.
 
@@ -216,7 +216,7 @@ Sharing produces spoiler-free five-cell summaries and scores. Touch-first device
 | `scripts/` | Emoji check, contrast check, protected-path check, brand asset renderer, survey validator, schedule CLI, localhost-only Firestore rules tests and TypeScript declarations. |
 | `**/*.test.ts` | Vitest unit and jsdom React interaction/lifecycle tests beside the modules they exercise. |
 | `vite.config.ts`, `tsconfig.json` | Build/test/coverage setup and strict TypeScript options. |
-| `firebase.json`, `firestore.rules`, `.firebaserc` | Static hosting/cache config, database security rules, default Firebase project. |
+| `firebase.json`, `firestore.rules`, `.firebaserc` | Static hosting, cache and security-header config, database security rules, default Firebase project. |
 | `.githooks/commit-msg` | Typecheck and source emoji checks before a commit is accepted, configured by npm prepare. |
 | `docs/STATS.md`, `docs/AUDIT.md` | Detailed statistics operations/limits and audit findings/validation. |
 | `.github/workflows/ci.yml` | The checks every pull request and every push to `main` must pass: typecheck, emoji and contrast checks, survey validation, tests with coverage thresholds, the production build, and the Firestore rules tests on the emulator. |
