@@ -349,15 +349,16 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
    * stays complete whether or not anyone deploys. Needs the live site.
    */
   async function recordPlayed() {
-    const ctx = await load();
+    // The live site is read first, so no network wait falls between reading the files and writing them.
     const liveNow = await liveSchedule();
+    const ctx = await load();
     const result = syncArchive({ game: ctx.m, live: liveNow, today: ctx.today, schedule: ctx.schedule, days: ctx.days });
     return { recorded: result.recorded?.map((d) => d.date) ?? [], error: result.error };
   }
 
-  async function overview({ refreshLive = false } = {}) {
+  async function overview({ refreshLive = false, record = true } = {}) {
     if (refreshLive) await liveSchedule(true);
-    const archived = await recordPlayed();
+    const archived = record ? await recordPlayed() : { recorded: [] };
     const ctx = await load();
     const liveNow = await liveSchedule();
     const { calendar, scheduler, round } = ctx.m;
@@ -546,7 +547,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
   async function retire(ref, why) {
     const ctx = await load();
     if (!ctx.byRef.has(ref)) throw new StudioError(`No prompt ${ref}.`, 404);
-    if (!why?.trim()) throw new StudioError('Say why, so new prompts avoid the same problem.');
+    if (typeof why !== 'string' || !why.trim()) throw new StudioError('Say why, so new prompts avoid the same problem.');
     // Work everything out first, so a swap that cannot be made changes nothing.
     const pool = candidates(ctx).map((c) => (c.ref === ref ? { ...c, retired: true } : c));
     const swapped = [];
@@ -576,13 +577,15 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const ctx = await load();
     const spec = ctx.byRef.get(ref);
     if (!spec) throw new StudioError(`No prompt ${ref}.`, 404);
+    // Settled before the copy is written, so a reason retire() would refuse cannot leave the copy behind.
+    const reason = typeof why === 'string' && why.trim() ? why.trim() : 'rewritten';
     const id = nextId(ctx, spec.kind);
     const copy = JSON.parse(JSON.stringify({ ...(spec.kind === 'rank' ? spec.survey : spec.estimate), id }));
     writePrompt(spec.kind, copy, undefined, { create: true });
     const copyRef = `${spec.kind === 'rank' ? 'r' : 'e'}${id}`;
     // The editor chose to make it, so the copy is approved and lands in Ready once it passes its fact check.
     setApproval(copyRef, 'yes');
-    await retire(ref, why || 'rewritten');
+    await retire(ref, reason);
     return { ref: copyRef };
   }
 
@@ -590,9 +593,10 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
    * Rewrite whole days at once, so a swap across two days lands together. Today
    * can change too; past days cannot. Only prompts being added to a day must be
    * approved, unplayed and in rotation, so a day that already holds others can
-   * still be rearranged.
+   * still be rearranged. `before` is each day as the caller last saw it: a day
+   * that has changed since (a write-up filled it) is refused, not overwritten.
    */
-  async function saveDays(changes) {
+  async function saveDays(changes, { before } = {}) {
     const ctx = await load();
     const liveNow = await liveSchedule();
     const pool = new Map(ctx.m.daily.candidates().map((c) => [c.ref, c]));
@@ -601,6 +605,10 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     const { RANK_PROMPTS, ESTIMATE_PROMPTS, ROUND_SIZE } = ctx.m.round;
     const lastDay = ctx.m.calendar.addDays(ctx.today, HORIZON);
     const today = todayLineup(ctx, liveNow);
+    for (const [date, was] of Object.entries(before ?? {})) {
+      const now = date === ctx.today ? today.refs : (ctx.schedule[date] ?? ctx.drafts[date] ?? []);
+      if (!Array.isArray(was) || was.join(' ') !== now.join(' ')) throw new StudioError(`${date} changed while you were editing it. Look at the week again, then try again.`, 409);
+    }
     for (const [date, refs] of Object.entries(changes ?? {})) {
       if (!ctx.m.calendar.isDateKey(date)) throw new StudioError(`${date} is not a date.`);
       if (date < ctx.today) throw new StudioError(`${date} has passed, so it cannot change.`, 409);
@@ -838,6 +846,8 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
     if (!idea) throw new StudioError(`No idea ${ideaId}.`, 404);
     if (idea.status !== 'keep') throw new StudioError(`Idea ${ideaId} is ${idea.status}, not kept.`, 409);
     if (kind !== 'rank' && kind !== 'estimate') throw new StudioError(`Unknown kind ${kind}.`);
+    // Checked before anything is written: a rank draft adds names to the lexicon below.
+    if (idea.kind !== 'raw' && idea.kind !== kind) throw new StudioError(`The idea is a ${idea.kind} prompt, but the draft is a ${kind}.`, 422);
     const id = nextId(ctx, kind);
     const p = clean(kind, id, draft);
     const { problems, missingNames } = check(ctx, kind, p);
@@ -858,7 +868,6 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       if (extra.length && clashes(names) > clashes(missingNames)) names = missingNames;
       if (names.length) addLexiconNames(p.category, names);
     }
-    if (idea.kind !== 'raw' && idea.kind !== kind) throw new StudioError(`The idea is a ${idea.kind} prompt, but the draft is a ${kind}.`, 422);
     writePrompt(kind, JSON.parse(JSON.stringify(p)), undefined, { create: true });
     const ref = `${kind === 'rank' ? 'r' : 'e'}${id}`;
     updateIdea(ideaId, { status: 'promoted', ref, promotedAt: Date.now(), failed: null });
@@ -866,6 +875,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
   }
 
   async function addNames(category, names) {
+    if (!Array.isArray(names)) throw new StudioError('Give the names as a list.');
     const ctx = await load();
     if (!ctx.m.lexicon.LEXICON[category]) throw new StudioError(`No lexicon pool for ${category}.`);
     const known = new Set(ctx.m.lexicon.LEXICON[category].map((e) => ctx.m.match.normalise(e.name)));
@@ -890,7 +900,7 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
       }
     },
     addIdea(q) {
-      if (!q?.trim()) throw new StudioError('Type the idea first.');
+      if (typeof q !== 'string' || !q.trim()) throw new StudioError('Type the idea first.');
       return addIdeas([{ kind: 'raw', q: q.trim(), lens: 'mine', status: 'keep', decidedAt: Date.now() }])[0];
     },
   };

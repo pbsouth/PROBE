@@ -91,25 +91,45 @@ export function createHandler({ studio, jobs, token, port, writer = NO_WRITER, l
       chunks.push(chunk);
     }
     if (!chunks.length) return {};
+    let data;
     try {
-      return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     } catch {
       throw new StudioError('Request body is not JSON.');
     }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new StudioError('Request body must be a JSON object.');
+    return data;
   }
 
+  const deployRunning = () => { const job = jobs.latest?.('deploy'); return Boolean(job && !job.done); };
+  /**
+   * Every route that writes the puzzle files runs in the one queue the deploy
+   * start and the write-ups use, so two saves never read the same old files
+   * and a deploy starts only between saves. A save that waited behind a deploy
+   * start is refused: the editor made it before the deploy, and it would land
+   * during or after it.
+   */
+  const saving = (handle) => (...args) => {
+    const before = jobs.latest?.('deploy')?.id;
+    return lock(() => {
+      if (deployRunning() || jobs.latest?.('deploy')?.id !== before) throw new StudioError('A deploy started first. Wait for it to finish, then try again.', 409);
+      return handle(...args);
+    });
+  };
+
   const routes = [
-    ['GET', /^\/api\/overview$/, (_, q) => studio.overview({ refreshLive: q.get('refresh') === '1' })],
+    // A deploy records the archive itself, so the overview leaves it alone while one runs.
+    ['GET', /^\/api\/overview$/, (_, q) => studio.overview({ refreshLive: q.get('refresh') === '1', record: !deployRunning() })],
     ['GET', /^\/api\/pool$/, () => studio.poolList()],
     ['GET', /^\/api\/history$/, () => studio.history()],
     ['GET', /^\/api\/prompts\/([re]\d+)$/, (m) => studio.prompt(m[1])],
     ['POST', /^\/api\/prompts\/([re]\d+)\/check$/, (m, _, b) => studio.checkDraft(m[1], b.prompt ?? {})],
-    ['PUT', /^\/api\/prompts\/([re]\d+)$/, (m, _, b) => studio.savePrompt(m[1], b.prompt ?? {}, { addNames: b.addNames === true })],
-    ['POST', /^\/api\/prompts\/([re]\d+)\/retire$/, (m, _, b) => studio.retire(m[1], b.why)],
-    ['POST', /^\/api\/prompts\/([re]\d+)\/rewrite$/, (m, _, b) => studio.rewrite(m[1], b.why)],
-    ['PUT', /^\/api\/days$/, (_, __, b) => studio.saveDays(b.changes)],
-    ['POST', /^\/api\/fill$/, () => studio.fill()],
-    ['POST', /^\/api\/lexicon$/, (_, __, b) => studio.addNames(b.category, b.names ?? [])],
+    ['PUT', /^\/api\/prompts\/([re]\d+)$/, saving((m, _, b) => studio.savePrompt(m[1], b.prompt ?? {}, { addNames: b.addNames === true }))],
+    ['POST', /^\/api\/prompts\/([re]\d+)\/retire$/, saving((m, _, b) => studio.retire(m[1], b.why))],
+    ['POST', /^\/api\/prompts\/([re]\d+)\/rewrite$/, saving((m, _, b) => studio.rewrite(m[1], b.why))],
+    ['PUT', /^\/api\/days$/, saving((_, __, b) => studio.saveDays(b.changes, { before: b.before }))],
+    ['POST', /^\/api\/fill$/, saving(() => studio.fill())],
+    ['POST', /^\/api\/lexicon$/, saving((_, __, b) => studio.addNames(b.category, b.names ?? []))],
     ['GET', /^\/api\/ideas$/, (_, q) => studio.ideas(q.get('status'))],
     // A yes only puts an idea in line. Nothing is written until the editor picks it (/api/writer/run).
     ['POST', /^\/api\/ideas$/, (_, __, b) => studio.addIdea(b.q)],
@@ -136,7 +156,7 @@ export function createHandler({ studio, jobs, token, port, writer = NO_WRITER, l
       for (const id of Array.isArray(b.ids) ? b.ids : []) writer.drop(String(id));
       return writer.state();
     }],
-    // A deploy starts between saves, never in the middle of one (the same lock the write-ups save under).
+    // A deploy starts between saves, never in the middle of one (the same queue the saves above and the write-ups use).
     ['POST', /^\/api\/deploy$/, (_, __, b) => {
       const args = b.dry ? ['--dry'] : b.preview ? ['--preview', 'studio-test'] : [];
       if (b.message) args.push('--message', String(b.message).slice(0, 200));
@@ -162,8 +182,7 @@ export function createHandler({ studio, jobs, token, port, writer = NO_WRITER, l
     if (!sameToken(req.headers['x-studio-token'])) return send(401, { error: 'Missing or wrong Studio token. Reopen the app.' });
     const url = new URL(req.url, 'http://studio');
     // A deploy reads the puzzle files more than once, so nothing may change them until it ends.
-    const deploying = jobs.latest?.('deploy');
-    if (req.method !== 'GET' && deploying && !deploying.done && !/^\/api\/(ideas|writer)/.test(url.pathname)) {
+    if (req.method !== 'GET' && deployRunning() && !/^\/api\/(ideas|writer)/.test(url.pathname)) {
       return send(409, { error: 'A deploy is running. Wait for it to finish, then try again.' });
     }
     for (const [method, pattern, handle] of routes) {
@@ -186,8 +205,16 @@ const flag = (name) => {
   return i === -1 ? undefined : process.argv[i + 1];
 };
 
+/** The token the API asks for: the one given with --token, or a random one. */
+export function startToken(given) {
+  if (given === undefined) return randomBytes(24).toString('hex');
+  // An empty value would switch the check off, and a missing one reads the next flag as the token.
+  if (given.length < 3 || given.startsWith('--')) throw new Error('--token needs a value of 3 or more characters.');
+  return given;
+}
+
 async function main() {
-  const token = flag('token') ?? randomBytes(24).toString('hex');
+  const token = startToken(flag('token'));
   const game = await openGame();
   const studio = createStudio({ game });
   const jobs = createJobs();
