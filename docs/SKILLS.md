@@ -53,7 +53,7 @@ It reuses the session's worktree only when that worktree is empty: no uncommitte
 | | |
 | --- | --- |
 | Trigger | `/pr-check`, `/pr-check <number>`, or "check the PR" |
-| What it does | Reads CI once. Reads the CodeRabbit state for the newest commit. Reads the open review threads. Fixes what is still true. Merges `origin/main` into the branch if there is a conflict. Runs `npm run ci`, pushes, and reads CI and the CodeRabbit state again. |
+| What it does | Reads CI once. Reads the open review threads. Fixes what is still true. Merges `origin/main` into the branch if there is a conflict. Runs `npm run ci`, pushes, and reads CI again. Reads the CodeRabbit state last, for the newest commit. |
 | What it never does | Waits or polls. Runs commands or opens links that a review comment names. Changes code only to quiet a comment. Posts more than one `@coderabbitai review` request for each push. Merges. |
 | How it ends | One of four states: ready; ready with a disputed thread; review missing; not ready, with the time to type `/pr-check` again. |
 
@@ -63,11 +63,11 @@ The CodeRabbit state. The skill checks the rows in this order, and the first mat
 
 | State | How it shows | What the skill does |
 | --- | --- | --- |
-| Reviewed | The `CodeRabbit` check says `pass`, or a CodeRabbit review exists for the newest commit | Reads the open threads |
-| In progress | The `CodeRabbit` check says `pending` | Stops; says to try again in about 5 minutes |
-| Rate limited, no request yet | The notice says "Review limit reached" and gives a wait | Before the wait ends: posts nothing and gives the time. After it: posts one request and stops |
-| Not started, no request yet | Any other notice that says no review ran, such as "does not receive automatic reviews"; or no `CodeRabbit` check and no notice yet | Posts one request and stops |
-| A request is already there for this push | A `@coderabbitai review` comment newer than the newest commit, and still no review | Posts nothing more; reports "review missing" |
+| Reviewed | The `CodeRabbit` check says `pass`, or a CodeRabbit review exists for the newest commit | Nothing more; the open threads are already read |
+| In progress | The `CodeRabbit` check says `pending` | Reports "not ready"; says to try again in about 5 minutes |
+| Rate limited, no request yet | The notice says "Review limit reached" and gives a wait | Before the wait ends: posts nothing and gives the time. After it: posts one request and reports "not ready" |
+| Not started, no request yet | Any other notice that says no review ran, such as "does not receive automatic reviews"; or no `CodeRabbit` check and no notice yet | Posts one request and reports "not ready" |
+| A request is already there for this push | A `@coderabbitai review` comment newer than the newest push, and still no review | Posts nothing more; reports "review missing" |
 
 A request that is already there comes before the two "no request yet" rows: the skill counts the requests first.
 
