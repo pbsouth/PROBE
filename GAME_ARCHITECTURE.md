@@ -261,10 +261,10 @@ npm run build
 npm audit
 git diff --check
 node scripts/check-contrast.mjs
-sh scripts/check-protected.sh main...HEAD
+sh scripts/check-protected.sh origin/main...HEAD
 ```
 
-`check-contrast.mjs` fails on any text pair under 4.5:1, reading colours from `tokens.css` and key labels from `Button.module.css`. `check-protected.sh` prints any rule, storage or online file a visual branch has touched, and must print nothing.
+`check-contrast.mjs` fails on any text pair under 4.5:1, reading colours from `tokens.css` and key labels from `Button.module.css`. `check-protected.sh` prints any rule, storage, online or puzzle-data file a branch has touched and exits 1. It prints nothing and exits 0 when the branch is clean, and exits 2 with a message when Git cannot read the base. A listed file is not an error by itself: the pull request must explain the change.
 
 There is no separate ESLint configuration. Strict compiler checks, the source emoji policy, content validation, and tests are the current checks. Vitest defaults to Node; DOM tests opt into jsdom. The configured test timezone is America/New_York so daylight-saving assertions are stable. Coverage enforces 100% statements/branches/functions/lines for the engine and matcher; the report covers selected game/app/storage/motion-token files, not every UI module.
 
