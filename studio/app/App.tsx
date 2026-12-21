@@ -87,13 +87,14 @@ export function App() {
 
   const changed = useCallback(() => { reload(); setVersion((v) => v + 1); }, [reload]);
   // Each write-up that lands changes Ready and may fill a day, so every list reloads.
-  const landedAt = writer?.recent[0]?.at ?? 0;
-  const seenLanded = useRef<number | null>(null);
+  // The days it filled can arrive after the write-up itself, so they count as a change too.
+  const landed = writer ? writer.recent.map((r) => `${r.at}:${r.filled?.length ?? ''}`).join(' ') : '';
+  const seenLanded = useRef<string | null>(null);
   useEffect(() => {
     if (!writer) return;
-    if (seenLanded.current !== null && landedAt !== seenLanded.current) changed();
-    seenLanded.current = landedAt;
-  }, [writer, landedAt, changed]);
+    if (seenLanded.current !== null && landed !== seenLanded.current) changed();
+    seenLanded.current = landed;
+  }, [writer, landed, changed]);
   const closeEditor = useCallback(() => setEditing(null), []);
   const onCounts = useCallback(() => reload(), [reload]);
 

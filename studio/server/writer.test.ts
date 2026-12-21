@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createWriter } from './writer.mjs';
 
 type Idea = { id: string; q: string; kind: string; status: string; failed?: string; decidedAt?: number };
@@ -95,6 +95,50 @@ describe('the write-up queue', () => {
     await settle();
     expect(failures).toEqual([{ id: 'a', failed: 'no source' }]);
     expect(writer.state().recent.map((r: { outcome: string }) => r.outcome)).toEqual(['failed', 'failed']);
+  });
+
+  it('shows a finished write-up and starts the next one while the days are still being filled', async () => {
+    const pile: Idea[] = ['a', 'b'].map((id, n) => ({ id, q: `Question ${id}`, kind: 'estimate', status: 'keep', decidedAt: n }));
+    const started: string[] = [];
+    const filled = new Map<string, (extra: { filled: string[] }) => void>();
+    const writer = createWriter({
+      studio: {}, game: {}, lock: (task: () => unknown) => Promise.resolve().then(task), parallel: 1, grace: 0, ideas: () => pile,
+      // Filling waits for a running deploy to end, which takes minutes.
+      onLanded: (done: { id: string }) => new Promise<{ filled: string[] }>((resolve) => { filled.set(done.id, resolve); }),
+      run: async ({ idea, log }: { idea: Idea; log: (line: string) => void }) => { started.push(idea.id); log(`[${idea.id}] READY e9 PASS checked`); return true; },
+    });
+    const settle = () => new Promise((r) => setTimeout(r, 0));
+    writer.enqueue('a');
+    writer.enqueue('b');
+    await settle();
+    expect(started).toEqual(['a', 'b']);
+    expect(writer.state().recent.map((r: { id: string }) => r.id)).toEqual(['b', 'a']);
+    expect(writer.state().recent[1].filled).toBeUndefined();
+    filled.get('a')!({ filled: ['2026-11-20'] });
+    await settle();
+    expect(writer.state().recent[1]).toMatchObject({ id: 'a', filled: ['2026-11-20'] });
+  });
+
+  it('keeps running when the idea pile cannot be read as a write-up ends', async () => {
+    const { writer, pile, finish, settle } = setup({ parallel: 1 });
+    const unhandled: unknown[] = [];
+    const onUnhandled = (error: unknown) => unhandled.push(error);
+    process.on('unhandledRejection', onUnhandled);
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      writer.resumeKept();
+      // A bad line in the pile makes the next read throw.
+      Object.defineProperty(pile, 'find', { value: () => { throw new Error('ideas.jsonl: bad line'); } });
+      finish.get('a')!(true);
+      await settle();
+      await settle();
+      expect(unhandled).toEqual([]);
+      expect(quiet).toHaveBeenCalled();
+      expect(writer.state().recent[0]).toMatchObject({ id: 'a', outcome: 'ready' });
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+      quiet.mockRestore();
+    }
   });
 
   it('gives a fresh yes a moment, so an undo costs nothing', async () => {
