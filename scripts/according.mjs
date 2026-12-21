@@ -39,7 +39,9 @@ export function listQuestion(q) {
 }
 
 /** First words that are never a name, so they are lowercased after the opening. */
-const PLAIN_WORD = /^(how|what|which|who|whom|whose|when|where|why|the|a|an|in|on|of|for|by|from|at|to|with|is|are|was|were|do|does|did|can|has|have|had|most|least|top|first|last|next|fewest|many|much|every|each|all|average|total|best|worst|[a-z]+est)$/i;
+const PLAIN_WORD = /^(how|what|which|who|whom|whose|when|where|why|the|a|an|in|on|of|for|by|from|at|to|with|is|are|was|were|do|does|did|can|has|have|had|most|least|fewest|many|much|every|each)$/i;
+/** First words that are plain on their own but also open names (Top Gun, Best Buy, West Virginia, Ernest Hemingway). */
+const MAYBE_NAME = /^(top|first|last|next|all|average|total|best|worst|[a-z]+est)$/i;
 /** Names that end like a superlative. */
 const NAMED_EST = /^(everest|budapest|bucharest|brest)$/i;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -57,7 +59,11 @@ function lead(rest, earlierRest) {
   // After the opening every word sits mid-sentence, so the earlier question shows the case this one takes.
   const before = (earlierRest ?? '').split(/[^A-Za-z0-9'$]+/).find((w) => w.toLowerCase() === word.toLowerCase());
   if (before) return before === word ? rest : lower;
-  if (PLAIN_WORD.test(word) && !NAMED_EST.test(word)) return lower;
+  if (PLAIN_WORD.test(word)) return lower;
+  if (MAYBE_NAME.test(word) && !NAMED_EST.test(word)) {
+    // With a capitalized word after it, it may be the start of a name: that takes a writer.
+    return /^[A-Z][a-z]+(?:'s)? [A-Z][a-z]/.test(rest) ? null : lower;
+  }
   // An acronym (US, NFL) or a two-word name (Tom Brady, New York's) keeps its capital.
   if (/^[A-Z0-9]{2,}$/.test(word) || /^[A-Z][a-z]+ [A-Z][a-z]/.test(rest)) return rest;
   return null;

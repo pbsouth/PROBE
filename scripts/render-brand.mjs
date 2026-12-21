@@ -4,17 +4,27 @@
  * logotype, with Node's built-ins only. Run it after the sprites or the palette
  * change, and commit the PNGs. The favicon stays hand-drawn: a 56-pixel sprite
  * can't reduce to 16.
- * Usage: node --experimental-transform-types --no-warnings scripts/render-brand.mjs [out-dir]
+ * The sprites and the logotype are loaded through Vite, as scripts/game.mjs loads the game.
+ * Usage: node scripts/render-brand.mjs [out-dir]
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] ?? join(root, 'public');
-const { BELLY_LAMPS, BELLY_Y, RIM_LIGHTS, RIM_Y, SAUCER, SAUCER_H, SAUCER_W } = await import('../src/motion/sprites.ts');
-const { logotype } = await import('../src/ui/bitmap.ts');
+const { createServer } = await import('vite');
+const server = await createServer({ root, appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false, watch: null } });
+let sprites;
+let logotype;
+try {
+  sprites = await server.ssrLoadModule('/src/motion/sprites.ts');
+  ({ logotype } = await server.ssrLoadModule('/src/ui/bitmap.ts'));
+} finally {
+  await server.close();
+}
+const { BELLY_LAMPS, BELLY_Y, RIM_LIGHTS, RIM_Y, SAUCER, SAUCER_H, SAUCER_W } = sprites;
 
 const tokens = new Map([...readFileSync(join(root, 'src/styles/tokens.css'), 'utf8').matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})\b/gi)].map(([, name, hex]) => [name, hex]));
 const rgb = (name) => {
@@ -157,5 +167,6 @@ function touchIcon() {
   return png(art, 3);
 }
 
+mkdirSync(out, { recursive: true });
 writeFileSync(join(out, 'og-image.png'), preview());
 writeFileSync(join(out, 'apple-touch-icon.png'), touchIcon());

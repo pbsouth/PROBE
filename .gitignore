@@ -19,3 +19,6 @@ docs/superpowers/
 
 # What each write-up and fact check used; kept on the editor's computer only (scripts/usage.mjs)
 archive/usage.jsonl
+
+# A write that was cut short can leave its temporary file here (scripts/archive.mjs writeJsonl)
+archive/*.tmp

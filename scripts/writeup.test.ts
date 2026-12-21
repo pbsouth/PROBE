@@ -1,9 +1,12 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as daily from '../src/data/daily';
 import * as estimates from '../src/data/estimates';
 import * as surveys from '../src/data/surveys';
 import * as round from '../src/game/round';
-import { createLock, ideaForBrief, writeBrief, writeUp } from './writeup.mjs';
+import { askClaude, createLock, ideaForBrief, parseArgs, writeBrief, writeUp } from './writeup.mjs';
 
 const idea = { id: 'i1', kind: 'estimate', q: 'How tall is Everest?', answer: '8849 m', status: 'keep', note: 'in meters', ts: 1 };
 const draft = { ok: true, why: '', kind: 'estimate', prompt: { question: 'How tall is Mount Everest?', answer: 8849 }, nearMisses: [], sources: ['https://example.org/everest'] };
@@ -87,5 +90,67 @@ describe('the writer brief', () => {
     expect(brief).toContain('- Too easy: everyone knows it');
     expect(brief).not.toContain('- rewritten');
     expect(ideaForBrief({ ...idea, kind: 'raw' })).toMatch(/work out the prompt/);
+  });
+});
+
+describe('the write-up command line', () => {
+  it('takes the ideas named, each once, three at a time unless told', () => {
+    expect(parseArgs(['a', 'b', 'a'])).toEqual({ ids: ['a', 'b'], parallel: 3 });
+    expect(parseArgs(['a', '--parallel', '5', 'b'])).toEqual({ ids: ['a', 'b'], parallel: 5 });
+  });
+
+  it.each([['-1'], ['0'], ['0.5'], ['two'], []])('refuses --parallel %s, which would run nothing and report success', (...value) => {
+    expect(() => parseArgs(['a', '--parallel', ...value])).toThrow(/whole number/);
+  });
+
+  it('needs an idea to be named', () => {
+    expect(() => parseArgs(['--parallel', '2'])).toThrow(/Name the kept ideas/);
+  });
+});
+
+describe('a Claude run', { timeout: 20_000 }, () => {
+  const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const running = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  /** Run `work` with a made-up `claude` command: a shell script that never reaches the real one. */
+  async function withFakeClaude(script: string, work: (dir: string) => Promise<void>) {
+    const dir = mkdtempSync(join(tmpdir(), 'fake-claude-'));
+    writeFileSync(join(dir, 'claude'), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    const before = process.env.CLAUDE_BIN;
+    process.env.CLAUDE_BIN = join(dir, 'claude');
+    try {
+      await work(dir);
+    } finally {
+      if (before === undefined) delete process.env.CLAUDE_BIN;
+      else process.env.CLAUDE_BIN = before;
+    }
+  }
+
+  it('gives the structured answer when no one stops it', async () => {
+    await withFakeClaude(`echo '{"structured_output":{"ok":true}}'`, async () => {
+      expect(await askClaude('anything', {}, 'write-up', { signal: new AbortController().signal })).toEqual({ ok: true });
+      expect(await askClaude('anything', {})).toEqual({ ok: true });
+    });
+  });
+
+  it('ends its child process when the caller stops it', async () => {
+    await withFakeClaude('echo $$ > "$(dirname "$0")/pid"\nexec sleep 30', async (dir) => {
+      const stop = new AbortController();
+      const stopped = expect(askClaude('anything', {}, 'write-up', { signal: stop.signal })).rejects.toThrow('write-up: stopped');
+      const pidFile = join(dir, 'pid');
+      while (!existsSync(pidFile) || !readFileSync(pidFile, 'utf8').trim()) await pause(20);
+      const pid = Number(readFileSync(pidFile, 'utf8'));
+      expect(running(pid)).toBe(true);
+      stop.abort();
+      await stopped;
+      for (let i = 0; i < 100 && running(pid); i++) await pause(20);
+      expect(running(pid)).toBe(false);
+    });
   });
 });

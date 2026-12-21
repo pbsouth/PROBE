@@ -69,6 +69,18 @@ describe('putting the opening right without a Claude run', () => {
     expect(repairOpening("Africa's biggest economies", { earlier: 'According to the IMF, the biggest economies in Africa' })).toBeNull();
   });
 
+  it('leaves a first word that may open a name to the fix-up, and lowercases it when a plain word follows', () => {
+    expect(repairOpening("Per the US Census Bureau, West Virginia's biggest cities by population", {})).toBeNull();
+    expect(repairOpening("Per Box Office Mojo, Top Gun's highest-grossing markets", {})).toBeNull();
+    expect(repairOpening("Per Forbes, Best Buy's biggest markets", {})).toBeNull();
+    expect(repairOpening("Per the Nobel Foundation, Ernest Hemingway's novels by year", {})).toBeNull();
+    expect(repairOpening("West Virginia's biggest cities by population, according to the US Census Bureau", {})).toBeNull();
+    expect(repairOpening('Per FIFA, Most World Cup wins by country', {})).toBe('According to FIFA, most World Cup wins by country');
+    expect(repairOpening('Per the NFL, Biggest teams by Super Bowl wins', {})).toBe('According to the NFL, biggest teams by Super Bowl wins');
+    expect(repairOpening('Per the US Census Bureau, Largest US cities by population', {})).toBe('According to the US Census Bureau, largest US cities by population');
+    expect(repairOpening('Per Box Office Mojo, Top films by worldwide gross', {})).toBe('According to Box Office Mojo, top films by worldwide gross');
+  });
+
   it('leaves a missing opening to the fix-up when no earlier draft had one, so the citation never writes it', () => {
     expect(repairOpening('How tall was Robert Wadlow, in inches?', { citation: 'Guinness World Records, Tallest man ever (2024)' })).toBeNull();
     expect(repairOpening('How tall was Robert Wadlow?', {})).toBeNull();

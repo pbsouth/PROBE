@@ -1,6 +1,9 @@
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ESTIMATES } from '../src/test/fixtures';
-import { checkBrief, checkState, latestChecks, promptHash, unverified, type CheckReport } from './verify.mjs';
+import { checkBrief, checkState, dropResearchDir, latestChecks, promptHash, readChecks, researchDir, saveCheck, unverified, type CheckReport } from './verify.mjs';
 
 const e1 = ESTIMATES[0]!;
 const report = (over: Partial<CheckReport>): CheckReport => ({
@@ -42,5 +45,25 @@ describe('fact checks', () => {
     const latest = latestChecks([report({}), report({ ref: 'e2', hash: promptHash(ESTIMATES[1]), verdict: 'fail' })]);
     const promptOf = (ref: string) => ESTIMATES.find((e) => `e${e.id}` === ref);
     expect(unverified(['e1', 'e2', 'e3'], promptOf, latest)).toEqual([{ ref: 'e2', state: 'fail' }, { ref: 'e3', state: 'none' }]);
+  });
+
+  it('are saved as one more line each, so a later fail outranks the pass before it', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'checks-')), 'checks.jsonl');
+    saveCheck(report({}), file);
+    const first = readFileSync(file, 'utf8');
+    saveCheck(report({ at: '2026-11-03T11:00:00Z', verdict: 'fail' }), file);
+    expect(readFileSync(file, 'utf8').startsWith(first)).toBe(true);
+    expect(readChecks(file)).toHaveLength(2);
+    expect(checkState('e1', e1, latestChecks(readChecks(file)))).toBe('fail');
+  });
+});
+
+describe('the folder a Claude run works in', () => {
+  it('is removed after the run, and removing it twice is no error', () => {
+    const dir = researchDir();
+    expect(existsSync(dir)).toBe(true);
+    dropResearchDir(dir);
+    expect(existsSync(dir)).toBe(false);
+    expect(() => dropResearchDir(dir)).not.toThrow();
   });
 });

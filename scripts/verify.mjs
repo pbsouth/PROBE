@@ -16,11 +16,11 @@
  */
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readDays, readJsonl, SCHEDULE_FILE, writeJsonl } from './archive.mjs';
+import { appendJsonl, readDays, readJsonl, SCHEDULE_FILE } from './archive.mjs';
 import { MODELS, recordUsage, usageOf } from './usage.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -118,6 +118,12 @@ export const RESEARCH_FLAGS = [
   '--no-session-persistence',
 ];
 export const researchDir = () => mkdtempSync(join(tmpdir(), 'probe-research-'));
+/** Remove a run's folder once the run has ended. A removal that fails never fails the run. */
+export function dropResearchDir(dir) {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch { /* the system clears its temp folder in time */ }
+}
 
 /** Run one check through Claude Code and return its structured report. */
 export function runCheck({ ref, kind, prompt, mechanical = [], model = MODELS.check, onUsage = (usage) => recordUsage({ at: new Date().toISOString(), ref, q: prompt?.question, step: 'check', ...usage }) }) {
@@ -129,15 +135,17 @@ export function runCheck({ ref, kind, prompt, mechanical = [], model = MODELS.ch
       '--json-schema', JSON.stringify(SCHEMA),
       ...RESEARCH_FLAGS,
     ];
-    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: researchDir(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const dir = researchDir();
+    const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new Error(`${ref}: no answer within ${TIMEOUT_MS / 60_000} minutes`)); }, TIMEOUT_MS);
     child.stdout.on('data', (c) => { out += c; });
     child.stderr.on('data', (c) => { err += c; });
-    child.on('error', (e) => { clearTimeout(timer); reject(new Error(`could not run claude: ${e.message}`)); });
+    child.on('error', (e) => { clearTimeout(timer); dropResearchDir(dir); reject(new Error(`could not run claude: ${e.message}`)); });
     child.on('close', (code) => {
       clearTimeout(timer);
+      dropResearchDir(dir);
       let reply;
       try {
         reply = JSON.parse(out);
@@ -156,8 +164,9 @@ export function runCheck({ ref, kind, prompt, mechanical = [], model = MODELS.ch
   });
 }
 
+/** Checks are saved by the Studio and by this command at once, so each is one added line. */
 export function saveCheck(entry, file = CHECKS_FILE) {
-  writeJsonl(file, [...readChecks(file), entry]);
+  appendJsonl(file, entry);
 }
 
 async function pool(items, size, work) {

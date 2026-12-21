@@ -16,7 +16,7 @@
  * rewrite history. (Days before 25 November 2026 marked "random draw" ran on
  * the first build, which drew a round from puzzles that have since been deleted.)
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,8 +35,25 @@ export function readJsonl(file) {
 export function writeJsonl(file, rows) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : ''));
-  renameSync(tmp, file);
+  try {
+    writeFileSync(tmp, rows.map((row) => JSON.stringify(row)).join('\n') + (rows.length ? '\n' : ''));
+    renameSync(tmp, file);
+  } catch (error) {
+    // A failed write leaves no temporary file behind. One left by a killed process is kept out of git by .gitignore.
+    rmSync(tmp, { force: true });
+    throw error;
+  }
+}
+
+/**
+ * Add one row at the end of the file. Two processes that add rows at the same
+ * time both keep theirs, which a read of the whole file and a rewrite does not
+ * promise. The row goes out in one write, line end included.
+ */
+export function appendJsonl(file, row) {
+  mkdirSync(dirname(file), { recursive: true });
+  const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+  appendFileSync(file, `${text && !text.endsWith('\n') ? '\n' : ''}${JSON.stringify(row)}\n`);
 }
 
 /** schedule.json text: one day per line, so a diff shows exactly which days changed. */

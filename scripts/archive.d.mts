@@ -8,6 +8,7 @@ export const SCHEDULE_FILE: string;
 export function formatSchedule(schedule: Record<string, readonly string[]>): string;
 export function readJsonl(file: string): any[];
 export function writeJsonl(file: string, rows: readonly unknown[]): void;
+export function appendJsonl(file: string, row: unknown): void;
 export function readDays(file?: string): ArchivedDay[];
 export function readDeploys(file?: string): any[];
 export function appendDeploy(entry: object, file?: string): void;

@@ -1,8 +1,12 @@
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as round from '../src/game/round';
 import * as calendar from '../src/game/schedule';
 import { ESTIMATES, SURVEYS } from '../src/test/fixtures';
-import { formatSchedule, parseBundleSchedule, playedRefs, syncArchive } from './archive.mjs';
+import { appendJsonl, formatSchedule, parseBundleSchedule, playedRefs, readJsonl, syncArchive, writeJsonl } from './archive.mjs';
 
 /** A game holding only the test prompts, so nothing here depends on the catalog. */
 const resolvePrompt = (ref: string) => {
@@ -23,6 +27,54 @@ describe('the live schedule', () => {
 
   it('is written as an empty object when no day is written', () => {
     expect(formatSchedule({})).toBe('{}\n');
+  });
+});
+
+describe('a jsonl file', () => {
+  it('is written whole, with no temporary file left beside it', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jsonl-'));
+    writeJsonl(join(dir, 'rows.jsonl'), [{ a: 1 }, { b: 2 }]);
+    expect(readJsonl(join(dir, 'rows.jsonl'))).toEqual([{ a: 1 }, { b: 2 }]);
+    expect(readdirSync(dir)).toEqual(['rows.jsonl']);
+  });
+
+  it('leaves no temporary file behind when the write fails', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jsonl-'));
+    // A folder stands where the file should go, so the rename fails.
+    mkdirSync(join(dir, 'rows.jsonl'));
+    expect(() => writeJsonl(join(dir, 'rows.jsonl'), [{ a: 1 }])).toThrow();
+    expect(readdirSync(dir)).toEqual(['rows.jsonl']);
+  });
+
+  it('keeps a temporary file a killed write left in the archive out of git', () => {
+    expect(readFileSync(new URL('../.gitignore', import.meta.url), 'utf8').split('\n')).toContain('archive/*.tmp');
+  });
+
+  it('takes one more line at its end, and is made when it is missing', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'jsonl-')), 'deep', 'rows.jsonl');
+    appendJsonl(file, { a: 1 });
+    appendJsonl(file, { b: 2 });
+    expect(readFileSync(file, 'utf8')).toBe('{"a":1}\n{"b":2}\n');
+  });
+
+  it('starts a new line when the last one was left without its line end', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'jsonl-')), 'rows.jsonl');
+    writeFileSync(file, '{"a":1}');
+    appendJsonl(file, { b: 2 });
+    expect(readJsonl(file)).toEqual([{ a: 1 }, { b: 2 }]);
+  });
+
+  it('keeps every line when several processes add to it at once', { timeout: 30_000 }, async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'jsonl-')), 'rows.jsonl');
+    const script = `import { appendJsonl } from ${JSON.stringify(new URL('./archive.mjs', import.meta.url).href)};
+      for (let n = 0; n < 50; n++) appendJsonl(process.argv[1], { writer: process.argv[2], n });`;
+    const writers = ['a', 'b', 'c', 'd'];
+    const codes = await Promise.all(writers.map((writer) => new Promise((done) => {
+      spawn(process.execPath, ['--input-type=module', '-e', script, file, writer], { stdio: 'ignore' }).on('close', done);
+    })));
+    expect(codes).toEqual([0, 0, 0, 0]);
+    const rows = readJsonl(file);
+    for (const writer of writers) expect(rows.filter((row) => row.writer === writer).map((row) => row.n)).toEqual(Array.from({ length: 50 }, (_, n) => n));
   });
 });
 
