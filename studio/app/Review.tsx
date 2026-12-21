@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, answerText, shortDate, THEMES, type Idea, type IdeaStatus, type Overview, type Summary, type UsageRow, type UsageSum, type UsageTotals, type WriterState, type WriteStep } from './api';
 import { formatSeconds, formatTokens, formatUsd, writeEstimate } from './format';
 import { daySlots, pickLimit } from './slots';
@@ -37,7 +37,12 @@ export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, 
   useEffect(() => { sessionStorage.setItem('studio-stage', tab); }, [tab]);
   const [ideas, setIdeas] = useState<Idea[] | null>(null);
   const [ready, setReady] = useState<Summary[] | null>(null);
-  const loadIdeas = useCallback(() => api<Idea[]>('GET', '/api/ideas').then(setIdeas).catch((e) => toast({ text: e.message, tone: 'bad' })), [toast]);
+  // Counts loads and decisions, so a list read before a yes or no cannot arrive after it and undo it on screen.
+  const ideasTurn = useRef(0);
+  const loadIdeas = useCallback(() => {
+    const turn = ++ideasTurn.current;
+    return api<Idea[]>('GET', '/api/ideas').then((list) => { if (turn === ideasTurn.current) setIdeas(list); }).catch((e) => toast({ text: e.message, tone: 'bad' }));
+  }, [toast]);
   const loadReady = useCallback(() => api<Summary[]>('GET', '/api/pool').then(setReady).catch((e) => toast({ text: e.message, tone: 'bad' })), [toast]);
   useEffect(() => { loadIdeas(); loadReady(); }, [loadIdeas, loadReady, version]);
   // Claude may refill the pile while the window is in the background.
@@ -48,6 +53,7 @@ export function Review({ overview, writer, refreshWriter, onCounts, openPrompt, 
   }, [loadIdeas, loadReady]);
 
   const save = useCallback(async (id: string, status: IdeaStatus) => {
+    ideasTurn.current += 1;
     setIdeas((list) => list?.map((i) => (i.id === id ? { ...i, status, failed: undefined } : i)) ?? null);
     try {
       await api('PATCH', `/api/ideas/${id}`, { status });
@@ -229,6 +235,8 @@ function Inbox({ ideas, save, overview, writer }: {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A held key decides one idea, not one for each repeat.
+      if (e.repeat) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       if (document.querySelector('.drawer, .dialog')) return;
       if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); undoLast(); return; }
