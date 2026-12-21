@@ -212,6 +212,12 @@ describe('reading the live site before a deploy', () => {
     expect(liveReadProblem(down, { dry: false, preview: undefined })).toMatch(/could not be read \(offline\)/);
   });
 
+  it('names the repair for a read that keeps failing while the site loads in a browser', () => {
+    const problem = liveReadProblem(down, { dry: false, preview: undefined });
+    expect(problem).toMatch(/open probedaily\.com in a browser/);
+    expect(problem).toMatch(/fetchLive in scripts\/archive\.mjs/);
+  });
+
   it('lets a dry run and a preview go on, and any run when the site is read', () => {
     expect(liveReadProblem(down, { dry: true, preview: undefined })).toBeNull();
     expect(liveReadProblem(down, { dry: false, preview: 'studio-test' })).toBeNull();

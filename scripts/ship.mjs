@@ -3,7 +3,8 @@
  * Put the puzzle data live. PROBE Studio's Publish button runs this; it also works on its own.
  *
  *   npm run ship                          check, build, commit the data, deploy, verify
- *   npm run ship -- --dry                 everything up to and including the build, nothing written
+ *   npm run ship -- --dry                 everything up to and including the build; commits and deploys nothing,
+ *                                         but fetches origin/main for the comparison
  *   npm run ship -- --preview <channel>   deploy to a Firebase preview channel instead of the live site
  *   npm run ship -- --message "..."       the commit message for the data
  *
@@ -152,7 +153,7 @@ export function savedCopy(file) {
  */
 export function liveReadProblem(live, { dry, preview }) {
   if (live.ok || dry || preview) return null;
-  return `The live site could not be read (${live.error}), so today's puzzle cannot be protected. Nothing was deployed. Try again in a minute.`;
+  return `The live site could not be read (${live.error}), so today's puzzle cannot be protected. Nothing was deployed. Try again in a minute. If it stops again, open probedaily.com in a browser: when the site loads there, fetchLive in scripts/archive.mjs no longer reads it and needs a fix before a deploy can run.`;
 }
 
 /**
@@ -238,7 +239,7 @@ async function main() {
     const warning = checkoutWarning(branch);
     if (warning) console.log(warning);
   }
-  console.log(`On ${branch}, nothing unexpected changed.`);
+  console.log(`On ${branch}, no uncommitted change outside the puzzle data.`);
 
   step('Reading the live site and updating the archive');
   const { openGame } = await import('./game.mjs');
