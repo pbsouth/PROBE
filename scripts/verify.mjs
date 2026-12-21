@@ -20,7 +20,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readDays, readJsonl, SCHEDULE_FILE, writeJsonl } from './archive.mjs';
+import { appendJsonl, readDays, readJsonl, SCHEDULE_FILE } from './archive.mjs';
 import { MODELS, recordUsage, usageOf } from './usage.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -164,8 +164,9 @@ export function runCheck({ ref, kind, prompt, mechanical = [], model = MODELS.ch
   });
 }
 
+/** Checks are saved by the Studio and by this command at once, so each is one added line. */
 export function saveCheck(entry, file = CHECKS_FILE) {
-  writeJsonl(file, [...readChecks(file), entry]);
+  appendJsonl(file, entry);
 }
 
 async function pool(items, size, work) {

@@ -13,7 +13,7 @@
  */
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readJsonl, writeJsonl } from './archive.mjs';
+import { appendJsonl, readJsonl } from './archive.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const USAGE_FILE = join(ROOT, 'archive/usage.jsonl');
@@ -45,8 +45,9 @@ export function usageOf(reply) {
 
 export const readUsage = (file = USAGE_FILE) => readJsonl(file);
 
+/** Runs are recorded by the Studio and by the fact check command at once, so each is one added line. */
 export function recordUsage(entry, file = USAGE_FILE) {
-  writeJsonl(file, [...readUsage(file), entry]);
+  appendJsonl(file, entry);
 }
 
 const sum = (rows) => ({

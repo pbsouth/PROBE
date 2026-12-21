@@ -1,9 +1,21 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isSignInError, MODELS, usageOf, usageTotals, type UsageRow } from './usage.mjs';
+import { isSignInError, MODELS, readUsage, recordUsage, usageOf, usageTotals, type UsageRow } from './usage.mjs';
 
 const row = (over: Partial<UsageRow>): UsageRow => ({ at: '2026-11-24T15:00:00Z', step: 'write', model: 'sonnet', costUsd: 0.1, inputTokens: 1000, outputTokens: 200, searches: 3, seconds: 60, ...over });
 
 describe('Claude usage', () => {
+  it('records a run as one more line, and leaves the lines before it as they are', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'usage-')), 'usage.jsonl');
+    recordUsage(row({ idea: 'a' }), file);
+    const first = readFileSync(file, 'utf8');
+    recordUsage(row({ idea: 'b', step: 'check' }), file);
+    expect(readFileSync(file, 'utf8').startsWith(first)).toBe(true);
+    expect(readUsage(file).map((r) => r.idea)).toEqual(['a', 'b']);
+  });
+
   it('reads what a run used out of its reply, cached tokens included', () => {
     const reply = {
       total_cost_usd: 0.4321, duration_ms: 95_400, modelUsage: { 'claude-sonnet-5-5': {} },

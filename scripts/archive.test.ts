@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as round from '../src/game/round';
 import * as calendar from '../src/game/schedule';
 import { ESTIMATES, SURVEYS } from '../src/test/fixtures';
-import { formatSchedule, parseBundleSchedule, playedRefs, readJsonl, syncArchive, writeJsonl } from './archive.mjs';
+import { appendJsonl, formatSchedule, parseBundleSchedule, playedRefs, readJsonl, syncArchive, writeJsonl } from './archive.mjs';
 
 /** A game holding only the test prompts, so nothing here depends on the catalog. */
 const resolvePrompt = (ref: string) => {
@@ -47,6 +48,33 @@ describe('a jsonl file', () => {
 
   it('keeps a temporary file a killed write left in the archive out of git', () => {
     expect(readFileSync('.gitignore', 'utf8').split('\n')).toContain('archive/*.tmp');
+  });
+
+  it('takes one more line at its end, and is made when it is missing', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'jsonl-')), 'deep', 'rows.jsonl');
+    appendJsonl(file, { a: 1 });
+    appendJsonl(file, { b: 2 });
+    expect(readFileSync(file, 'utf8')).toBe('{"a":1}\n{"b":2}\n');
+  });
+
+  it('starts a new line when the last one was left without its line end', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'jsonl-')), 'rows.jsonl');
+    writeFileSync(file, '{"a":1}');
+    appendJsonl(file, { b: 2 });
+    expect(readJsonl(file)).toEqual([{ a: 1 }, { b: 2 }]);
+  });
+
+  it('keeps every line when several processes add to it at once', { timeout: 30_000 }, async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'jsonl-')), 'rows.jsonl');
+    const script = `import { appendJsonl } from ${JSON.stringify(new URL('./archive.mjs', import.meta.url).href)};
+      for (let n = 0; n < 50; n++) appendJsonl(process.argv[1], { writer: process.argv[2], n });`;
+    const writers = ['a', 'b', 'c', 'd'];
+    const codes = await Promise.all(writers.map((writer) => new Promise((done) => {
+      spawn(process.execPath, ['--input-type=module', '-e', script, file, writer], { stdio: 'ignore' }).on('close', done);
+    })));
+    expect(codes).toEqual([0, 0, 0, 0]);
+    const rows = readJsonl(file);
+    for (const writer of writers) expect(rows.filter((row) => row.writer === writer).map((row) => row.n)).toEqual(Array.from({ length: 50 }, (_, n) => n));
   });
 });
 

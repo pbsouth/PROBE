@@ -9,6 +9,7 @@ export function dropResearchDir(dir: string): void;
 export function checkBrief(kind: 'rank' | 'estimate', prompt: unknown, mechanical: readonly string[]): string;
 export function promptHash(prompt: unknown): string;
 export function readChecks(file?: string): CheckReport[];
+export function saveCheck(entry: CheckReport, file?: string): void;
 export function latestChecks(checks?: readonly CheckReport[]): Map<string, CheckReport>;
 export function checkState(ref: string, prompt: unknown, latest?: Map<string, CheckReport>): 'pass' | 'fail' | 'stale' | 'none';
 export function unverified(refs: readonly string[], promptOf: (ref: string) => unknown, latest?: Map<string, CheckReport>): { ref: string; state: string }[];
