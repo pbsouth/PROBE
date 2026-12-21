@@ -6,7 +6,9 @@
   "type": "module",
   "main": "electron/main.mjs",
   "scripts": {
+    "prestart": "test -d node_modules/electron || npm ci",
     "start": "electron .",
+    "preinstall-app": "test -d node_modules/electron || npm ci",
     "install-app": "node electron/install.mjs"
   },
   "devDependencies": {
