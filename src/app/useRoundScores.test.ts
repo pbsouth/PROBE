@@ -22,9 +22,9 @@ interface Snapshot {
 const DAY = '2026-10-21';
 
 function Probe({ completed, active, date = DAY }: { completed: CompletedRound | null; active: boolean; date?: string }) {
-  const { scores, mine, retry } = useRoundScores(date, completed, active);
+  const { scores, mine, pending, retry } = useRoundScores(date, completed, active);
   return createElement('div', null,
-    createElement('output', null, JSON.stringify({ scores, mine })),
+    createElement('output', { 'data-pending': String(pending) }, JSON.stringify({ scores, mine })),
     createElement('button', { onClick: retry }, 'Retry'),
   );
 }
@@ -42,6 +42,11 @@ let mounted = false;
 
 function snapshot(): Snapshot {
   return JSON.parse(host.querySelector('output')!.textContent!);
+}
+
+/** True while the day's latest round is recorded on this device but not yet sent. */
+function pending(): boolean {
+  return host.querySelector('output')!.getAttribute('data-pending') === 'true';
 }
 
 async function render(completed: CompletedRound | null, active: boolean, strict = false) {
@@ -174,11 +179,22 @@ describe('real score loading and outbox recovery', () => {
 
     await render(completed, true);
     expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 2100: 1 } }, mine: null });
+    expect(pending()).toBe(true);
     expect(loadRounds()).toEqual([{ ...completed, sent: false }]);
 
     await retry();
     expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 2100: 1 } }, mine: 2100 });
+    expect(pending()).toBe(false);
     expect(loadRounds()).toEqual([{ ...completed, sent: true }]);
+  });
+
+  it('reports nothing pending for a player who has not finished the day', async () => {
+    online.canSubmitScores.mockReturnValue(true);
+    online.fetchCounts.mockResolvedValue({ 2100: 1 });
+
+    await render(null, true);
+    expect(snapshot()).toEqual({ scores: { status: 'ready', counts: { 2100: 1 } }, mine: null });
+    expect(pending()).toBe(false);
   });
 
   it('shows the error state when the upload and the distribution read both fail', async () => {

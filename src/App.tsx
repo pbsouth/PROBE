@@ -184,7 +184,7 @@ function Round({ today, prompts, preview }: { today: string; prompts: PromptSpec
     glass = <ReadyGlass {...(resuming ? { resumeAt: `${state.index + 1} / ${ROUND_SIZE}` } : {})} />;
     dock = <ReadyDock enabled={state.phase === 'ready'} resuming={resuming} onBegin={() => dispatch({ type: 'begin' })} />;
   } else if (state.phase === 'results') {
-    glass = <RoundResults view={selectRoundResults(state)} distribution={<ScoreDistribution scores={shared.scores} mine={shared.mine} onRetry={shared.retry} animate={false} />} />;
+    glass = <RoundResults view={selectRoundResults(state)} distribution={<ScoreDistribution scores={shared.scores} mine={shared.mine} pending={shared.pending} onRetry={shared.retry} animate={false} />} />;
     dock = <ResultsDock rolled={rolled} onShare={() => void onShare()} onNewDay={() => window.location.reload()} />;
   } else if ((state.phase === 'score' || state.phase === 'finish') && card) {
     glass = <ScoreCard view={card} />;
@@ -260,7 +260,7 @@ function Round({ today, prompts, preview }: { today: string; prompts: PromptSpec
       <Toast toast={state.toast} tone={state.toast?.message === SHARE_TOAST.failed ? 'warn' : 'ok'} onDone={onToastDone} />
       {state.phase === 'welcome' && <OpeningDialog resuming={resuming} onOk={() => dispatch({ type: 'welcomeDone' })} />}
       {state.dialog === 'howto' && <HowToPlay onClose={closeDialog} />}
-      {state.dialog === 'stats' && <StatsPanel scores={shared.scores} mine={shared.mine} onClose={closeDialog} onRetry={shared.retry} />}
+      {state.dialog === 'stats' && <StatsPanel scores={shared.scores} mine={shared.mine} pending={shared.pending} onClose={closeDialog} onRetry={shared.retry} />}
       {state.dialog === 'tip' && <TipDialog onClose={closeDialog} />}
     </>
   );
