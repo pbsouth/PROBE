@@ -34,4 +34,4 @@ See [SECURITY.md](SECURITY.md). Report a security problem privately, not in a pu
 
 ## Agent workflow
 
-The maintainer runs this workflow with Claude Code skills. [docs/SKILLS.md](docs/SKILLS.md) is the cheat sheet, and [.claude/CLAUDE.md](.claude/CLAUDE.md) holds the project rules for agent sessions.
+The maintainer runs this workflow with Claude Code skills. [docs/SKILLS.md](docs/SKILLS.md) is the cheat sheet, and [.claude/CLAUDE.md](.claude/CLAUDE.md) holds the project rules for agent sessions. The hooks in [.claude/settings.json](.claude/settings.json) assume that the primary checkout stays on `main` and that branch work happens in a worktree under `.claude/worktrees/`. In a clone whose primary checkout is on another branch, the keep-main hook reports that after each git or gh command.
