@@ -8,8 +8,7 @@
     "allow": [
       "Bash(npm test)",
       "Bash(npm run build)",
-      "Bash(git commit *)",
-      "Bash(firebase deploy --only hosting --project probe-ee546)"
+      "Bash(git commit *)"
     ]
   },
   "hooks": {
