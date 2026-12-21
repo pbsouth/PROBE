@@ -23,7 +23,7 @@ Puzzles are separate: PROBE Studio's Publish button, `/ideas`, `/add-prompts` an
 
 ## Code changes go through a pull request
 
-- Work on a branch in a worktree under `.claude/worktrees/`. The main folder stays on `main`. A hook (`.claude/hooks/keep-main.mjs`) blocks the common branch switches there. It is not a full shell parser, so do not rely on it: never switch branches in the main folder.
+- Work on a branch in a worktree under `.claude/worktrees/`. The main folder stays on `main`. A hook (`.claude/hooks/keep-main.mjs`) blocks the common branch switches there, and reports after a git command if the main folder is no longer on `main`. It is not a full shell parser, so do not rely on it: never switch branches in the main folder.
 - `npm run ci` must pass before each push. It runs the checks of the first CI job: typecheck, emoji check, survey validation, contrast check, tests with coverage, and the build.
 - CI has a second required job, "Firestore rules", that `npm run ci` does not run. If `firestore.rules`, a file in `src/online/` or `scripts/score-rules.test.mjs` changed, also run `npm run test:rules:emulator`. It needs Java. If Java is missing, say that the rules tests did not run locally.
 - Claude pushes and opens pull requests without asking. The owner merges. Never merge a pull request or turn on auto-merge.

@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { blockedSwitch, isRef as realIsRef } from '../.claude/hooks/keep-main.mjs';
+import { blockedSwitch, offMain, isRef as realIsRef } from '../.claude/hooks/keep-main.mjs';
 
 // The folder the Studio publishes from is /repo; its worktrees live under it.
 const isMain = (dir: string) => dir === '/repo';
@@ -177,6 +178,82 @@ describe('telling a branch from a file', () => {
       expect(realIsRef(repo, 'feat')).toBe(false);
       expect(realIsRef(repo, '*')).toBe(false);
       expect(realIsRef(repo, '.')).toBe(false);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('reporting a main folder that has left main', () => {
+  it('says nothing while the main folder is on main', () => {
+    expect(offMain('main', '/repo')).toBeNull();
+  });
+
+  it('names the branch and the command that goes back', () => {
+    const reason = offMain('feat/x', '/repo') ?? '';
+    expect(reason).toContain('feat/x');
+    expect(reason).toContain('git -C "/repo" switch main');
+    expect(reason).toMatch(/worktree/);
+  });
+
+  it('reports a detached HEAD', () => {
+    expect(offMain(null, '/repo')).toMatch(/detached/);
+  });
+});
+
+describe('the hook as Claude Code runs it', () => {
+  const HOOK = fileURLToPath(new URL('../.claude/hooks/keep-main.mjs', import.meta.url));
+
+  /** A scratch repository with its own copy of the hook and one worktree, and a way to run the hook in it. */
+  function scratch() {
+    const repo = mkdtempSync(join(tmpdir(), 'keep-main-'));
+    const git = (...args: string[]) => {
+      const result = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: repo, encoding: 'utf8' });
+      if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+    };
+    git('init', '-q', '-b', 'main');
+    mkdirSync(join(repo, '.claude/hooks'), { recursive: true });
+    copyFileSync(HOOK, join(repo, '.claude/hooks/keep-main.mjs'));
+    git('add', '.');
+    git('commit', '-q', '-m', 'Base');
+    const worktree = join(repo, '.claude/worktrees/y');
+    git('worktree', 'add', '-q', worktree, '-b', 'feat/y');
+    const hook = (event: string, command: string, cwd: string) => {
+      const result = spawnSync('node', [join(repo, '.claude/hooks/keep-main.mjs')], {
+        input: JSON.stringify({ hook_event_name: event, tool_name: 'Bash', tool_input: { command }, cwd }),
+        encoding: 'utf8',
+      });
+      expect(result.status).toBe(0);
+      return result.stdout;
+    };
+    return { repo, worktree, git, hook };
+  }
+
+  it('stops a branch switch in the main folder and no command in a worktree', () => {
+    const { repo, worktree, hook } = scratch();
+    try {
+      expect(hook('PreToolUse', 'git checkout -b feat/x', repo)).toContain('"permissionDecision":"deny"');
+      for (const command of ['git checkout -b feat/x', 'git switch -c feat/x', 'git switch main', 'git rebase main', 'git commit -m "Add a thing"', 'npm run ci', 'gh pr checkout 1']) {
+        expect(hook('PreToolUse', command, worktree), command).toBe('');
+      }
+      expect(hook('PreToolUse', `cd "${repo}" && git status`, worktree)).toBe('');
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it('reports after a command only when the main folder is off main', () => {
+    const { repo, worktree, git, hook } = scratch();
+    try {
+      expect(hook('PostToolUse', 'git status', repo)).toBe('');
+      expect(hook('PostToolUse', 'git commit -m "Add a thing"', worktree)).toBe('');
+      git('branch', '-m', 'main', 'old');
+      const out = hook('PostToolUse', 'git branch -m main old', repo);
+      expect(JSON.parse(out).decision).toBe('block');
+      expect(JSON.parse(out).reason).toContain('switch main');
+      expect(hook('PostToolUse', 'git status', worktree)).toContain('switch main');
+      // A command that names neither git nor gh cannot have moved the folder, so it is not checked.
+      expect(hook('PostToolUse', 'npm run ci', worktree)).toBe('');
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

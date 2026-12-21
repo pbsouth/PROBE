@@ -13,8 +13,13 @@
  * decision. Anything it cannot read, it lets through: it is not a full shell
  * parser. It follows `cd`, subshells, a few wrappers (`timeout`, `xargs`,
  * `sh -c`, `eval`) and three variables, and it does not know every git
- * command that moves HEAD. .githooks/post-checkout warns about the rest, and
- * scripts/ship.mjs refuses to publish from any branch but main.
+ * command that moves HEAD.
+ *
+ * The same script is the backstop for what the parser lets through. As a
+ * PostToolUse hook it runs after each Bash command that names git or gh,
+ * reads the branch of the main folder, and tells the session when that is no
+ * longer main. .githooks/post-checkout also warns, and scripts/ship.mjs
+ * refuses to publish from any branch but main.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -266,14 +271,32 @@ function real(path) {
 }
 
 let mainFolder;
-/** Is `dir` inside the main PROBE folder itself, not one of its worktrees? */
-export function isMainCheckout(dir) {
+/** The main PROBE folder, the primary checkout that holds this hook or whose worktree does; null outside a repository. */
+function mainCheckout() {
   if (mainFolder === undefined) {
     const common = git(HERE, 'rev-parse', '--path-format=absolute', '--git-common-dir');
     mainFolder = common ? real(dirname(common)) : null;
   }
+  return mainFolder;
+}
+
+/** Is `dir` inside the main PROBE folder itself, not one of its worktrees? */
+export function isMainCheckout(dir) {
   const top = git(dir, 'rev-parse', '--show-toplevel');
-  return top !== null && mainFolder !== null && real(top) === mainFolder;
+  return top !== null && mainCheckout() !== null && real(top) === mainCheckout();
+}
+
+/**
+ * What to tell the session when the main folder at `folder` is on `branch`
+ * (null for a detached HEAD), or null when it is on main.
+ */
+export function offMain(branch, folder) {
+  if (branch === 'main') return null;
+  const where = branch === null ? 'on a detached HEAD' : `on \`${branch}\``;
+  return (
+    `The main PROBE folder is ${where}, not on main. PROBE Studio publishes from that folder, and Publish only ships from main. ` +
+    `If a rebase is in progress there, finish or abort it first. Then run \`git -C "${folder}" switch main\`, and do branch work in a worktree.`
+  );
 }
 
 /**
@@ -294,8 +317,19 @@ if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.
   } catch {
     process.exit(0);
   }
-  const reason = blockedSwitch(String(input?.tool_input?.command ?? ''), input?.cwd ?? process.cwd(), isMainCheckout, isRef);
-  if (reason) {
-    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+  const command = String(input?.tool_input?.command ?? '');
+  if (input?.hook_event_name === 'PostToolUse') {
+    // The command has run. Only one that names git or gh can have moved the main folder.
+    const folder = /\b(git|gh)\b/.test(command) ? mainCheckout() : null;
+    const head = folder === null ? null : spawnSync('git', ['-C', folder, 'symbolic-ref', '--short', '-q', 'HEAD'], { encoding: 'utf8' });
+    // Status 1 with no output is a detached HEAD; any other failure means git could not answer.
+    const known = head !== null && (head.status === 0 || (head.status === 1 && !head.stderr.trim()));
+    const reason = known ? offMain(head.status === 0 ? head.stdout.trim() : null, folder) : null;
+    if (reason) process.stdout.write(JSON.stringify({ decision: 'block', reason }));
+  } else {
+    const reason = blockedSwitch(command, input?.cwd ?? process.cwd(), isMainCheckout, isRef);
+    if (reason) {
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+    }
   }
 }
