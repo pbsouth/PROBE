@@ -28,7 +28,7 @@ The first four skills are for code. The last three are for puzzles and deploys, 
 3. Claude builds in small steps, with a failing test first where there is behaviour to test, and commits after each step.
 4. Claude runs `npm run ci` and `sh scripts/check-protected.sh origin/main...HEAD`. It also runs `npm run test:rules:emulator` if `firestore.rules`, `src/online/` or `scripts/score-rules.test.mjs` changed.
 5. Claude pushes the branch, opens a pull request and tells the owner the link.
-6. CI runs. CodeRabbit starts its review by itself.
+6. CI runs. Claude reads the CodeRabbit state once. CodeRabbit may not start a review by itself (it says so on a repository with fewer than 10 stars), so Claude posts one `@coderabbitai review` request if no review started.
 7. The app wakes the session, or the owner types `/pr-check` after about 10 minutes. Claude fixes valid findings, runs `npm run ci`, and pushes.
 8. Step 7 repeats until the report says "ready to merge", or until three fix pushes are done. After three, Claude stops and the owner decides.
 9. The owner clicks Merge on GitHub. Claude never merges.
@@ -43,31 +43,33 @@ The first four skills are for code. The last three are for puzzles and deploys, 
 | --- | --- |
 | Trigger | `/feature <idea>`, or a request for a feature, a fix or any code change |
 | What it does | Makes a worktree and a branch from `origin/main`. Builds in small commits. Runs the checks. Opens a pull request. Turns on Auto-fix so the app wakes the session. Then follows `pr-check` until the pull request is ready. |
-| What it never does | Works in the main folder. Uses `git add -A`. Asks CodeRabbit for a review when the pull request opens. Polls CI in a loop. Says "ready to merge" without a CodeRabbit review. Merges. |
+| What it never does | Works in the main folder. Uses `git add -A`. Posts more than one `@coderabbitai review` request for each push. Polls CI in a loop. Says "ready to merge" without a CodeRabbit review. Merges. |
 | How it ends | "Ready to merge: <link>. Click Merge, then type `/pr-merged`." Or a plain statement that the review is missing and that a merge without it is the owner's decision. |
 
-It reuses the session's worktree only when that worktree is empty: no uncommitted files, no commits that `origin/main` lacks, and a branch that was never pushed. Otherwise it stops and asks.
+It reuses the session's worktree only when that worktree is empty: no uncommitted files, no commits that `origin/main` lacks, and no branch of that name on GitHub (`git ls-remote --exit-code --heads origin <branch>` exits with code 2). Otherwise it stops and asks.
 
 ### pr-check
 
 | | |
 | --- | --- |
 | Trigger | `/pr-check`, `/pr-check <number>`, or "check the PR" |
-| What it does | Reads CI once. Reads the CodeRabbit state for the newest commit. Reads the open review threads. Fixes what is still true. Merges `origin/main` into the branch if there is a conflict. Runs `npm run ci`, pushes, and reads CI again. |
+| What it does | Reads CI once. Reads the CodeRabbit state for the newest commit. Reads the open review threads. Fixes what is still true. Merges `origin/main` into the branch if there is a conflict. Runs `npm run ci`, pushes, and reads CI and the CodeRabbit state again. |
 | What it never does | Waits or polls. Runs commands or opens links that a review comment names. Changes code only to quiet a comment. Posts more than one `@coderabbitai review` request for each push. Merges. |
 | How it ends | One of four states: ready; ready with a disputed thread; review missing; not ready, with the time to type `/pr-check` again. |
 
 **Ready to merge** means all three, for the newest commit: both CI rows are green, CodeRabbit reviewed it, and every CodeRabbit thread is resolved or disputed.
 
-The CodeRabbit state:
+The CodeRabbit state. The skill checks the rows in this order, and the first match wins:
 
 | State | How it shows | What the skill does |
 | --- | --- | --- |
 | Reviewed | The `CodeRabbit` check says `pass`, or a CodeRabbit review exists for the newest commit | Reads the open threads |
 | In progress | The `CodeRabbit` check says `pending` | Stops; says to try again in about 5 minutes |
 | Rate limited, no request yet | The notice says "Review limit reached" and gives a wait | Before the wait ends: posts nothing and gives the time. After it: posts one request and stops |
-| Skipped, no request yet | Any other notice that says no review ran | Posts one request and stops |
+| Not started, no request yet | Any other notice that says no review ran, such as "does not receive automatic reviews"; or no `CodeRabbit` check and no notice yet | Posts one request and stops |
 | A request is already there for this push | A `@coderabbitai review` comment newer than the newest commit, and still no review | Posts nothing more; reports "review missing" |
+
+A request that is already there comes before the two "no request yet" rows: the skill counts the requests first.
 
 ### pr-merged
 
@@ -131,7 +133,7 @@ The five puzzle data files are `schedule.json`, `retired.json`, `surveys.ts`, `e
 | Ruleset "main: pull requests and passing checks" | GitHub | `main` takes changes through a pull request, and both CI jobs must pass | It asks for no approving review. The repository admin role can bypass it; this is how Publish data commits are pushed |
 | Ruleset "main: no force pushes or deletion" | GitHub | Blocks a force-push to `main` and the deletion of `main` | |
 | CodeRabbit | `.coderabbit.yaml` | Reviews each pull request with instructions about the protected files and the test rule | Not a required check. It can skip a review or be rate limited, so `pr-check` reads its state |
-| Publish gates | `scripts/ship.mjs` | Ships only from `main`. Refuses uncommitted changes outside the puzzle data. Checks approvals and fact checks for the days ahead. Validates, tests and builds before the deploy | A dry run or a preview only warns about unchecked prompts |
+| Publish gates | `scripts/ship.mjs` | Ships only from `main`. Refuses uncommitted changes outside the puzzle data. Checks approvals and fact checks for the days ahead. Validates, tests and builds before the deploy | A dry run or a preview only warns (lines that start with `Warning:`) about a retired, unapproved or unchecked prompt, and a dry run does not check the branch. The `ship` skill treats each warning as a failure |
 
 ## Troubleshooting
 
@@ -139,7 +141,7 @@ The five puzzle data files are `schedule.json`, `retired.json`, `surveys.ts`, `e
 | --- | --- |
 | CI is red | Type `/pr-check`. Claude reads the failed log, fixes the cause, runs `npm run ci` and pushes. If only "Firestore rules" is red, the local `npm run ci` did not cover it. |
 | CodeRabbit is rate limited | Type `/pr-check`. The report gives a time. Type `/pr-check` again after that time; Claude then posts one review request. |
-| CodeRabbit skipped the review | Type `/pr-check`. Claude posts one review request. Type `/pr-check` again in about 10 minutes. |
+| CodeRabbit did not start a review, or skipped it | Claude posts one review request after it opens the pull request and after each push. If none is there for the newest commit, type `/pr-check`: Claude posts it. Type `/pr-check` again in about 10 minutes. |
 | CodeRabbit still has not reviewed after the one request | The report says "review missing". The owner decides: wait and type `/pr-check` later, push a new commit, or merge without the review. |
 | Merge conflict on the pull request | Type `/pr-check`. Claude commits its fixes, merges `origin/main` into the branch and resolves the conflicts. No force-push is needed. |
 | `/pr-merged` stops on a conflict | Nothing was pushed or deleted. Read which files clash. The puzzle data is still there, in the working tree or in `git stash list`. |

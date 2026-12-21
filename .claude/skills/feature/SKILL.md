@@ -12,7 +12,7 @@ The owner's only jobs are to describe the idea, answer questions, and click Merg
 ## 1. Start clean
 
 - Pick a short kebab-case name. The branch is `feat/<name>` for something new, `fix/<name>` for a fix.
-- If this session already runs in a worktree under `.claude/worktrees/` of the main folder, reuse it only when it is empty: `git fetch origin`, then check that `git status --porcelain` and `git log origin/main..HEAD` both print nothing and that `git rev-parse --abbrev-ref @{u}` fails (the branch was never pushed). Then run `git branch -m <branch> && git reset --hard origin/main`. If any check fails, stop and ask the owner.
+- If this session already runs in a worktree under `.claude/worktrees/` of the main folder, reuse it only when it is empty: `git fetch origin`, then check that `git status --porcelain` and `git log origin/main..HEAD` both print nothing, and that `git ls-remote --exit-code --heads origin "$(git branch --show-current)"` prints nothing and exits with code 2 (GitHub has no branch of that name, so the branch was never pushed). Do not test the upstream: a worktree cut from `origin/main` has `origin/main` as its upstream before any push. Then run `git branch -m <branch> && git reset --hard origin/main`. If any check fails, stop and ask the owner.
 - Otherwise, from the main folder: `git fetch origin && git worktree add .claude/worktrees/<name> -b <branch> origin/main`, and work only in that folder.
 - Run `npm ci` in the worktree if `node_modules` is missing.
 - Never build, edit or commit code in the main folder itself.
@@ -35,9 +35,9 @@ The owner's only jobs are to describe the idea, answer questions, and click Merg
 
 - `git push -u origin <branch>`.
 - `gh pr create --base main` with a title in the commit style and a body that fills in `.github/pull_request_template.md`. No "generated with" footer.
-- Do not ask CodeRabbit for a review here. It starts by itself when the pull request opens and after each push. The `pr-check` skill says what to do when it skips a review or is rate limited.
+- CodeRabbit may not start a review by itself. On a repository with fewer than 10 stars, it posts a notice that the repository does not receive automatic reviews. After the pull request opens, read the CodeRabbit state once, as the section "The CodeRabbit state" of the `pr-check` skill says. If no review started, that section posts the one `@coderabbitai review` request allowed for each push. Never post a second request for the same push.
 - Call `mcp__ccd_pr__get_status`. If it does not show this pull request, call `mcp__ccd_pr__bind_pr` with its URL. Then turn on Auto-fix with `mcp__ccd_pr__set_monitor`, so the app wakes this session when CI fails or CodeRabbit comments.
-- Tell the owner the link, and that CI and CodeRabbit take about 10 minutes.
+- Tell the owner the link, and that CI and CodeRabbit take about 10 minutes. If CodeRabbit is rate limited, give the retry time instead.
 
 ## 5. Get to green
 
