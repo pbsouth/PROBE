@@ -1,5 +1,7 @@
 # Code quality and reliability audit
 
+> **Historical record.** This is the record of the October 2026 audit, kept as it was written. The repository history was rewritten after the audit, so the baseline commit id below is not in the public history. The commands, counts and statements are those of that date: for example, the catalog was cleared on 24 November 2026, `npm run schedule` no longer exists, and CI now exists (`.github/workflows/ci.yml`). `GAME_ARCHITECTURE.md` describes the repository today.
+
 Audit date: October 21, 2026. Baseline: commit `631d335`, with a clean working tree. Scope: all tracked application source, data, styles, assets/license references, tests, scripts, dependency manifests, hosting/security configuration, Git hooks, and existing documentation. Generated output and installed packages were inspected where relevant to validation, not treated as application source.
 
 ## Approach and preservation boundary

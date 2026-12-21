@@ -1,11 +1,11 @@
 ---
 name: tidy
-description: List PROBE's local and remote branches and worktrees, sort them into safe to delete, keep, and ask, and delete the safe ones after the owner says yes. Use when the user types /tidy or says the branches or worktrees are messy.
+description: List PROBE's local and remote branches and worktrees, sort them into safe to delete, keep, and ask, and delete the safe ones after the owner says yes. Use when the owner types /tidy or says the branches or worktrees are messy.
 ---
 
 # Tidy branches and worktrees
 
-Run everything from the main folder `/Users/peter/PROBE`.
+Run everything from the main folder: the primary checkout of the repository, the first line of `git worktree list`.
 
 1. **Look.** `git fetch --prune origin`, `git worktree list`, `git branch -a`, and `gh pr list --state all --limit 50 --json number,state,headRefName`.
 2. **Sort each branch** (with its worktree, if it has one):

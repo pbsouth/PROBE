@@ -16,6 +16,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:rules": "node --test scripts/score-rules.test.mjs",
+    "test:rules:emulator": "npx --yes firebase-tools@15.9.1 emulators:exec --only firestore --project demo-probe-score-rules \"npm run test:rules\"",
     "check:emoji": "node scripts/check-emoji.mjs src",
     "prepare": "git config core.hooksPath .githooks || true",
     "validate:surveys": "node scripts/validate-surveys.mjs",

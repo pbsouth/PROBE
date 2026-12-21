@@ -6,6 +6,13 @@
 
 ## How it was checked
 
-- [ ] `npm run typecheck`, `npm run coverage` and `npm run build` pass
+- [ ] `npm run ci` passes (typecheck, emoji check, survey validation, contrast check, tests with coverage, build)
+- [ ] `npm run test:rules:emulator` passes, if `firestore.rules`, `src/online/` or `scripts/score-rules.test.mjs` changed
 - [ ] Played or looked at in a real browser, if anything on screen changed
-- [ ] Rules, scoring, saved-data formats and `firestore.rules` are untouched, or the change to them is explained above
+- [ ] `sh scripts/check-protected.sh origin/main...HEAD` prints nothing, or each file it lists is explained above
+
+## Review
+
+<!-- CodeRabbit reviews each pull request. If it skipped this one or was rate limited, say so here. -->
+
+- [ ] CodeRabbit reviewed the newest commit and every thread is resolved or answered, or the reason the review is missing is stated above

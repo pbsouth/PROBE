@@ -1,6 +1,6 @@
 # Shared round statistics
 
-PROBE is one seven-prompt round a day: everyone on the same local date plays the same prompts (`src/data/daily.ts`), and a new round unlocks at local midnight. Each finished round is recorded once, under its date, and compared only with that date's other rounds, with higher totals ranking better on the 0–7,000 scale. Each device-day gets an independent round ID.
+PROBE is one seven-prompt round a day: everyone plays the same prompts on the same date (`src/data/daily.ts`). The date is the date in New York, and a new round unlocks at midnight there (`ZONE` in `src/game/schedule.ts`). Each finished round is recorded once, under its date, and compared only with that date's other rounds, with higher totals ranking better on the 0–7,000 scale. Each device-day gets an independent round ID.
 
 `src/game/distribution.ts` computes exact competition ranks and the percentage of **other rounds** scored strictly lower. Equal scores share a rank. One round has no percentile. Fourteen 500-point bins display the real score counts; they do not approximate a normal distribution.
 
@@ -22,9 +22,9 @@ Progress and the score queue use browser storage with a memory fallback for the 
 
 ## Checks and deployment
 
-`npm test` covers distribution math, storage failures, hook lifecycle, anonymous authentication and mocked backend behavior, including non-JSON HTTP error responses. `npm run build` checks TypeScript and produces the client. Deploy with `firebase deploy --only firestore:rules,hosting --project probe-ee546`.
+`npm test` covers distribution math, storage failures, hook lifecycle, anonymous authentication and mocked backend behavior, including non-JSON HTTP error responses. `npm run build` checks TypeScript and produces the client. The site is deployed from `main` by `npm run ship` (`scripts/ship.mjs`), which deploys Hosting only. The rules are deployed separately: `firebase deploy --only firestore:rules --project probe-ee546`.
 
-Security scenarios run only against a localhost Firestore emulator and a `demo-` project. With Java installed, use:
+Security scenarios run only against a localhost Firestore emulator and a `demo-` project. With Java installed, use `npm run test:rules:emulator`, the command CI runs. With the Firebase CLI installed, the same run is:
 
 ```sh
 firebase emulators:exec --only firestore --project demo-probe-score-rules 'npm run test:rules'

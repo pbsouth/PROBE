@@ -8,8 +8,7 @@
     "allow": [
       "Bash(npm test)",
       "Bash(npm run build)",
-      "Bash(git commit *)",
-      "Bash(firebase deploy --only hosting --project probe-ee546)"
+      "Bash(git commit *)"
     ]
   },
   "hooks": {
@@ -22,6 +21,18 @@
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/keep-main.mjs\"",
             "timeout": 10,
             "statusMessage": "Checking the main folder stays on main"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/keep-main.mjs\"",
+            "timeout": 10
           }
         ]
       }

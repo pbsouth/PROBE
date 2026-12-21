@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews each pull request. .claude/CLAUDE.md and CONTRIBUTING.md say how a change lands.
+language: en-US
+reviews:
+  # No poem in the review summary.
+  poem: false
+  path_filters:
+    # Generated output and records, not code to review.
+    - "!dist/**"
+    - "!coverage/**"
+    - "!**/package-lock.json"
+    - "!archive/**"
+  path_instructions:
+    - path: "src/game/**"
+      instructions: >-
+        Protected: game rules, scoring, timers and the daily calendar. A change here must be deliberate,
+        explained in the pull request description, and covered by a test written before the change
+        (GAME_ARCHITECTURE.md section 7). Flag any change to a constant, a scoring curve or a time limit
+        that the description does not explain.
+    - path: "src/app/{reducer,keys,usePromptClock,useDayRollover,useRoundScores,shareResult}.ts"
+      instructions: >-
+        Protected: phase transitions, the game keys, the prompt clock, the day rollover, score upload and
+        the share text. Flag any behaviour change that the pull request description does not explain.
+    - path: "src/storage.ts"
+      instructions: >-
+        Protected: the saved-data formats `probe.days.v1`, `probe.round-scores.v2` and `probe.player.v1`.
+        Saves that players already hold must still load. Flag any change to a key or a stored shape that
+        has no migration and no test.
+    - path: "src/online/**"
+      instructions: >-
+        Protected: the Firestore score format and the upload outbox. A change here must agree with
+        `firestore.rules` and `scripts/score-rules.test.mjs`. Flag any change to a document path, a field
+        or a retry rule that the pull request description does not explain.
+    - path: "firestore.rules"
+      instructions: >-
+        Protected: these rules are the only guard on the live database. Every change needs a matching
+        case in `scripts/score-rules.test.mjs`, which runs on the Firestore emulator in CI. Flag any rule
+        that widens read or write access.
+    - path: "src/data/**"
+      instructions: >-
+        The puzzle data files (`schedule.json`, `retired.json`, `surveys.ts`, `estimates.ts`, `lexicon.ts`)
+        are written by PROBE Studio and committed by its Publish step, not through pull requests. Flag any
+        change to them in a pull request as a possible hand edit. Do not review the facts in them.
+    - path: "**/*.test.{ts,tsx,mjs}"
+      instructions: >-
+        Tests never name a catalog prompt. Publish adds and deletes prompts in `src/data/`, so a test that
+        names a real prompt id (such as `e271` or `r110`), or depends on the catalog size or on today's
+        date, breaks on a later deploy and stops Publish. Tests use `src/test/fixtures.ts` or a made-up
+        prompt with an id that no day holds (`freshId`). Flag any test that breaks this rule.

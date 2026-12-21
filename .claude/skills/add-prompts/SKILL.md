@@ -1,20 +1,24 @@
 ---
 name: add-prompts
-description: The content rules for PROBE prompts (rank surveys and estimates), and how to hand-fix one. Prompts are made only from ideas the user said yes to, which PROBE Studio writes up when the user picks them; use this when fixing a prompt by hand or changing the write-up brief.
+description: The content rules for PROBE prompts (rank surveys and estimates), and how to hand-fix one. Prompts are made only from ideas the owner said yes to, which PROBE Studio writes up when the owner picks them; use this when fixing a prompt by hand or changing the write-up brief.
 ---
 
 # Prompt content rules
 
-Since 4 November 2026 every prompt is made from an idea the user kept. PROBE Studio writes up the yeses the user picks from its queue (see `/ideas`), following `scripts/writeup-brief.md`, which carries the rules below: change both together. Do not write prompts straight into the data files unless the user asks for it. If they ask for more puzzles, refill the idea pile with `/ideas` instead.
+Since 4 November 2026 every prompt is made from an idea the owner kept. PROBE Studio writes up the yeses the owner picks from its queue (see `/ideas`), following `scripts/writeup-brief.md`, which carries the rules below: change both together. Do not write prompts straight into the data files unless the owner asks for it. If they ask for more puzzles, refill the idea pile with `/ideas` instead.
+
+## Where this runs
+
+Run every command here in the main folder: the primary checkout of the repository, the first line of `git worktree list`. PROBE Studio reads and writes the puzzle data there. A worktree holds its own copy of `src/data/` and `archive/`, so a prompt fixed in a worktree never reaches the Studio. Do not commit the data files: Publish commits them (see Finish).
 
 A date with nothing scheduled shows "Closed for maintenance" in the game: there is no random fallback, and every prompt from before 24 November 2026 has been deleted (the archive keeps the days players had).
 
-PROBE Studio (`npm run studio`) puts verified prompts onto the next open day by itself, three rank prompts and four estimates a day, and the user can rearrange them on its Week page. More prompts mean more days and better mixes. The Ready tab of the Ideas page shows what is on no day yet.
+PROBE Studio (`npm run studio`) puts verified prompts onto the next open day by itself, three rank prompts and four estimates a day, and the owner can rearrange them on its Week page. More prompts mean more days and better mixes. The Ready tab of the Ideas page shows what is on no day yet.
 
 ## Before writing
 
-- Start from what the user has already picked. `/ideas` holds the slush pile, and ideas they kept there come before anything you invent. Write fresh prompts only to fill the gap.
-- Read `src/data/retired.json`. Each entry is a prompt the user rejected and why. Do not repeat those problems.
+- Start from what the owner has already picked. `/ideas` holds the slush pile, and ideas they kept there come before anything you invent. Write fresh prompts only to fill the gap.
+- Read `src/data/retired.json`. Each entry is a prompt the owner rejected and why. Do not repeat those problems.
 - Write mostly for themes with the fewest unplayed prompts. Themes: geography, space, science, nature, body, history, culture, sports, everyday, records. Every day needs something fun (culture, sports, everyday), some science (space, science, nature, body) and some world (history, geography, records), plus at least one easy prompt.
 - Search the existing questions, and the played ones in `archive/days.jsonl`, so you don't write near-duplicates.
 - Ids are permanent. New ones continue from the highest id in each file; never reuse or renumber.
@@ -54,17 +58,17 @@ Use only facts you are confident in, from a stable, citable source. Prefer thing
 
 ## Fact check
 
-Every new prompt must pass the fact check before it is committed. It has Claude research each prompt on the web and report on the answer (and a rank list's full order), whether the units make sense, and whether the slider is a fair size:
+Every new prompt must pass the fact check before it can be published. It has Claude research each prompt on the web and report on the answer (and a rank list's full order), whether the units make sense, and whether the slider is a fair size:
 
 ```bash
 npm run verify -- r201 r202 e250   # the refs you just wrote
 ```
 
-Reports go to `archive/checks.jsonl`. For each failure, fix the prompt as the report says (its `correct` and `suggestion` fields) and check it again, or remove the prompt if the facts cannot be settled. Never commit a prompt that has not passed. Live deploys also refuse any day holding a prompt without a current pass, and editing a prompt means checking it again.
+Reports go to `archive/checks.jsonl`. For each failure, fix the prompt as the report says (its `correct` and `suggestion` fields) and check it again, or remove the prompt if the facts cannot be settled. Never leave a prompt that has not passed on a day. Publish (`npm run ship`) also refuses a live deploy while a day ahead holds a prompt without a current pass, and editing a prompt means checking it again.
 
 ## Finish
 
 1. `npm run validate:surveys`, then `npm test`. Both must pass.
 2. Every new prompt has passed `npm run verify`.
-3. Tell the user how many were added per theme, and anything held back after a failed check. Only prompts written up from kept ideas are in Ready; a hand-written prompt also needs a yes in `archive/approvals.json`.
-4. Commit the content files and `archive/checks.jsonl` with a message like "Add 24 prompts to the pool". Do not deploy: the user's next Publish from the Studio carries them.
+3. Tell the owner how many were added per theme, and anything held back after a failed check. Only prompts written up from kept ideas are in Ready; a hand-written prompt also needs a yes in `archive/approvals.json`.
+4. Leave the content files and `archive/checks.jsonl` uncommitted in the main folder. Do not commit them by hand and do not deploy: the owner's next Publish from the Studio commits and carries them.

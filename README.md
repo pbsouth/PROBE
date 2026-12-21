@@ -1,6 +1,6 @@
 # PROBE
 
-A daily browser game. A visiting alien has a survey about Earth: seven prompts a day, the same seven for everyone on the same date, and a new round at local midnight.
+A daily browser game. A visiting alien has a survey about Earth: seven prompts a day, the same seven for everyone on the same date, and a new round at midnight in New York.
 
 **Play it at [probedaily.com](https://probedaily.com).**
 
@@ -33,7 +33,8 @@ A finished round shows where your total sits among everyone who played that date
 | `scripts/` | Checks, the content pipeline, and the deploy script |
 | `studio/` | PROBE Studio, the desktop tool the editor uses to review ideas, plan the week and publish |
 | `archive/` | The record of every day played, every fact check and every deploy |
-| `docs/` | Statistics notes and the code audit |
+| `docs/` | Statistics notes, the skills cheat sheet, and the October 2026 code audit (a historical record) |
+| `.claude/` | The agent workflow: project instructions, skills and a hook |
 
 ## Run it locally
 
@@ -46,7 +47,11 @@ npm run dev
 
 No `.env` file is needed. The Firebase identifiers in `src/online/firebase.ts` are public by design; access is decided by the security rules, not by the key.
 
+PROBE Studio has its own packages: run `npm ci` in `studio/` once. `npm run studio` starts it, and `npm run studio:install` builds a macOS app for it. The installed app loads `studio/electron/main.mjs` by its absolute path, so run `npm run studio:install` again after the repository folder moves. Linked Git worktrees also need `git worktree repair` after a move.
+
 ## Checks
+
+`npm run ci` runs all six of these in one command:
 
 ```sh
 npm run typecheck
@@ -57,11 +62,13 @@ npm run coverage
 npm run build
 ```
 
-The same steps run in CI on every pull request and every push to `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)), along with the Firestore rules tests on the emulator. Coverage must stay at 100% for the rank engine and the answer matcher.
+The same steps run in CI on every pull request and every push to `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)). CI also runs the Firestore rules tests on the emulator in a second job; `npm run test:rules:emulator` runs them locally and needs Java. Coverage must stay at 100% for the rank engine and the answer matcher.
 
 ## How changes land
 
-Code changes go through a pull request: a branch, the CI checks, an automated review, then a merge by the maintainer. Puzzle data is the one exception. The editor publishes it from PROBE Studio, which fact-checks every prompt, runs the tests and the build, commits the data and deploys.
+Code changes go through a pull request: a branch, the CI checks, an automated review by CodeRabbit ([.coderabbit.yaml](.coderabbit.yaml)), then a merge by the maintainer. Puzzle data is the one exception. The editor publishes it from PROBE Studio, which fact-checks every prompt, runs the tests and the build, commits the data and deploys.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) gives the steps. [docs/SKILLS.md](docs/SKILLS.md) is a cheat sheet for the seven agent skills that run this workflow. To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Where the puzzles come from
 
