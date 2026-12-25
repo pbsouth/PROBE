@@ -4,10 +4,12 @@
  *
  *   node .claude/skills/ideas/prepare.mjs existing <file>
  *       write every prompt in the game, one per line, for idea writers to avoid
+ *   node .claude/skills/ideas/prepare.mjs categories [file]
+ *       print (or write) the real lexicon category keys from src/data/lexicon.ts
  *   node .claude/skills/ideas/prepare.mjs add <ideasDir> [--dry]
  *       check <ideasDir>/<lens>.json, drop malformed ideas and near-repeats of the
- *       game's prompts or the pile, and append the rest to archive/ideas.jsonl
- *       (the pile PROBE Studio reviews)
+ *       game's prompts or the pile, warn on unknown rank categories, and append
+ *       the rest to archive/ideas.jsonl (the pile PROBE Studio reviews)
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,12 +28,16 @@ const SAME_LIST = 3;
 /** The game's question limits (scripts/validate-surveys.mjs, src/data/estimates.test.ts). */
 const Q_MAX = { rank: 80, estimate: 110 };
 
-async function gamePrompts() {
+async function loadGameData() {
   const { createServer } = await import(join(ROOT, 'node_modules/vite/dist/node/index.js'));
   process.chdir(ROOT);
   const server = await createServer({ appType: 'custom', logLevel: 'error', server: { middlewareMode: true, hmr: false, ws: false } });
   try {
-    const [{ SURVEYS }, { ESTIMATES }] = await Promise.all([server.ssrLoadModule('/src/data/surveys.ts'), server.ssrLoadModule('/src/data/estimates.ts')]);
+    const [{ SURVEYS }, { ESTIMATES }, { LEXICON }] = await Promise.all([
+      server.ssrLoadModule('/src/data/surveys.ts'),
+      server.ssrLoadModule('/src/data/estimates.ts'),
+      server.ssrLoadModule('/src/data/lexicon.ts'),
+    ]);
     const catalog = [
       ...SURVEYS.map((s) => ({ ref: `r${s.id}`, theme: s.theme, q: s.question, five: s.items.map((i) => i.name) })),
       ...ESTIMATES.map((e) => ({ ref: `e${e.id}`, theme: e.theme, q: e.question, answer: `${e.answer} ${e.unit}` })),
@@ -44,7 +50,7 @@ async function gamePrompts() {
         played.set(p.ref, { ref: p.ref, theme: p.theme, q: p.question, five: Array.isArray(p.five) ? p.five.map((n) => (typeof n === 'string' ? n : n?.name)).filter(Boolean) : [], answer: p.answer !== undefined ? `${p.answer} ${p.unit ?? ''}`.trim() : undefined });
       }
     }
-    return [...catalog, ...played.values()];
+    return { prompts: [...catalog, ...played.values()], categories: Object.keys(LEXICON).sort() };
   } finally {
     await server.close();
   }
@@ -79,10 +85,13 @@ function problem(idea) {
 }
 
 async function add(ideasDir, dry) {
-  const seen = (await gamePrompts()).map(shape);
+  const { prompts, categories } = await loadGameData();
+  const knownCategories = new Set(categories);
+  const seen = prompts.map(shape);
   seen.push(...readIdeas().filter((d) => d.q).map(shape));
   const ready = [];
   const dropped = [];
+  const warnings = [];
   for (const file of readdirSync(ideasDir).filter((f) => f.endsWith('.json')).sort()) {
     const lens = file.slice(0, -5);
     let kept = 0;
@@ -92,6 +101,9 @@ async function add(ideasDir, dry) {
       if (wrong || near) {
         dropped.push(`${lens}: ${idea.q}  (${wrong ?? `close to: ${near.q}`})`);
         continue;
+      }
+      if (idea.kind === 'rank' && idea.category && !knownCategories.has(idea.category)) {
+        warnings.push(`${lens}: ${idea.q}  (unknown category "${idea.category}")`);
       }
       seen.push(shape(idea));
       const { kind, q, five, answer, hook, theme, difficulty, shaky, source } = idea;
@@ -106,16 +118,30 @@ async function add(ideasDir, dry) {
   if (!dry) addIdeas(ready);
   console.log(`\n${ready.length} ${dry ? 'would be added' : 'added to archive/ideas.jsonl'}, ${dropped.length} dropped`);
   for (const line of dropped) console.log(`  ${line}`);
+  if (warnings.length) {
+    console.log(`\n${warnings.length} warning${warnings.length === 1 ? '' : 's'} (rank ideas with unknown lexicon category):`);
+    for (const line of warnings) console.log(`  ${line}`);
+  }
 }
 
 const [mode, ...args] = process.argv.slice(2);
 if (mode === 'existing' && args[0]) {
-  const lines = (await gamePrompts()).map((p) => `${p.ref} [${p.theme}] ${p.q}: ${p.five?.length ? p.five.join(', ') : p.answer ?? ''}`);
+  const { prompts } = await loadGameData();
+  const lines = prompts.map((p) => `${p.ref} [${p.theme}] ${p.q}: ${p.five?.length ? p.five.join(', ') : p.answer ?? ''}`);
   writeFileSync(args[0], `${lines.join('\n')}\n`);
   console.log(`${lines.length} prompts written`);
+} else if (mode === 'categories') {
+  const { categories } = await loadGameData();
+  const out = `${categories.join('\n')}\n`;
+  if (args[0]) {
+    writeFileSync(args[0], out);
+    console.log(`${categories.length} categories written`);
+  } else {
+    process.stdout.write(out);
+  }
 } else if (mode === 'add' && args[0]) {
   await add(args[0], args.includes('--dry'));
 } else {
-  console.error('usage: prepare.mjs existing <file> | add <ideasDir> [--dry]');
+  console.error('usage: prepare.mjs existing <file> | categories [file] | add <ideasDir> [--dry]');
   process.exitCode = 1;
 }

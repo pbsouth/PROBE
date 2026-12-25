@@ -283,8 +283,9 @@ function Inbox({ ideas, save, overview, writer }: {
 
 const STEP_LABEL: Record<WriteStep, [string, string]> = {
   WRITING: ['accent', 'Researching'],
-  FIXING: ['warn', 'Fixing'],
   CHECKING: ['accent', 'Fact-checking'],
+  REVIEWING: ['accent', 'Reviewing'],
+  FIXING: ['warn', 'Fixing'],
   READY: ['good', 'Ready'],
   FAILED: ['bad', 'Failed'],
 };

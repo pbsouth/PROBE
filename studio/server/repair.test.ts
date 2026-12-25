@@ -108,6 +108,27 @@ describe('repairing a write-up draft before its check', () => {
     expect((await studio.checkIdeaDraft('rank', draft)).problems).toEqual([]);
   });
 
+  it('never renames an item just because one of its aliases matches a different lexicon entry', async () => {
+    const hockey = {
+      question: 'According to a league almanac, the clubs with the most titles as of 2025',
+      qualifier: 'championships won',
+      category: 'team',
+      items: [
+        { name: 'Montreal Canadiens', aliases: ['Canadiens', 'Montreal'] },
+        { name: 'Toronto Maple Leafs', aliases: ['Maple Leafs', 'Toronto'] },
+        { name: 'Detroit Red Wings', aliases: ['Red Wings', 'Detroit'] },
+        { name: 'Boston Bruins', aliases: ['Bruins', 'Boston'] },
+        { name: 'Chicago Blackhawks', aliases: ['Blackhawks', 'Hawks', 'Chicago'] },
+      ],
+      theme: 'sports', difficulty: 'easy', source: 'League Almanac, Titles (2025)', asOf: '2025',
+    };
+    const { draft, repairs } = await studio.repairIdeaDraft('rank', hockey);
+    expect(draft.items.map((i: { name: string }) => i.name)).toEqual([
+      'Montreal Canadiens', 'Toronto Maple Leafs', 'Detroit Red Wings', 'Boston Bruins', 'Chicago Blackhawks',
+    ]);
+    expect(repairs).toEqual([]);
+  });
+
   it('marks two of the five alike when their spellings are a typo apart', async () => {
     const africa = { ...cities1790, question: "According to the IMF, Africa's biggest economies by nominal GDP in 2025", category: 'country', items: ['South Africa', 'Egypt', 'Algeria', 'Nigeria', 'Morocco'].map((name) => ({ name, aliases: [] })) };
     expect((await studio.checkIdeaDraft('rank', africa)).problems.join(' ')).toMatch(/within 2 edits/);

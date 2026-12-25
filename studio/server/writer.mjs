@@ -11,7 +11,7 @@ import { readIdeas, updateIdea } from '../../scripts/ideas.mjs';
 import { isSignInError, usageTotals } from '../../scripts/usage.mjs';
 import { writeUp } from '../../scripts/writeup.mjs';
 
-const STEP = /^\[(.+?)\] (WRITING|FIXING|CHECKING|READY|FAILED)\s?(.*)$/;
+const STEP = /^\[(.+?)\] (WRITING|CHECKING|REVIEWING|FIXING|READY|FAILED)\s?(.*)$/;
 const RECENT = 30;
 
 export function createWriter({

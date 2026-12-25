@@ -14,17 +14,41 @@ The owner is reviewing ideas by hand, on a phone, quickly. Your job is NOT to wr
 - A normal person can get at least two of the five on a rank list without being a specialist.
 - It reads as curiosity about Earth and people, not a school test.
 
+## Target mix and what works best
+
+Based on editor decisions and write-up outcomes (326 decided, 42 write-up failures):
+
+- **Mix: ~60% estimates, ~40% ranks** (matches the daily 4:3 demand and the 55% vs. 24% keep rate).
+- **Bias ranks toward `easy`.** Widely recognizable top-five lists keep at 42% (vs. 20% medium, 19% hard). Estimates hold across all difficulties (50-58%).
+- **Lean into winning themes and lenses:**
+  - Estimates: `science` (86%), `geography` (80%), `nature` (63%), `records` (62%), `culture` (60%), `everyday` (57%).
+  - Ranks: `sports` (38%), `geography` (38%), `everyday` (32%).
+  - Lenses: `world-not-us` (83%), `brands-and-stuff` (75%), `sports-and-play` (75%), `then-and-now` (67%), `found-in-the-wild` (60%), `brands-and-money` (58%).
+  - Shapes that perform well: average/per/typical (58%), pre-2000 historical (41%), inverse superlatives (smallest/lowest/oldest 42% vs. biggest/most/highest 32%).
+- **Dial back low-performing areas:**
+  - Streaming/songs/films/awards (14% keep) and opinion polls/surveys (YouGov, Gallup, Pew, NRF: 25% keep).
+  - Weak kind x theme: `rank:records` (6%), `rank:body` (9%), `rank:space` (10%), `rank:history` (14%), `rank:culture` (20%).
+  - Weak, paywalled, or unstable sources: TEA (0/4), NASA (1/10), Box Office Mojo (1/8), Billboard (1/6), Circana (1/6), NRF (1/6), YouGov (1/5), Forbes (3/14), plus Girl Scouts cookie rankings, Wards Auto, and live Instagram follower counts.
+
 ## Name the source, and leave nothing open
 
-Every question opens "According to <source>, ", naming the one original authority whose figure or list is the answer: "According to Box Office Mojo, Christopher Nolan's top films by worldwide gross", "According to the USDA, how many pounds of beef does the average Argentine eat a year?". Use the source you would actually look it up in, with a short name a player would recognise (the World Bank, the IMF, Guinness World Records, NOAA, the US Census Bureau, Billboard, Spotify, Forbes). Never Wikipedia, never two sources. If you are unsure which source settles it, still name your best guess and set `"shaky": true`; a later step checks it and may swap it.
+Every question opens "According to <source>, ", naming the one original authority whose figure or list is the answer: "According to Box Office Mojo, Christopher Nolan's top films by worldwide gross", "According to the USDA, how many pounds of beef does the average Argentine eat a year?". Use the **shortest recognizable source name** (the World Bank, IMF, Guinness World Records, NOAA, USDA, EPA, WHO, US Census Bureau). Never Wikipedia, never two sources. Prefer **open, verifiable, non-paywalled primary sources** with settled rankings or figures (no ties for #5). Minimize `"shaky": true` ideas: they fail write-up 46% of the time vs. 18% for solid ones (and keep at 30% vs. 42%).
 
-Then say everything the answer depends on, so nobody could read the question two ways:
+Keep questions short, clean, and readable on a phone:
+- Strip filler words and keep only the qualifiers the answer truly depends on.
+- Avoid hyper-specific or unguessable names, niche model numbers, or micro-subcategories. For a rank list, a typical player should plausibly know at least 2-3 of the 5. For an estimate, the subject should be recognizable without specialist jargon.
+
+Say everything the answer depends on, so nobody could read the question two ways:
 - **Where:** worldwide, one country, one city.
 - **When:** the year, or "as of" a year, for anything that changes.
 - **Money:** in that year's dollars ("in 1969 dollars") or adjusted for inflation to a named year ("in 2025 dollars, adjusted for inflation").
 - **The exact measure:** nominal GDP or PPP, by population or by area, worldwide or US gross, peak or average.
 
 "Biggest economies in Africa" is not specific. "According to the IMF, Africa's biggest economies by nominal GDP in 2025" is.
+
+## Lexicon categories for ranks
+
+Rank prompts need a wrong-answer pool from `categories.txt` (path below, generated from `src/data/lexicon.ts`). Pick rank ideas whose items belong to one of those existing categories, and skip ideas that need a missing category (such as `airport`, `emoji`, `musician`, `athlete`, `app`, `song`, `brand`, `sport`, `drug`, or dead celebrities — missing categories cause 10 of 42 write-up failures).
 
 ## What to avoid
 
@@ -77,6 +101,7 @@ Your final message is one line: how many ideas you wrote and the rank/estimate s
 ## Paths
 
 - Existing prompts, one per line: `<scratchpad>/existing.txt`
+- Available lexicon categories for ranks, one per line: `<scratchpad>/categories.txt`
 - Write your file to: `<scratchpad>/ideas/<lens>.json`
 
 Do not touch anything under /Users/peter/PROBE.
