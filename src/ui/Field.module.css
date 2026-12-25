@@ -78,6 +78,16 @@
   color: var(--ink-dim);
 }
 
+/* Explicit for the same reason: a 9-unit line in the field's height. */
+.suffix {
+  composes: label from './type.module.css';
+  flex: none;
+  align-self: flex-start;
+  margin-top: calc((var(--key-h) - var(--px) * 10) / 2);
+  margin-left: calc(var(--px) * 4);
+  color: var(--ink);
+}
+
 .field:focus-within .icon {
   color: var(--phos);
 }

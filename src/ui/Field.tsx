@@ -9,11 +9,13 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   reason?: string;
   /** A pixel icon set into the glass before the text, e.g. a magnifier for a search bar. */
   icon?: ReactNode;
+  /** Printed at the field's right edge, after whatever is typed: "million". */
+  suffix?: string | null;
 }
 
 /** Sunken single-line text input with a pixel caret. Autocorrect and friends are off. */
 export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
-  { label, reason, disabled, placeholder, className, icon, ...rest },
+  { label, reason, disabled, placeholder, className, icon, suffix, ...rest },
   forwarded,
 ) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -50,6 +52,11 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field(
         spellCheck={false}
         {...rest}
       />
+      {suffix && (
+        <span className={styles.suffix} aria-hidden="true">
+          {suffix}
+        </span>
+      )}
       {showReason && (
         <span id={reasonId} className={styles.reason}>
           {reason}

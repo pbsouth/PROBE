@@ -82,6 +82,13 @@ describe('estimate slider', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('prints the short end labels only where the full ones would collide', async () => {
+    const ends = (slider: HTMLElement) => [...slider.querySelectorAll('[data-slider-end]')].map((el) => el.textContent);
+    const short = { minShort: '20M', maxShort: '2.5B' };
+    expect(ends(await render({ scale: { marks: [], min: '5', max: '200', ...short } }))).toEqual(['5', '200']);
+    expect(ends(await render({ scale: { marks: [], min: '20,000,000', max: '2,500,000,000', ...short } }))).toEqual(['20M', '2.5B']);
+  });
+
   it('ignores keyboard and pointer input while disabled', async () => {
     const slider = await render({ disabled: true });
     await key(slider, 'ArrowRight');
