@@ -1,13 +1,17 @@
 import { forwardRef, useState } from 'react';
 import { decadeLabel } from '../app/copy';
 import type { EstimateView, HintView } from '../app/selectors';
-import { formatNumber, niceNumber, sliderValue } from '../game/round';
+import { niceNumber, sliderValue } from '../game/round';
 import { Button, pressKey } from '../ui/Button';
+import { cx } from '../ui/cx';
 import { Field } from '../ui/Field';
 import { Slider } from '../ui/Slider';
 import { HintLine } from './HintLine';
 import styles from './EstimatePanel.module.css';
 import { QuestionHead } from './QuestionHead';
+
+/** The most characters the big readout fits on a small phone: "2,500,000,000". */
+const READOUT_FITS = 13;
 
 export interface EstimateGlassProps {
   view: EstimateView;
@@ -18,7 +22,9 @@ export interface EstimateGlassProps {
 
 /** On the glass: the question, its unit, a big readout and the log-scale slider. */
 export function EstimateGlass({ view, eyebrow, onSlide }: EstimateGlassProps) {
-  const readout = view.value === null ? '--' : formatNumber(view.value);
+  const readout = view.readout ?? '--';
+  // Sized by the scale's top end too, so the number does not change size mid-drag.
+  const long = Math.max(readout.length, view.maxLabel.length) > READOUT_FITS;
   const valueAt = (t: number) => niceNumber(sliderValue(t, view.min, view.max), view.decimals);
   // The thumb keeps its own place while it is what set the number. Several
   // positions round to one whole number, and an arrow key must still be able
@@ -29,7 +35,7 @@ export function EstimateGlass({ view, eyebrow, onSlide }: EstimateGlassProps) {
     <div className={styles.estimate} data-estimate>
       <QuestionHead question={view.question} eyebrow={eyebrow} />
       <p className={styles.unit}>In {view.unit}</p>
-      <p className={styles.readout} aria-hidden="true" data-estimate-readout>
+      <p className={cx(styles.readout, long && styles.long)} aria-hidden="true" data-estimate-readout>
         {readout}
       </p>
       <Slider
@@ -43,9 +49,11 @@ export function EstimateGlass({ view, eyebrow, onSlide }: EstimateGlassProps) {
         disabled={!view.enabled}
         marks={view.marks}
         scale={{
-          marks: view.marks.map((t) => decadeLabel(10 ** Math.round(Math.log10(sliderValue(t, view.min, view.max))))),
+          marks: view.marks.map((t) => decadeLabel(10 ** Math.round(Math.log10(sliderValue(t, view.min, view.max))) * view.factor)),
           min: view.minLabel,
           max: view.maxLabel,
+          minShort: decadeLabel(view.min * view.factor),
+          maxShort: decadeLabel(view.max * view.factor),
         }}
         reveal={view.reveal && { at: view.reveal.at, label: view.reveal.answer, near: view.reveal.near }}
       />
@@ -81,7 +89,8 @@ export const EstimateDock = forwardRef<HTMLInputElement, EstimateDockProps>(func
       >
         <Field
           ref={ref}
-          label={`Estimate, in ${view.unit}`}
+          label={`Estimate, in ${view.magnitude ? `${view.magnitude} ` : ''}${view.unit}`}
+          suffix={view.magnitude}
           value={draft}
           onChange={(e) => onDraft(e.target.value)}
           inputMode={view.decimals === 0 ? 'numeric' : 'decimal'}

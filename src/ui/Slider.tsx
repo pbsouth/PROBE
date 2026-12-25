@@ -26,6 +26,9 @@ export interface SliderScale {
   readonly marks: readonly string[];
   readonly min: string;
   readonly max: string;
+  /** Printed instead when the full ends would run into each other. */
+  readonly minShort?: string;
+  readonly maxShort?: string;
 }
 
 export interface SliderReveal {
@@ -82,13 +85,17 @@ export function Slider({ value, onChange, label, valueText, disabled = false, ma
   const left = snap(value * travel);
   const pin = reveal ? snap(reveal.at * travel) : 0;
   const tickAt = (m: number) => snap(m * travel) + snap((THUMB * box.unit) / 2);
+  const wide = (text: string) => (text.length + 1) * LABEL_CHAR * box.unit;
+  const cramped = scale !== null && box.width > 0 && wide(scale.min) + wide(scale.max) > box.width;
+  const low = (cramped && scale?.minShort) || scale?.min || '';
+  const high = (cramped && scale?.maxShort) || scale?.max || '';
   // A decade prints only where it clears both ends of the scale.
   const decades = marks.flatMap((m, i) => {
     const text = scale?.marks[i];
     if (!scale || !text) return [];
     const half = (text.length * LABEL_CHAR * box.unit) / 2;
     const x = tickAt(m);
-    const clear = x - half > (scale.min.length + 1) * LABEL_CHAR * box.unit && x + half < box.width - (scale.max.length + 1) * LABEL_CHAR * box.unit;
+    const clear = x - half > wide(low) && x + half < box.width - wide(high);
     return clear ? [{ text, left: snap(x - half) }] : [];
   });
 
@@ -174,11 +181,11 @@ export function Slider({ value, onChange, label, valueText, disabled = false, ma
           <span className={cx(styles.mark, styles.end)} style={{ '--x': '0px' } as CSSProperties} />
           <span className={cx(styles.mark, styles.end)} style={{ '--x': `${Math.max(0, box.width - box.unit)}px` } as CSSProperties} />
           <span className={styles.scaleLabels} aria-hidden="true">
-            <span>{scale.min}</span>
+            <span data-slider-end>{low}</span>
             {decades.map(({ text, left: x }) => (
               <span key={text} className={styles.decade} style={{ left: `${x}px` }}>{text}</span>
             ))}
-            <span>{scale.max}</span>
+            <span data-slider-end>{high}</span>
           </span>
         </>
       )}

@@ -18,6 +18,7 @@ import {
 import type { RankEnding } from '../game/round';
 import { MAX_STRIKES, type Rank } from '../game/types';
 import { SALUTE_ABOVE } from '../motion/tokens';
+import { fullNumber, readUnit } from './magnitude';
 import { estimateHint, KIND_LABEL, RANK_ENDING, RANK_HINT, rankHint, resultsStamp, type HintView } from './copy';
 import { currentPrompt, type AppState } from './reducer';
 
@@ -111,13 +112,20 @@ export function selectGuessField(state: AppState): GuessFieldView {
 
 export interface EstimateView {
   readonly question: string;
+  /** What is counted, without any magnitude: "people". */
   readonly unit: string;
+  /** "million" when guesses are typed in millions, or null. */
+  readonly magnitude: string | null;
+  /** What the magnitude multiplies a guess by to write it in full; 1 without one. */
+  readonly factor: number;
   readonly min: number;
   readonly max: number;
   readonly minLabel: string;
   readonly maxLabel: string;
   /** What the field currently reads as, or null. */
   readonly value: number | null;
+  /** That value written out in full ("800,000,000"), or null. */
+  readonly readout: string | null;
   /** Where the slider's thumb sits, 0-1. Mid-scale until the player gives a number. */
   readonly position: number;
   /** Slider positions of each power of ten inside the range, for tick marks. */
@@ -132,7 +140,7 @@ export interface EstimateView {
 export interface EstimateReveal {
   /** Where the true answer sits on the slider, 0-1. */
   readonly at: number;
-  /** "8,849" */
+  /** Written out in full: "8,849". */
   readonly answer: string;
   /** Worth ESTIMATE_CHEER_FROM or more: the answer glows green rather than red. */
   readonly near: boolean;
@@ -143,23 +151,27 @@ export function selectEstimate(state: AppState): EstimateView | null {
   if (spec.kind !== 'estimate') return null;
   const e = spec.estimate;
   const value = readEstimate(state.draft, e.decimals);
+  const { word, factor, noun } = readUnit(e.unit);
   const live = state.phase === 'prompt';
   const result = state.results[state.index];
   return {
     question: e.question,
-    unit: e.unit,
+    unit: noun,
+    magnitude: word,
+    factor,
     min: e.min,
     max: e.max,
-    minLabel: formatNumber(e.min),
-    maxLabel: formatNumber(e.max),
+    minLabel: fullNumber(e.min, factor),
+    maxLabel: fullNumber(e.max, factor),
     value,
+    readout: value === null ? null : fullNumber(value, factor),
     position: sliderPosition(value, e.min, e.max) ?? 0.5,
     marks: decades(e.min, e.max),
     decimals: e.decimals,
     enabled: live,
     reveal:
       result?.kind === 'estimate'
-        ? { at: sliderPosition(e.answer, e.min, e.max) ?? 0.5, answer: formatNumber(e.answer), near: result.points >= ESTIMATE_CHEER_FROM }
+        ? { at: sliderPosition(e.answer, e.min, e.max) ?? 0.5, answer: fullNumber(e.answer, factor), near: result.points >= ESTIMATE_CHEER_FROM }
         : null,
   };
 }

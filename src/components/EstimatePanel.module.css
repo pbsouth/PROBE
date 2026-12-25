@@ -22,6 +22,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Trillions: one glyph pixel per unit keeps them on one line. */
+.long {
+  font-size: var(--fs-text);
+}
+
 .form {
   display: flex;
   align-items: center;

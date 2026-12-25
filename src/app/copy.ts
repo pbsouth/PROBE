@@ -61,8 +61,9 @@ export function resultsStamp(day: number): string {
   return `PROBE #${day}`;
 }
 
-/** A power of ten on the estimate slider's scale, short enough to print under its tick. */
+/** A number on the estimate slider's scale, shortened to fit under its tick: "20M". */
 export function decadeLabel(value: number): string {
+  if (value >= 1e12) return `${(value / 1e12).toLocaleString('en-US')}T`;
   if (value >= 1e9) return `${value / 1e9}B`;
   if (value >= 1e6) return `${value / 1e6}M`;
   if (value >= 1e3) return `${value / 1e3}K`;

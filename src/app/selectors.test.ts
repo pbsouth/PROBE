@@ -80,6 +80,16 @@ describe('estimate prompt view', () => {
     expect(selectEstimate(start(rank(LAND)))).toBeNull();
   });
 
+  it('writes a shortened unit out in full, while the guess itself stays short', () => {
+    const japan = ESTIMATES.find((e) => e.unit === 'million people') as Estimate;
+    const s = start(est(japan));
+    expect(selectEstimate(s)).toMatchObject({ unit: 'people', magnitude: 'million', readout: null, minLabel: '5,000,000', maxLabel: '500,000,000' });
+    const locked = run(s, probe('120'));
+    expect(selectEstimate(locked)).toMatchObject({ value: 120, readout: '120,000,000', reveal: { answer: '123,800,000' } });
+    expect(locked.results[0]).toMatchObject({ guess: 120, answer: 123.8 });
+    expect(selectScoreCard(locked)).toMatchObject({ guess: '120', answer: '123.8', unit: 'million people' });
+  });
+
   it('says when an early probe was not a number', () => {
     expect(selectHint(run(start(est(PIANO)), probe('lots')))).toEqual({ text: 'Digits only.', tone: 'warn' });
   });

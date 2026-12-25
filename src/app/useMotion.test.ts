@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ESTIMATES } from '../test/fixtures';
 import { SURVEYS } from '../test/fixtures';
-import { formatNumber, niceNumber, sliderPosition, type PromptSpec } from '../game/round';
+import { fullNumber, readUnit } from './magnitude';
+import { niceNumber, sliderPosition, type PromptSpec } from '../game/round';
 import { PICKS } from '../motion/flourishes';
 import type { Scene } from '../motion/scene';
 import { playEstimate, playLock, playMiss } from '../motion/sequences';
@@ -159,8 +160,8 @@ describe('estimates', () => {
   it('count the answer in along the slider, landing on the value the slider offers at its place', async () => {
     await probe(e.answer);
     const count = vi.mocked(playEstimate).mock.lastCall?.[1]?.count;
-    expect(count?.(sliderPosition(e.answer, e.min, e.max) as number)).toBe(formatNumber(niceNumber(e.answer, e.decimals)));
-    expect(count?.(0)).toBe(formatNumber(e.min));
-    expect(count?.(1)).toBe(formatNumber(e.max));
+    expect(count?.(sliderPosition(e.answer, e.min, e.max) as number)).toBe(fullNumber(niceNumber(e.answer, e.decimals), readUnit(e.unit).factor));
+    expect(count?.(0)).toBe(fullNumber(e.min, readUnit(e.unit).factor));
+    expect(count?.(1)).toBe(fullNumber(e.max, readUnit(e.unit).factor));
   });
 });
