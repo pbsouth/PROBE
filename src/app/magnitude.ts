@@ -28,5 +28,6 @@ export function readUnit(unit: string): UnitReading {
 
 /** A value in a shortened unit, written out: 800 at a million is "800,000,000". */
 export function fullNumber(value: number, factor: number): string {
-  return formatNumber(value * factor);
+  // A guess has too few decimals to leave a fraction once scaled; any left is float noise (16.1 trillion).
+  return formatNumber(factor === 1 ? value : Math.round(value * factor));
 }

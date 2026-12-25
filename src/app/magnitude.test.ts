@@ -25,6 +25,7 @@ describe('a number written out in full', () => {
     [1.47, 1e9, '1,470,000,000'],
     [0.25, 1e6, '250,000'],
     [10_000, 1e12, '10,000,000,000,000,000'],
+    [16.1, 1e12, '16,100,000,000,000'],
     [13.8, 1, '13.8'],
   ])('writes %s times %s', (value, factor, text) => {
     expect(fullNumber(value, factor)).toBe(text);
