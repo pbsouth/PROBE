@@ -781,8 +781,9 @@ export function createStudio({ game, clock = () => new Date(), live: liveSource 
         const renames = [];
         const items = fixed.items.map((item) => {
           if (!item?.name || named.has(key(item.name))) return item;
-          const spellings = new Set([item.name, ...(item.aliases ?? [])].map(key));
-          const owners = pool.filter((e) => [e.name, ...(e.aliases ?? [])].some((s) => spellings.has(key(s))));
+          // Match only the item's own name: a loose alias (e.g. "Boston" or "Hawks") can belong to a different entity.
+          const itemKey = key(item.name);
+          const owners = pool.filter((e) => [e.name, ...(e.aliases ?? [])].some((s) => key(s) === itemKey));
           if (owners.length !== 1 || fixed.items.some((other) => other !== item && key(other.name) === key(owners[0].name))) return item;
           const { name } = owners[0];
           renames.push(`Named "${item.name}" "${name}", as the lexicon does.`);
