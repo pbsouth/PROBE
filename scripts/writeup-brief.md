@@ -10,13 +10,18 @@ The idea is a question only. Find the answer yourself from reliable sources: for
 
 Players see only the question, so it must say who the answer comes from and everything the answer depends on.
 
-- **Open with the source.** Every question starts exactly "According to <source>, ": "According to Box Office Mojo, Christopher Nolan's top films by worldwide gross", "According to the USDA, how many pounds of beef does the average Argentine eat a year?". The source is one original authority with a short name (40 characters at most) that a player would recognise: the World Bank, the IMF, Guinness World Records, NOAA, the US Census Bureau, Billboard, Box Office Mojo. Never Wikipedia, never two sources, never a news site reporting someone else's figure when the original is citable. The answer must be what that source says. The opening counts toward the question's character limit, so a long source name leaves less room for the rest.
+- **Open with the source.** Every question starts exactly "According to <source>, ": "According to Box Office Mojo, Christopher Nolan's top films by worldwide gross", "According to the USDA, how many pounds of beef does the average Argentine eat a year?". The source is one original authority with the shortest recognizable name (40 characters at most, e.g. `IMF`, `NOAA`, `USDA`, `EPA`, `WHO`, `World Bank`, `Guinness World Records`). Never Wikipedia, never two sources, never a news site reporting someone else's figure when the original is citable. The answer must be what that source says. The opening counts toward the question's character limit, so a shorter source name leaves more room for clean phrasing.
 - **Say where.** Worldwide, one country, one city: "in the US", "worldwide", "in Japan".
 - **Say when.** The year the figure is for, or "as of" a year, whenever the answer changes over time.
 - **Say how money is counted.** In that year's dollars ("in 1969 dollars") or adjusted for inflation to a named year ("in 2025 dollars, adjusted for inflation"). A money question that does not say is ambiguous.
 - **Say the exact measure** when there is more than one: nominal GDP or GDP at PPP, by population or by land area, worldwide gross or US gross, peak or average.
 
 Skip a detail only when the answer cannot depend on it (a lobster's legs need no year).
+
+## Keep it short, clean, and guessable
+
+- **Shortest clear phrasing.** Strip filler words and redundant clauses so the question scans fast on a phone. Keep only the qualifiers the answer truly depends on (where, when, inflation, exact measure).
+- **No obscure or hyper-specific names.** Avoid prompts that depend on obscure individuals, niche model numbers, micro-subcategories, or jargon most players have zero chance of guessing. For a rank list, a typical player should plausibly know at least 2 or 3 of the 5. For an estimate, the subject should be recognizable without specialist knowledge. If the idea itself depends on an obscure or unguessable subject, set "ok" to false and say why in one plain sentence.
 
 ## Two kinds of prompt
 
