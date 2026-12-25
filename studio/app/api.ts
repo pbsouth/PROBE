@@ -203,8 +203,8 @@ export interface ArchivedDay {
 export const playedAnswer = (p: PlayedPrompt) =>
   p.kind === 'rank' ? (p.five ?? []).map((f) => f.name).join(', ') : `${p.answer?.toLocaleString('en-US')} ${p.unit ?? ''}`.trim();
 
-/** The write-up queue: every yes is researched, written and fact-checked by itself. */
-export type WriteStep = 'WRITING' | 'FIXING' | 'CHECKING' | 'READY' | 'FAILED';
+/** The write-up queue: every yes is researched, fact-checked, reviewed and fixed before saving. */
+export type WriteStep = 'WRITING' | 'CHECKING' | 'REVIEWING' | 'FIXING' | 'READY' | 'FAILED';
 export interface Writing {
   id: string;
   q: string;

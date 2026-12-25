@@ -44,6 +44,30 @@ describe('the write-up queue', () => {
     expect(writer.state().recent[0]).toMatchObject({ id: 'a', outcome: 'ready', ref: 'e9', filled: ['2026-11-20'] });
   });
 
+  it('tracks CHECKING and REVIEWING steps emitted by writeUp', async () => {
+    const pile: Idea[] = [{ id: 'a', q: 'Question a', kind: 'estimate', status: 'keep', decidedAt: 0 }];
+    let stepLog: ((line: string) => void) | null = null;
+    let done!: (v: boolean) => void;
+    const writer = createWriter({
+      studio: {}, game: {}, lock: (task: () => unknown) => Promise.resolve().then(task),
+      parallel: 1, paused: false, grace: 0, ideas: () => pile,
+      run: ({ idea, log }: { idea: Idea; log: (line: string) => void }) => {
+        stepLog = log;
+        return new Promise<boolean>((resolve) => { done = resolve; });
+      },
+    });
+    writer.enqueue('a');
+    await new Promise((r) => setTimeout(r, 0));
+    stepLog!('[a] CHECKING Question a');
+    expect(writer.state().active[0]).toMatchObject({ step: 'CHECKING', text: 'Question a' });
+    stepLog!('[a] REVIEWING passed');
+    expect(writer.state().active[0]).toMatchObject({ step: 'REVIEWING', text: 'passed' });
+    stepLog!('[a] READY e9 PASS ok');
+    done(true);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(writer.state().recent[0]).toMatchObject({ id: 'a', outcome: 'ready', ref: 'e9' });
+  });
+
   it('queues an idea once, however often it is asked', () => {
     const { writer, started } = setup({ parallel: 1 });
     writer.enqueue('a');

@@ -52,6 +52,8 @@ async function simulatedWriteUp({ idea, log, onUsage }) {
   onUsage({ inputTokens: 41000, outputTokens: 5200, costUsd: 0.31, seconds: 8 });
   log(`[${idea.id}] CHECKING fact check (sandbox)`);
   await sleep(4000);
+  log(`[${idea.id}] REVIEWING reviewing draft (sandbox)`);
+  await sleep(2000);
   throw new Error('Sandbox: write-ups are simulated, so nothing was written.');
 }
 

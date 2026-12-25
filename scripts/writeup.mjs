@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * Writes kept ideas up as real prompts: Claude researches each idea on the
- * web and drafts a sourced prompt, the Studio puts right the rule errors that
- * need no judgement and its checks catch the rest (up to two fix-up rounds),
- * the prompt is saved and its idea marked promoted, and then it is
- * fact-checked like any other prompt. PROBE Studio
- * runs writeUp for every idea the editor says yes to (studio/server/writer.mjs);
- * this file also works on its own, while the Studio is closed.
+ * web and drafts a sourced prompt, the fact-checker verifies answer, units and
+ * slider on the web, and review combines mechanical rules (with repairIdeaDraft
+ * / fitSlider) and the fact-check verdict. Any fixable failure gets up to two
+ * fix rounds (each followed by review and a fresh fact-check if changed).
+ * A prompt is saved and its idea marked promoted only after it passes both.
+ * PROBE Studio runs writeUp for every idea the editor says yes to
+ * (studio/server/writer.mjs); this file also works on its own, while the Studio is closed.
  *
  *   node scripts/writeup.mjs <ideaId>...              write these kept ideas up
  *   ... --parallel 3                                  how many at once (default 3)
@@ -14,12 +15,13 @@
  * Each idea prints one line per step, which the Studio reads:
  *   [<ideaId>] WRITING <question>
  *   [<ideaId>] REPAIRED <what the Studio put right itself> (the Studio does not show it)
+ *   [<ideaId>] CHECKING <question>
+ *   [<ideaId>] REVIEWING <summary>
  *   [<ideaId>] FIXING <problems>
- *   [<ideaId>] CHECKING <ref>
- *   [<ideaId>] READY <ref> PASS|FAIL <summary>
+ *   [<ideaId>] READY <ref> PASS <summary>
  *   [<ideaId>] FAILED <why>
- * A failed write-up leaves the idea kept, with why in its `failed` field.
- * Exits 1 when any idea failed.
+ * A failed write-up leaves the idea kept, with why in its `failed` field, and
+ * never saves or promotes it. Exits 1 when any idea failed.
  */
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -134,27 +136,66 @@ export function askClaude(prompt, schema = SCHEMA, label = 'write-up', { model =
 /** Rules a fix-up tends to break while it mends something else. */
 const STILL = {
   rank: [
-    'The question still opens "According to <source>, " with the same source, and the opening counts toward its 80 characters: shorten the words after it.',
+    'The question still opens "According to <source>, " (keep the same source unless the fact-check says another original source owns the data), and the opening counts toward its 80 characters: shorten the words after it.',
     'Exactly five items, in rank order, and a category from the list you were given.',
+    'Keep the question short, clean, and unambiguous, with no obscure or unguessable names. If the subject itself is too obscure for a typical player, set ok false and say why.',
   ],
   estimate: [
-    'The question still opens "According to <source>, " with the same source, and the opening counts toward its 110 characters: shorten the words after it.',
-    'If you change the answer, change min and max with it. Ends that break the slider rules are moved to the nearest round ones that fit, so never set ok false over the ends alone.',
+    'The question still opens "According to <source>, " (keep the same source unless the fact-check says another original source owns the data), and the opening counts toward its 110 characters: shorten the words after it.',
+    'If you change the answer or unit, rescale answer, decimals, min, and max together. If the fact-checker suggested slider bounds, use them (or the nearest round ends that fit). Ends that break the slider rules are moved to the nearest round ones that fit, so never set ok false over the ends alone.',
+    'Keep the question short, clean, and unambiguous, with no specialist jargon or obscure subject. If the subject itself is too obscure for a typical player, set ok false and say why.',
   ],
 };
 
-export const fixBrief = (draft, problems, advice = []) => `You wrote this PROBE prompt draft, and the game's checks found problems with it. Fix every problem and return the whole draft again in the same shape, changing as little else as you can. Keep the facts true: if a fix needs a different fact, check it on the web. If it cannot be fixed, set ok false and say why in one plain sentence the editor can act on.
+/** Turn a failed fact-check report into actionable problems and advice for review and fix-up. */
+export function factCheckIssues(report, kind) {
+  if (!report || report.verdict === 'pass') return { problems: [], advice: [] };
+  const problems = [];
+  const advice = [];
+  if (report.answer && !report.answer.ok) {
+    problems.push(`Answer: ${report.answer.note || report.summary || 'did not pass the fact check.'}`);
+    if (report.answer.correct?.trim()) {
+      advice.push(`Fact-check correction: ${report.answer.correct.trim()}. Update the draft if backed by the named source (or switch to the original source if the fact-check says so); otherwise set ok false and say why.`);
+    }
+  }
+  if (report.units && !report.units.ok) {
+    problems.push(`Units: ${report.units.note || 'the unit does not fit.'}`);
+    if (kind === 'estimate') {
+      advice.push('Pick a natural unit so the answer is a short typed number, and rescale answer, decimals, min, and max together.');
+    }
+  }
+  if (report.slider && !report.slider.ok) {
+    problems.push(`Slider: ${report.slider.note || 'the slider bounds are not realistic.'}`);
+    if (report.slider.suggestion?.trim()) {
+      advice.push(`Fact-checker suggested slider bounds: ${report.slider.suggestion.trim()}. Use those bounds (or the nearest round ends that pass every slider rule).`);
+    } else {
+      advice.push('Tighten min and max to believable human guesses within any hard limits, keeping the answer 20%-80% along the log scale.');
+    }
+  }
+  if (!problems.length) problems.push(`Fact check: ${report.summary || 'did not pass.'}`);
+  return { problems, advice };
+}
+
+export const fixBrief = (draft, problems, advice = [], { report } = {}) => {
+  const fcLines = report && report.verdict === 'fail' ? [
+    report.summary && `Summary: ${report.summary}`,
+    report.answer && !report.answer.ok && `Answer note: ${report.answer.note}${report.answer.correct ? ` (correction: ${report.answer.correct})` : ''}`,
+    report.units && !report.units.ok && `Units note: ${report.units.note}`,
+    report.slider && !report.slider.ok && `Slider note: ${report.slider.note}${report.slider.suggestion ? ` (suggested bounds: ${report.slider.suggestion})` : ''}`,
+  ].filter(Boolean) : [];
+  return `You wrote this PROBE prompt draft, and the review/fact-check found problems with it. Fix every problem and return the whole draft again in the same shape, changing as little else as you can. Keep the facts true: if a fix needs a different fact or wording, check it on the web. If it cannot be fixed (no settled source, or the subject itself is too obscure to guess), set ok false and say why in one plain sentence the editor can act on.
 
 Draft:
 ${JSON.stringify(draft, null, 2)}
 
 Problems:
 ${problems.map((p) => `- ${p}`).join('\n')}
-${advice.length ? `\nHow to fix them:\n${advice.map((a) => `- ${a}`).join('\n')}\n` : ''}
+${advice.length ? `\nHow to fix them:\n${advice.map((a) => `- ${a}`).join('\n')}\n` : ''}${fcLines.length ? `\nFact-check report:\n${fcLines.map((l) => `- ${l}`).join('\n')}\n` : ''}
 Whatever you change, keep to these:
 ${(STILL[draft.kind] ?? STILL.estimate).map((r) => `- ${r}`).join('\n')}`;
+};
 
-/** Fix-up rounds a draft may have: a second only when the first trades its problems for others. */
+/** Fix-up rounds a draft may have: researcher -> factcheck -> review -> fix -> review -> fix -> final review -> pass | fail. */
 const FIX_ROUNDS = 2;
 
 /** Why a rank draft cannot be written: no lexicon pool of wrong answers for its kind of thing. */
@@ -163,7 +204,7 @@ export function noCategoryReason(prompt) {
   return `No answer category fits: this list needs a pool of "${prompt.category}" wrong answers, which the game does not have yet${five ? ` (the five: ${five})` : ''}. Add that category, then write it up again.`;
 }
 
-/** Run one idea from kept to Ready (or back to kept with a reason). Returns true on success. */
+/** Run one idea through researcher -> factcheck -> review -> (fix -> review)x2 -> pass (save) | fail. */
 export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, check = runCheck, record = saveCheck, recordFailure = updateIdea, recordRun = recordUsage, onUsage = () => {} }) {
   const tag = `[${idea.id}]`;
   const fail = (reason) => {
@@ -196,56 +237,100 @@ export async function writeUp({ idea, studio, game, lock, log, ask = askClaude, 
   }
   if (!draft.ok) return fail(draft.why || 'the writer could not make it work');
 
-  let saved;
   // The question before the last fix-up, so an opening it dropped can be put back.
   let earlier;
   let last = '';
-  for (let round = 0; !saved; round++) {
-    // Ids are taken in order, so saves happen one at a time.
-    const result = await lock(async () => {
-      const repaired = await studio.repairIdeaDraft(draft.kind, draft.prompt, { earlier });
-      draft = { ...draft, prompt: repaired.draft };
-      if (repaired.repairs.length) log(`${tag} REPAIRED ${repaired.repairs.join(' ')}`);
-      // No fix-up can make a category the game does not have, so stop before paying for one or for a fact check.
-      if (draft.kind === 'rank' && draft.prompt.category && !categories.includes(draft.prompt.category)) return { noCategory: true };
-      const { problems, advice } = await studio.checkIdeaDraft(draft.kind, draft.prompt);
-      if (problems.length) return { problems, advice };
-      return studio.createFromIdea(idea.id, draft.kind, draft.prompt, { nearMisses: draft.nearMisses });
-    }).catch((error) => (error.problems ? { problems: error.problems } : { error }));
-    if (result.ref) { saved = result; break; }
-    if (result.noCategory) return fail(noCategoryReason(draft.prompt));
-    // Only the draft's own problems are worth a fix-up; anything else will not change on a second try.
-    if (result.error) return fail(result.error.message);
-    const now = result.problems.join(' ');
-    // A fix-up that left the same problems would only leave them again.
+  let lastReport = null;
+  let checkedHash = null;
+
+  for (let round = 0; round <= FIX_ROUNDS; round++) {
+    // 1. Apply purely mechanical repairs before checking or paying for a fix-up.
+    const repaired = await lock(() => studio.repairIdeaDraft(draft.kind, draft.prompt, { earlier }));
+    draft = { ...draft, prompt: repaired.draft };
+    if (repaired.repairs.length) log(`${tag} REPAIRED ${repaired.repairs.join(' ')}`);
+
+    // No fix-up or fact-check can make a category the game does not have, so stop before paying for one.
+    if (draft.kind === 'rank' && draft.prompt.category && !categories.includes(draft.prompt.category)) {
+      return fail(noCategoryReason(draft.prompt));
+    }
+
+    // 2. Mechanical rules check.
+    const mech = await lock(() => studio.checkIdeaDraft(draft.kind, draft.prompt));
+    const currentHash = promptHash(draft.prompt);
+
+    // 3. Fact-check on the candidate draft (always on round 0; after fixes only once mechanical checks pass and the draft changed).
+    const shouldCheck = (round === 0 || !mech.problems.length) && currentHash !== checkedHash;
+    if (shouldCheck) {
+      log(`${tag} CHECKING ${draft.prompt.question || idea.q}`);
+      try {
+        const m = await game.load();
+        const mechanical = draft.kind === 'estimate' ? m.round.scaleProblems(draft.prompt) : [];
+        lastReport = await check({ ref: `${idea.id}`, kind: draft.kind, prompt: draft.prompt, mechanical, onUsage: used('check') });
+        checkedHash = currentHash;
+      } catch (error) {
+        return fail(`Fact check could not run: ${error.message}`);
+      }
+    }
+
+    // 4. Review: combine mechanical problems/advice and the fact-check verdict/notes.
+    const reportForDraft = currentHash === checkedHash ? lastReport : null;
+    const fc = reportForDraft ? factCheckIssues(reportForDraft, draft.kind) : { problems: [], advice: [] };
+    const problems = [...new Set([...mech.problems, ...fc.problems])];
+    const advice = [...new Set([...(mech.advice ?? []), ...fc.advice])];
+    log(`${tag} REVIEWING ${problems.length ? problems.join(' ') : 'passed'}`);
+
+    // 5. Save and promote only after both mechanical rules and fact-check pass.
+    if (!problems.length && reportForDraft?.verdict === 'pass') {
+      const saved = await lock(() => studio.createFromIdea(idea.id, draft.kind, draft.prompt, { nearMisses: draft.nearMisses }))
+        .catch((error) => (error.problems ? { problems: error.problems } : { error }));
+      if (saved.ref) {
+        const { ref } = saved;
+        let savedPrompt = saved.prompt;
+        if (!savedPrompt) {
+          const m = await game.load();
+          savedPrompt = (draft.kind === 'rank' ? m.surveys.SURVEYS : m.estimates.ESTIMATES).find((p) => p.id === Number(ref.slice(1))) ?? draft.prompt;
+        }
+        record({
+          ref,
+          hash: promptHash(savedPrompt),
+          at: new Date().toISOString(),
+          question: savedPrompt.question,
+          ...reportForDraft,
+          sources: [...new Set([...(reportForDraft.sources ?? []), ...(draft.sources ?? [])])],
+        });
+        log(`${tag} READY ${ref} PASS ${String(reportForDraft.summary).replace(/\s+/g, ' ')}`);
+        return true;
+      }
+      if (saved.error) return fail(saved.error.message);
+      const saveProblems = saved.problems ?? ['could not be saved'];
+      const now = saveProblems.join(' ');
+      if (round === FIX_ROUNDS || now === last) return fail(now);
+      last = now;
+      log(`${tag} FIXING ${now}`);
+      earlier = draft.prompt.question;
+      try {
+        draft = await ask(fixBrief(draft, saveProblems, [], { report: reportForDraft }), SCHEMA, 'fix-up', { onUsage: used('fix') });
+      } catch (error) {
+        return fail(error.message);
+      }
+      if (!draft.ok) return fail(draft.why || 'the problems could not be fixed');
+      continue;
+    }
+
+    // 6. Fail after FIX_ROUNDS or if a fix left the exact same problems unchanged.
+    const now = problems.join(' ') || String(reportForDraft?.summary ?? 'did not pass review');
     if (round === FIX_ROUNDS || now === last) return fail(now);
     last = now;
     log(`${tag} FIXING ${now}`);
     earlier = draft.prompt.question;
     try {
-      draft = await ask(fixBrief(draft, result.problems, result.advice), SCHEMA, 'fix-up', { onUsage: used('fix') });
+      draft = await ask(fixBrief(draft, problems, advice, { report: reportForDraft }), SCHEMA, 'fix-up', { onUsage: used('fix') });
     } catch (error) {
       return fail(error.message);
     }
     if (!draft.ok) return fail(draft.why || 'the problems could not be fixed');
   }
-
-  const { ref } = saved;
-  log(`${tag} CHECKING ${ref}`);
-  try {
-    const m = await game.load();
-    const kind = ref.startsWith('r') ? 'rank' : 'estimate';
-    const prompt = (kind === 'rank' ? m.surveys.SURVEYS : m.estimates.ESTIMATES).find((p) => p.id === Number(ref.slice(1)));
-    const mechanical = kind === 'estimate' ? m.round.scaleProblems(prompt) : [];
-    const report = await check({ ref, kind, prompt, mechanical, onUsage: used('check', ref) });
-    record({ ref, hash: promptHash(prompt), at: new Date().toISOString(), question: prompt.question, ...report, sources: [...new Set([...(report.sources ?? []), ...(draft.sources ?? [])])] });
-    log(`${tag} READY ${ref} ${report.verdict.toUpperCase()} ${String(report.summary).replace(/\s+/g, ' ')}`);
-    return report.verdict === 'pass' ? true : 'unverified';
-  } catch (error) {
-    // The prompt is written and in Ready; only its check is missing, and the Editor's Check again can run it.
-    log(`${tag} READY ${ref} UNCHECKED ${String(error.message).replace(/\s+/g, ' ')}`);
-    return 'unverified';
-  }
+  return fail(last || 'did not pass review');
 }
 
 /** A queue that runs one task at a time. */
@@ -273,7 +358,6 @@ async function main() {
   const lock = createLock();
   const log = (line) => console.log(line);
   let failed = 0;
-  let unverified = 0;
   try {
     console.log(`Writing up ${chosen.length} idea${chosen.length === 1 ? '' : 's'}, ${Math.min(parallel, chosen.length)} at a time.`);
     const queue = [...chosen];
@@ -282,20 +366,15 @@ async function main() {
         const idea = queue.shift();
         if (idea.missing) { log(`[${idea.id}] FAILED no such idea`); failed += 1; continue; }
         if (idea.status !== 'keep') { log(`[${idea.id}] FAILED it is ${idea.status}, not kept`); failed += 1; continue; }
-        const result = await writeUp({ idea, studio, game, lock, log });
-        if (!result) failed += 1;
-        else if (result === 'unverified') unverified += 1;
+        const ok = await writeUp({ idea, studio, game, lock, log });
+        if (!ok) failed += 1;
       }
     }));
-    const lines = [
-      failed && `${failed} idea${failed === 1 ? '' : 's'} could not be written up; the Ideas page shows why.`,
-      unverified && `${unverified} written up but not passing the fact check: open ${unverified === 1 ? 'it' : 'them'} in Ready to fix.`,
-    ].filter(Boolean);
-    console.log(`\n${lines.length ? lines.join(' ') : 'Every idea is written up, fact-checked and in Ready.'}`);
+    console.log(`\n${failed ? `${failed} idea${failed === 1 ? '' : 's'} could not be written up; the Ideas page shows why.` : 'Every idea is written up, fact-checked and in Ready.'}`);
   } finally {
     await game.close();
   }
-  if (failed || unverified) process.exitCode = 1;
+  if (failed) process.exitCode = 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
