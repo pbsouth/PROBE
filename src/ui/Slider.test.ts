@@ -7,6 +7,7 @@ import { Slider, type SliderProps } from './Slider';
 let host: HTMLDivElement;
 let root: Root;
 const onChange = vi.fn();
+let resize: () => void = () => {};
 
 async function render(props: Partial<SliderProps> = {}) {
   await act(async () => root.render(createElement(Slider, {
@@ -36,6 +37,9 @@ async function key(slider: HTMLElement, value: string) {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) {
+      resize = callback;
+    }
     observe() {}
     disconnect() {}
   });
@@ -87,6 +91,14 @@ describe('estimate slider', () => {
     const short = { minShort: '20M', maxShort: '2.5B' };
     expect(ends(await render({ scale: { marks: [], min: '5', max: '200', ...short } }))).toEqual(['5', '200']);
     expect(ends(await render({ scale: { marks: [], min: '20,000,000', max: '2,500,000,000', ...short } }))).toEqual(['20M', '2.5B']);
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get');
+    const slider = host.querySelector<HTMLElement>('[role="slider"]')!;
+    width.mockReturnValue(400);
+    await act(async () => resize());
+    expect(ends(slider)).toEqual(['20,000,000', '2,500,000,000']);
+    width.mockReturnValue(212);
+    await act(async () => resize());
+    expect(ends(slider)).toEqual(['20M', '2.5B']);
   });
 
   it('ignores keyboard and pointer input while disabled', async () => {
